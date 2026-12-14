@@ -1,14 +1,15 @@
 # Tägliches Feed-Update, jeden Tag um 03:00 (Tag 7, Bonus)
-# Installation:
-#   sudo cp feed-update.sh /opt/greenbone/
-#   sudo cp greenbone-feed-update.service greenbone-feed-update.timer /etc/systemd/system/
-#   sudo install -d -m 700 /etc/greenbone
-#   echo "GMP_PASSWORD='…'" | sudo tee /etc/greenbone/feed-update.env >/dev/null
-#   sudo chmod 600 /etc/greenbone/feed-update.env
-#   sudo systemctl daemon-reload
-#   sudo systemctl enable --now greenbone-feed-update.timer
-#   systemctl list-timers greenbone-feed-update.timer
-#   journalctl -u greenbone-feed-update.service      (Protokoll des letzten Laufs)
+# Voraussetzung (einmalig, als Admin): sudo loginctl enable-linger schulung
+# Installation (als Benutzer, ohne sudo):
+#   cp feed-update.sh ~/greenbone/
+#   mkdir -p ~/.config/systemd/user ~/.config/greenbone
+#   cp greenbone-feed-update.service greenbone-feed-update.timer ~/.config/systemd/user/
+#   echo "GMP_PASSWORD='…'" > ~/.config/greenbone/feed-update.env
+#   chmod 600 ~/.config/greenbone/feed-update.env
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now greenbone-feed-update.timer
+#   systemctl --user list-timers greenbone-feed-update.timer
+#   journalctl --user -u greenbone-feed-update.service      (Protokoll des letzten Laufs)
 [Unit]
 Description=Tägliches Greenbone-Feed-Update (03:00)
 

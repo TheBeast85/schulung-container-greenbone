@@ -1,13 +1,12 @@
-# Feed-Update als systemd-Dienst (Tag 7, Bonus). Installation siehe greenbone-feed-update.timer
+# Feed-Update als systemd-BENUTZERdienst (Tag 7, Bonus). Installation siehe greenbone-feed-update.timer
 [Unit]
 Description=Greenbone Community Feed aktualisieren
 Requires=podman.socket
-After=podman.socket network-online.target
-Wants=network-online.target
+After=podman.socket
 
 [Service]
 Type=oneshot
-# Optional: Admin-Passwort für Versionsanzeige/Warten auf gvmd (Datei nur für root lesbar!)
-EnvironmentFile=-/etc/greenbone/feed-update.env
-ExecStart=/usr/bin/bash /opt/greenbone/feed-update.sh podman /opt/greenbone/compose.yaml
+# Optional: Admin-Passwort für Versionsanzeige/Warten auf gvmd (Datei nur für den Besitzer lesbar!)
+EnvironmentFile=-%h/.config/greenbone/feed-update.env
+ExecStart=/usr/bin/bash %h/greenbone/feed-update.sh podman %h/greenbone/compose.yaml
 TimeoutStartSec=4h

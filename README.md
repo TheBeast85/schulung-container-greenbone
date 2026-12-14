@@ -37,7 +37,7 @@ Dazu kann er sicher mit Containern umgehen: Container starten/stoppen, **eine Sh
 | 3 | [tag-3-kubernetes.md](tag-3-kubernetes.md) | Kubernetes-Konzepte, k3s, Pods/Deployments/Services, `kubectl exec`, Skalieren, Self-Healing, Namespaces |
 | 4 | [tag-4-greenbone-docker-netzwerk.md](tag-4-greenbone-docker-netzwerk.md) | **Docker-Netzwerk, NAT, Port-Publishing, Firewall**, Ziel-Container bauen, Greenbone-Stack unter Docker |
 | 5 | [tag-5-podman.md](tag-5-podman.md) | Podman installieren, rootless vs. rootful, Pods, `podman kube`, Quadlet, Cockpit |
-| 6 | [tag-6-greenbone-podman.md](tag-6-greenbone-podman.md) | Greenbone CE auf Podman (rootful), Feed, Zugriff per SSH-Tunnel, Autostart |
+| 6 | [tag-6-greenbone-podman.md](tag-6-greenbone-podman.md) | Greenbone CE auf Podman **rootless** (ohne sudo), Feed, Zugriff per SSH-Tunnel, Autostart als Benutzerdienst |
 | 7 | [tag-7-scan-und-abschluss.md](tag-7-scan-und-abschluss.md) | Ziel/Aufgabe anlegen, Scan, Bericht, Befund nachweisen, Patch, Re-Scan, Betrieb, Prüfung |
 
 Begleitmaterial:
@@ -53,7 +53,7 @@ Begleitmaterial:
                  Labornetz 192.168.56.0/24 (Host-Only / internes Netz, KEIN Produktivnetz)
    ┌────────────────────────────────────────┐         ┌────────────────────────────────────────┐
    │ VM1  lab-docker   192.168.56.10        │         │ VM2  lab-podman   192.168.56.20        │
-   │ RHEL 9 · Docker CE · (Tag 3: k3s)      │         │ RHEL 9 · Podman (rootful) · Cockpit    │
+   │ RHEL 9 · Docker CE · (Tag 3: k3s)      │         │ RHEL 9 · Podman (rootless) · Cockpit   │
    │                                        │         │                                        │
    │  docker0 172.17.0.0/16                 │         │  Netz "greenbone-community-edition_default" │
    │  zielnetz 172.30.0.0/24                │         │   ├─ gvmd, pg-gvm, redis, ospd-openvas │
@@ -92,7 +92,7 @@ Der TN kann nach der Schulung …
 - Pod, Deployment, Service, Namespace erklären; Manifeste anwenden; Pods skalieren; mit `kubectl exec -it` in einen Pod gehen
 
 **Podman**
-- Unterschiede zu Docker (daemonlos, rootless, Pods, systemd) erklären, rootless vs. rootful begründet wählen
+- Unterschiede zu Docker (daemonlos, rootless, Pods, systemd) erklären, rootless vs. rootful begründet wählen und Greenbone rootless betreiben
 - Container per Quadlet/systemd automatisch starten
 
 **Greenbone**

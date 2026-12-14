@@ -106,8 +106,14 @@ Befehle vergisst man, Bilder und Sprüche nicht. Die Sammlung ist nach Kurstagen
 
 | Thema | Eselsbrücke |
 |---|---|
-| `podman.socket` + `docker-compose` | **„docker-compose glaubt, mit Docker zu telefonieren. Am Apparat ist aber Podman.“** |
+| `podman.socket` + `docker-compose` | **„docker-compose glaubt, mit Docker zu telefonieren. Am Apparat ist aber Podman.“** Rootless ist es der Socket des Benutzers unter `/run/user/1000/podman/`. |
 | `gb` | **„gb = die Greenbone-Fernbedienung.“** Ein Alias für den langen `podman compose -p … -f …`-Befehl. |
+| Rootless-Betrieb | **„Greenbone wohnt bei schulung zu Hause.“** Alles liegt unter `~` (`~/greenbone`, `~/.local/share/containers`), und **nie** `sudo podman`: Im Schrank von root gibt es diesen Stack nicht. |
+| `systemctl --user`, `journalctl --user` | **„--user = meine eigenen Dienste.“** Ohne `--user` fragt man die Dienste des Systems. |
+| `loginctl enable-linger` | **„Licht bleibt an, auch wenn ich gehe.“** Ohne Linger stirbt der Stack beim Abmelden und startet nach dem Booten nicht. |
+| pasta und rootlessport | **„pasta ist der Postbote.“** Er trägt jedes Paket aus dem Benutzer-Netz hinaus und gibt es unter eigenem Absender auf, darum sieht das Ziel die IP der VM. **rootlessport ist der Pförtner** an der Haustür 443. |
+| UID 1001 im Container = 101000 auf dem Host | **„Hunderttausend plus UID minus eins.“** Der Bereich aus `/etc/subuid` beginnt bei 100000 für UID 1, UID 0 ist man selbst. |
+| TCP-Alive-Test rootless | **„Der Postbote meldet auch Geisterhäuser.“** Ein SYN an eine nicht vergebene IP beantwortet pasta mit RST. Für Netzbereiche deshalb „ICMP Ping“ als Alive-Test. |
 | Diagnose „Container startet nicht“ | **„Laute Bienen rufen Regen“**: **L**ogs → **B**enutzer im Image → **R**echte am Volume → **R**estart-Policy. |
 | Wie die Container reden | **„Briefkasten, Telefon, schwarzes Brett“**: Unix-Socket in einem gemeinsamen Volume, Netz mit DNS-Namen, gemeinsame Dateien im Volume. Ausführlich in Tag 6, Abschnitt „Wie die Greenbone-Container miteinander reden“. |
 | Wer ist von außen erreichbar? | **„Nur nginx hat eine Haustür.“** Alle anderen Container haben keinen veröffentlichten Port. |

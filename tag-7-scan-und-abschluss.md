@@ -34,9 +34,9 @@
 Auf **VM2**:
 
 ```bash
-bash ~/material/greenbone/gb-status.sh podman 2>/dev/null || sudo bash ~/material/greenbone/gb-status.sh podman
-SCANNER=$(sudo podman ps --filter name=ospd-openvas --format '{{.Names}}')
-sudo podman exec $SCANNER bash -c 'for p in 22 8080 6379; do timeout 3 bash -c "</dev/tcp/192.168.56.10/$p" && echo "Port $p offen" || echo "Port $p zu"; done'
+bash ~/material/greenbone/gb-status.sh podman          # als schulung, ohne sudo
+SCANNER=$(podman ps --filter name=ospd-openvas --format '{{.Names}}')
+podman exec $SCANNER bash -c 'for p in 22 8080 6379; do timeout 3 bash -c "</dev/tcp/192.168.56.10/$p" && echo "Port $p offen" || echo "Port $p zu"; done'
 ```
 
 Auf **VM1**:
@@ -67,7 +67,7 @@ Die Standardliste „All IANA assigned TCP“ enthält 8080 und 6379. Zum Üben 
 | Name | `vm1-lab-docker` | |
 | Hosts | `192.168.56.10` | **IP der VM**, nicht die Container-IP 172.30.0.x (Tag 4: Netze sind isoliert, von VM2 aus ohnehin nicht routbar) |
 | Port List | `labor-ports` | |
-| Alive Test | `ICMP Ping` | VM1 antwortet auf Ping. Blockiert eine Firewall ICMP: „Consider Alive“ |
+| Alive Test | `ICMP Ping` | VM1 antwortet auf Ping. Blockiert eine Firewall ICMP: „Consider Alive“. **Keinen TCP-Alive-Test** wählen: rootless meldet pasta auch nicht vorhandene Hosts als erreichbar (Tag 6, Hands-on 5) |
 | Credentials | keine | Unauthentifizierter Scan = Sicht eines Angreifers im Netz |
 
 ### Aufgabe
@@ -96,7 +96,7 @@ gb logs -f --since 1m ospd-openvas openvas
 #   "Starting scan …", "Vulnerability scan … started for host: 192.168.56.10", "… finished"
 
 # Fenster 2 (VM2): Ressourcen
-watch -n5 "sudo podman stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' | grep -E 'NAME|openvas|redis|gvmd|pg-gvm'"
+watch -n5 "podman stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' | grep -E 'NAME|openvas|redis|gvmd|pg-gvm'"
 
 # Fenster 3 (VM1): Was kommt beim Ziel an?
 sudo tcpdump -ni any host 192.168.56.20 -c 50
@@ -157,7 +157,7 @@ curl -sI http://192.168.56.10:8080 | grep -i '^server'
 docker exec -it ziel-web httpd -v
 
 # Von VM2 aus: verlangt Redis eine Anmeldung?
-sudo podman run --rm docker.io/library/redis:7.4 redis-cli -h 192.168.56.10 ping
+podman run --rm docker.io/library/redis:7.4 redis-cli -h 192.168.56.10 ping
 #   PONG                               → keine Authentifizierung nötig (Befund bestätigt)
 ```
 
@@ -234,7 +234,7 @@ DATA="vulnerability-tests notus-data scap-data cert-bund-data dfn-cert-data data
 # 1. Stand vorher: Oberfläche → Administration → Feed Status (Versionen notieren)
 # 2. Neue Feed-Images holen
 gb pull $DATA
-sudo podman images --format '{{.Repository}} {{.Created}}' | grep -E 'vulnerability-tests|scap-data'
+podman images --format '{{.Repository}} {{.Created}}' | grep -E 'vulnerability-tests|scap-data'
 
 # 3. Lädt der Scanner gerade? Die letzte Meldung muss "Finished loading VTs" oder "VTs were up to date" sein:
 gb logs ospd-openvas | grep -E 'Loading VTs|Finished loading VTs|VTs were up to date' | tail -1
@@ -260,8 +260,8 @@ Fragen an den TN: Warum `--no-deps`? (Sonst prüft Compose auch gvmd & Co. und e
 `material/greenbone/feed-update.sh` macht dieselben Schritte und prüft dabei, ob überhaupt neue Daten da sind, ob der Scanner gerade lädt und ob gvmd noch übernimmt:
 
 ```bash
-sudo cp ~/material/greenbone/feed-update.sh /opt/greenbone/
-sudo GMP_PASSWORD='Labor-Greenbone-2026!' bash /opt/greenbone/feed-update.sh
+cp ~/material/greenbone/feed-update.sh ~/greenbone/
+GMP_PASSWORD='Labor-Greenbone-2026!' bash ~/greenbone/feed-update.sh          # ohne sudo!
 ```
 
 Typische Ausgabe:
@@ -286,14 +286,16 @@ Typische Ausgabe:
 Gibt es nichts Neues, endet das Skript mit „Keine neuen Feed-Daten – nichts zu tun“. Zum Üben erzwingt `FORCE=1` den kompletten Durchlauf:
 
 ```bash
-sudo FORCE=1 GMP_PASSWORD='Labor-Greenbone-2026!' bash /opt/greenbone/feed-update.sh
+FORCE=1 GMP_PASSWORD='Labor-Greenbone-2026!' bash ~/greenbone/feed-update.sh
 ```
+
+Mit `sudo` gestartet findet das Skript den Stack nicht und bricht mit einem Hinweis ab: Ein rootless-Stack ist nur für seinen Besitzer sichtbar.
 
 Ohne `GMP_PASSWORD` funktioniert das Skript auch. Es zeigt dann nur keine Versionen an und wartet nicht auf die Übernahme durch gvmd.
 
 #### Teil C – automatisch jeden Tag (Bonus)
 
-Vorlagen: `material/greenbone/greenbone-feed-update.service` und `.timer` (täglich 03:00, `OnCalendar=*-*-* 03:00:00`). Die Installationsschritte stehen im Kopf der `.timer`-Datei. `Persistent=true` sorgt dafür, dass ein verpasster Lauf (VM war um 03:00 aus) direkt nach dem nächsten Start nachgeholt wird.
+Vorlagen: `material/greenbone/greenbone-feed-update.service` und `.timer` (täglich 03:00, `OnCalendar=*-*-* 03:00:00`). Beide sind **Benutzer-Units**: Sie liegen in `~/.config/systemd/user/`, werden mit `systemctl --user` verwaltet und laufen dank Linger (Tag 6) auch ohne Anmeldung. Die Installationsschritte stehen im Kopf der `.timer`-Datei, keiner davon braucht sudo. `Persistent=true` sorgt dafür, dass ein verpasster Lauf (VM war um 03:00 aus) direkt nach dem nächsten Start nachgeholt wird.
 
 > **03:00 nach welcher Uhr?** systemd nimmt die Zeitzone der VM. Bei der grafischen Installation ist das meist Europe/Berlin, Cloud-Images stehen dagegen auf UTC (dann liefe der Timer um 04:00 bzw. im Sommer um 05:00 deutscher Zeit). Prüfen und ggf. umstellen:
 >
@@ -307,18 +309,18 @@ Vorlagen: `material/greenbone/greenbone-feed-update.service` und `.timer` (tägl
 Danach:
 
 ```bash
-systemctl list-timers greenbone-feed-update.timer        # NEXT: morgen 03:00
-sudo systemctl start greenbone-feed-update.service     # sofort einmal auslösen
-journalctl -u greenbone-feed-update.service -f          # Protokoll
+systemctl --user list-timers greenbone-feed-update.timer        # NEXT: morgen 03:00
+systemctl --user start greenbone-feed-update.service           # sofort einmal auslösen
+journalctl --user -u greenbone-feed-update.service -f          # Protokoll
 ```
 
 ### Software-Update des Stacks
 
 ```bash
-cd /opt/greenbone
-sudo curl -f -L -o compose.yaml.neu https://greenbone.github.io/docs/latest/_static/compose.yaml
+cd ~/greenbone
+curl -f -L -o compose.yaml.neu https://greenbone.github.io/docs/latest/_static/compose.yaml
 diff compose.yaml compose.yaml.neu        # Änderungen lesen!
-sudo mv compose.yaml.neu compose.yaml
+mv compose.yaml.neu compose.yaml
 gb pull && gb up -d
 ```
 
@@ -342,8 +344,8 @@ Das Passwort steht hier im Klartext in der Kommandozeile (in `ps` und der Histor
 ### Aufräumen (Übersicht behalten!)
 
 ```bash
-sudo podman image prune                  # alte Feed-Images nach Updates
-sudo podman system df
+podman image prune                       # alte Feed-Images nach Updates
+podman system df
 docker image prune                       # VM1
 ```
 
@@ -353,7 +355,7 @@ Der Trainer setzt VM2 auf den Snapshot `t5-podman` zurück (Podman installiert, 
 
 | Nr. | Aufgabe | Punkte |
 |---|---|---|
-| 1 | Greenbone-Compose-Datei nach `/opt/greenbone` holen, Podman-Socket und Compose-Provider prüfen, Stack starten | 10 |
+| 1 | Als Benutzer `schulung` (ohne sudo) die Greenbone-Compose-Datei nach `~/greenbone` holen, Podman-Socket des Benutzers und Compose-Provider prüfen, Stack starten | 10 |
 | 2 | Zeigen, welche Container laufen, welche sauber beendet sind und welche ein Problem haben (eine Ausgabe, gefiltert) | 10 |
 | 3 | Admin-Passwort auf einen selbst gewählten Wert setzen | 5 |
 | 4 | Eine Shell im `ospd-openvas`-Container öffnen und nachweisen, dass Port 8080 auf VM1 erreichbar ist | 10 |
@@ -371,25 +373,25 @@ Der Trainer setzt VM2 auf den Snapshot `t5-podman` zurück (Podman installiert, 
 1. Erkläre einem Kollegen in drei Sätzen, was ein Container ist und was er nicht ist.
 2. `docker run -it` vs. `docker exec -it` – wann was?
 3. Ein Container startet nicht. Wie gehst du vor?
-4. Zeichne den Weg eines Scan-Pakets vom `openvas`-Prozess im Container auf VM2 bis zum Apache im Container auf VM1, mit allen NAT-Stellen.
+4. Zeichne den Weg eines Scan-Pakets vom `openvas`-Prozess im Container auf VM2 bis zum Apache im Container auf VM1, mit allen Stellen, an denen Adressen umgeschrieben werden (pasta auf VM2, DNAT auf VM1).
 5. Warum hat der Scanner an Tag 4 die Container-IP 172.30.0.10 nicht erreicht?
-6. Rootless oder rootful für den Scanner – und warum?
+6. Wir betreiben Greenbone rootless. Was gewinnt man, und wo liegen die Grenzen?
 7. Wie hältst du den Feed aktuell, und was ist dabei die Falle? Warum gibt es dafür keinen Knopf in der Oberfläche?
 8. Wann würdest du Kubernetes statt Podman/Compose einsetzen?
 
 ### Musterlösung (Trainer)
 
-1. `sudo mkdir -p /opt/greenbone && cd /opt/greenbone && sudo curl -f -L -o compose.yaml https://greenbone.github.io/docs/latest/_static/compose.yaml` · `sudo systemctl enable --now podman.socket` · `sudo podman compose version` (Provider docker-compose) · `gb pull && gb up -d`
-2. `sudo podman ps -a --filter label=com.docker.compose.project=greenbone-community-edition --format 'table {{.Names}}\t{{.Status}}'`, Exit 0 = Einmal-Job, Exit ≠ 0 / unhealthy = Problem, oder `container-uebersicht.sh greenbone`
+1. `mkdir -p ~/greenbone && cd ~/greenbone && curl -f -L -o compose.yaml https://greenbone.github.io/docs/latest/_static/compose.yaml` · `systemctl --user enable --now podman.socket` · `podman compose version` (Provider docker-compose) · `gb pull && gb up -d` (Voraussetzungen Linger und Port 443 hat der Admin an Tag 6 eingerichtet)
+2. `podman ps -a --filter label=com.docker.compose.project=greenbone-community-edition --format 'table {{.Names}}\t{{.Status}}'`, Exit 0 = Einmal-Job, Exit ≠ 0 / unhealthy = Problem, oder `container-uebersicht.sh greenbone`
 3. `gb exec -u gvmd gvmd gvmd --user=admin --new-password='…'`
-4. `sudo podman exec -it <ospd-openvas> bash` → `timeout 3 bash -c '</dev/tcp/192.168.56.10/8080' && echo offen`
+4. `podman exec -it <ospd-openvas> bash` → `timeout 3 bash -c '</dev/tcp/192.168.56.10/8080' && echo offen`
 5. `sudo iptables -t nat -L DOCKER -n -v | grep 8080` (DNAT … to:172.30.0.10:80) · `sudo iptables -t nat -L POSTROUTING -n -v | grep 172.30` (MASQUERADE 172.30.0.0/24), alternativ `sudo nft list ruleset | grep -E 'dnat|masquerade'`
 6. `ssh -L 8443:127.0.0.1:443 schulung@192.168.56.20` → `https://127.0.0.1:8443` → Administration → Feed Status
 7. siehe Hands-on 1/2
 8. z. B. Apache-Version: `curl -sI http://192.168.56.10:8080 | grep -i server`, `docker exec ziel-web httpd -v`; Redis: `redis-cli -h 192.168.56.10 ping` → PONG
 9. `docker run -d --name pruefung-web -p 127.0.0.1:8888:80 docker.io/library/nginx:1.27-alpine` – lauscht nur auf Loopback von VM1, es gibt kein DNAT für Pakete an 192.168.56.10:8888
-10. VM1: `docker ps -a --format 'table …'` · VM2: `podman ps -a …` und `sudo podman ps -a …` bzw. `container-uebersicht.sh`
-11. `sudo GMP_PASSWORD='…' bash /opt/greenbone/feed-update.sh` (ggf. `FORCE=1`) oder Teil A von Hand. Erklärung: Feed = Container-Images; pull → Daten-Container neu erzeugen (kopieren in Volumes) → ospd-openvas lädt VTs neu → gvmd übernimmt selbst; nicht während „Loading VTs“ neu starten
+10. VM1: `docker ps -a --format 'table …'` · VM2: `podman ps -a …` (Greenbone, Benutzer) und `sudo podman ps -a …` (root, sollte leer sein) bzw. `container-uebersicht.sh`
+11. `GMP_PASSWORD='…' bash ~/greenbone/feed-update.sh` (ggf. `FORCE=1`) oder Teil A von Hand. Erklärung: Feed = Container-Images; pull → Daten-Container neu erzeugen (kopieren in Volumes) → ospd-openvas lädt VTs neu → gvmd übernimmt selbst; nicht während „Loading VTs“ neu starten
 
 ## Weiterlesen
 
@@ -418,9 +420,11 @@ Der Trainer setzt VM2 auf den Snapshot `t5-podman` zurück (Podman installiert, 
 ## Aufräumen nach der Schulung
 
 ```bash
-# VM2
+# VM2 (als schulung, ohne sudo)
+systemctl --user disable --now greenbone-feed-update.timer greenbone-compose.service   # Autostart aus
 gb down            # Container weg, Daten bleiben
-gb down -v         # ⚠️ inkl. Datenbank und Feed (~10 GB)
+gb down -v         # ⚠️ inkl. Datenbank und Feed (Volumes ~25 GB)
+podman image prune -a                            # Images (~9 GB) aus ~/.local/share/containers entfernen
 # VM1
 cd ~/ziel && docker compose down --rmi local     # verwundbares Ziel entfernen!
 ```

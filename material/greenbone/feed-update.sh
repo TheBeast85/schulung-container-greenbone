@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# feed-update.sh – Greenbone-Community-Feed aktualisieren (Podman rootful oder Docker)
+# feed-update.sh – Greenbone-Community-Feed aktualisieren (Podman rootless oder Docker)
 #
-# Aufruf:  sudo GMP_PASSWORD='…' bash feed-update.sh [podman|docker] [compose-datei]
-#   Standard: podman, /opt/greenbone/compose.yaml
+# Aufruf:  GMP_PASSWORD='…' bash feed-update.sh [podman|docker] [compose-datei]
+#   Standard: podman, ~/greenbone/compose.yaml
+#   Als der Benutzer starten, dem der Stack gehört (rootless: OHNE sudo).
 #   GMP_PASSWORD (optional): Admin-Passwort. Dann zeigt das Skript die Feed-Versionen
 #   vorher/nachher und wartet, bis gvmd alle Feeds übernommen hat.
 #   FORCE=1: Daten-Container auch dann neu starten, wenn es keine neuen Images gibt.
@@ -17,7 +18,7 @@
 set -uo pipefail
 
 ENGINE="${1:-podman}"
-FILE="${2:-/opt/greenbone/compose.yaml}"
+FILE="${2:-$HOME/greenbone/compose.yaml}"
 P=greenbone-community-edition
 DATA=(vulnerability-tests notus-data scap-data cert-bund-data dfn-cert-data data-objects report-formats gpg-data)
 
@@ -67,9 +68,8 @@ warte() {   # warte <max-sekunden> <beschreibung> <bedingung …>  (wartet, sola
 }
 
 # --- Vorprüfungen ---------------------------------------------------------------
-[[ "$ENGINE" == podman && $EUID -ne 0 ]] && fehler "Der Stack läuft rootful – bitte mit sudo starten."
 [[ -f "$FILE" ]] || fehler "Compose-Datei $FILE nicht gefunden."
-[[ -n "$(compose ps -q gvmd 2>/dev/null)" && -n "$(compose ps -q ospd-openvas 2>/dev/null)" ]] || fehler "Stack läuft nicht (gvmd/ospd-openvas fehlen). Erst: $ENGINE compose … up -d"
+[[ -n "$(compose ps -q gvmd 2>/dev/null)" && -n "$(compose ps -q ospd-openvas 2>/dev/null)" ]] || fehler "Stack läuft nicht (gvmd/ospd-openvas fehlen). Erst: $ENGINE compose … up -d – oder falscher Benutzer: Ein rootless-Stack ist nur für seinen Besitzer sichtbar (ohne sudo starten)."
 
 schritt "Feed-Stand vorher"
 feeds_anzeigen

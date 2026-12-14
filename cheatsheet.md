@@ -102,9 +102,9 @@ SSH-Tunnel zur Greenbone-Oberfläche (nginx lauscht auf 127.0.0.1:443, Port 9392
 ```bash
 # Alias (Docker)
 alias gb='docker compose -p greenbone-community-edition -f ~/greenbone-docker/compose.yaml'
-# Alias (Podman, rootful)
-alias gb='sudo podman compose -p greenbone-community-edition -f /opt/greenbone/compose.yaml'
-#   (ruft das docker-compose-Plugin auf, das über podman.socket mit Podman spricht, siehe Tag 6)
+# Alias (Podman, rootless – OHNE sudo)
+alias gb='podman compose -p greenbone-community-edition -f ~/greenbone/compose.yaml'
+#   (ruft das docker-compose-Plugin auf, das über den podman.socket des Benutzers mit Podman spricht, siehe Tag 6)
 
 gb pull                     # Images/Feed holen
 gb up -d                    # starten
@@ -118,10 +118,12 @@ gb down                     # Container weg, Daten bleiben
 gb down -v                  # ⚠️ ALLES weg inkl. Datenbank und Feed
 ```
 
+**Rootless-Betrieb** (Tag 6): Benutzerdienste mit `systemctl --user …` und `journalctl --user …`, Daten unter `~/.local/share/containers`, Autostart braucht `loginctl enable-linger`. Ein Blick „durch die Brille“ des Benutzer-Namespace: `podman unshare ls -ln <pfad>`, Netz: `podman unshare --rootless-netns ip -br addr`.
+
 **Feed-Update** (kein Knopf in der Oberfläche!):
 
 ```bash
-sudo GMP_PASSWORD='…' bash /opt/greenbone/feed-update.sh        # empfohlen, prüft alles selbst
+GMP_PASSWORD='…' bash ~/greenbone/feed-update.sh               # empfohlen, prüft alles selbst (ohne sudo)
 # von Hand:
 DATA="vulnerability-tests notus-data scap-data cert-bund-data dfn-cert-data data-objects report-formats gpg-data"
 gb pull $DATA && gb up -d --no-deps $DATA

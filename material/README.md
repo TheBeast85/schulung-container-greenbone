@@ -13,17 +13,18 @@ scp -r material schulung@192.168.56.20:~/     # VM2, Tag 5
 | `k8s/01…06-*.yaml` | 3, 5 | Pod, Zwei-Container-Pod, Deployment, Services, ConfigMap/Secret, Fehlersuche-Parcours |
 | `ziel/` | 4, 7 | **absichtlich veraltetes Scan-Ziel** (Apache 2.4.49, Redis 5 ohne Passwort) + `compose.patch.yaml` für den Re-Scan |
 | `podman/kursweb.container` | 5 | Quadlet-Beispiel (systemd-Autostart) |
-| `greenbone/gb-status.sh` | 6, 7 | Kurzstatus des Greenbone-Stacks (Docker oder Podman) |
-| `greenbone/feed-update.sh` | 7 | Feed-Update mit Schutzprüfungen (lädt Scanner gerade? übernimmt gvmd noch?) |
-| `greenbone/greenbone-feed-update.service/.timer` | 7 | Bonus: tägliches automatisches Feed-Update um 03:00 |
-| `greenbone/greenbone-compose.service` | 6 | Bonus: Stack als systemd-Dienst |
+| `greenbone/gb-status.sh` | 6, 7 | Kurzstatus des Greenbone-Stacks (Docker oder rootless Podman, ohne sudo) |
+| `greenbone/feed-update.sh` | 7 | Feed-Update mit Schutzprüfungen (lädt Scanner gerade? übernimmt gvmd noch?), als Besitzer des Stacks ohne sudo |
+| `greenbone/greenbone-feed-update.service/.timer` | 7 | Bonus: tägliches automatisches Feed-Update um 03:00 (systemd-Benutzerunits, rootless) |
+| `greenbone/greenbone-compose.service` | 6 | Autostart des Stacks als systemd-Benutzerdienst (rootless) |
 | `scripts/container-uebersicht.sh` | ab 2 | Überblick über alle Container (Docker, Podman root + Benutzer, Kubernetes) |
 
 ⚠️ `ziel/` nur im isolierten Labornetz betreiben und nach der Schulung entfernen.
 
 **Getestet (Dez. 2026)** – alle sieben Tage auf zwei VMs mit **Rocky Linux 9.9** (binärkompatibel zu RHEL 9, 4 vCPU / 12 GB / 80 GB, SELinux Enforcing, firewalld aktiv), Labornetz 192.168.56.0/24:
 - Tag 1–4 auf VM1: Docker CE 29.10, k3s v1.37, Greenbone-Compose unter Docker, Ziel-Container, NAT-Nachweise, SSH-Tunnel zur Oberfläche
-- Tag 5–7 auf VM2: Podman 5.8 (rootless/rootful, Pods, Quadlet inkl. Reboot, Cockpit), Greenbone (gvmd 26.46) mit `docker-compose-plugin` 5.8 über `podman.socket`, Autostart per `greenbone-compose.service` inkl. Reboot, Feed-Update von Hand, per Skript und per Timer
-- Ziel, Portliste und Aufgabe per GMP angelegt; **der Scan selbst wurde nicht ausgeführt**
+- Tag 5 auf VM2: Podman 5.8 (rootless/rootful, Pods, Quadlet inkl. Reboot, Cockpit)
+- Tag 6–7 auf VM2: Greenbone (gvmd 26.46) **rootless als Benutzer ohne sudo** mit `docker-compose-plugin` 5.8 über den `podman.socket` des Benutzers; SSH-Tunnel mit Login; Autostart als Benutzerdienst inkl. Reboot; Feed-Update von Hand, per Skript und per Benutzer-Timer; firewalld-Verhalten; Erreichbarkeit des Ziels und Raw-Socket-Proben (ICMP, SYN) aus dem Scanner-Container
+- Ziel, Portliste und Aufgabe per GMP angelegt (auch rootless), Befunde ohne Ausnutzung nachgeprüft; **der Scan selbst wurde nicht ausgeführt**
 - nicht getestet: grafische RHEL-Installation (Cloud-Image verwendet), `subscription-manager`, Bedienung der Oberfläche im Browser über die Login-Prüfung hinaus
 - podman-compose 1.5.0: gvmd scheitert an Volume-Rechten – reproduzierbar, siehe Tag 6, Hands-on 3

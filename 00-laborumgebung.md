@@ -11,6 +11,8 @@
 
 Greenbone Community Edition braucht **mindestens 2 CPU / 4 GB RAM / 20 GB**, empfohlen **4 CPU / 8 GB / 60 GB**. Mit weniger RAM bricht das Laden des Feeds oder ein Scan ab (OOM).
 
+> **Wichtig für VM2 – Partitionierung:** Greenbone läuft ab Tag 6 **rootless**. Images, Feed und Datenbank liegen dann im Home-Verzeichnis unter `~/.local/share/containers`, im Test rund **35 GB**, mit Updates und Berichten schnell mehr. Die automatische Partitionierung von RHEL legt ein eigenes `/home` an und begrenzt `/` auf höchstens 70 GB. Wie viel `/home` bekommt, hängt von Plattengröße und Swap ab und reicht für Greenbone oft nicht. Bei der Installation von VM2 deshalb **„Custom“ partitionieren und kein eigenes `/home` anlegen** (alles in `/`) oder `/home` mindestens 60 GB geben. Kontrolle nach der Installation: `df -h /home`.
+
 Hypervisor: beliebig (VMware Workstation/ESXi, Hyper-V, VirtualBox, Proxmox, KVM).
 
 ## 2. Netzwerk

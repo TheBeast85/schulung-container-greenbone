@@ -160,11 +160,12 @@ sudo nft list ruleset | grep -i -B2 -A5 netavark | head -40         # NAT-Regeln
 |---|---|---|
 | Container-IP | übernimmt Host-Adresse / eigenes kleines Netz im Namespace | eigene IP im Netz `10.88.0.0/16` bzw. eigenem Netz |
 | Ports < 1024 | nein (ohne sysctl-Änderung) | ja |
-| Raw-Sockets / Ping-Scans / ARP | eingeschränkt | voll (mit `NET_RAW`) |
-| Quell-IP beim Ziel | Host-IP | Host-IP (MASQUERADE) |
+| Raw-Sockets (Ping, SYN) | gehen über pasta, das sie in normale Pings/Verbindungen übersetzt | gehen unverändert hinaus (mit `NET_RAW`) |
+| Quell-IP beim Ziel | Host-IP (pasta) | Host-IP (MASQUERADE) |
+| Veröffentlichte Ports und firewalld | firewalld **gilt** | firewalld wird **umgangen** (wie Docker) |
 | Sicherheit | **höher** | wie Docker |
 
-**Entscheidung für Tag 6:** Den Greenbone-Scanner betreiben wir **rootful**. Gründe: Der Scanner braucht Raw-Sockets (`NET_RAW`, `NET_ADMIN`) für Alive-Tests und Portscans, die Compose-Datei bindet Port 443, und Scan-Ergebnisse durch die Benutzerraum-Netzwerkschicht sind schlechter vergleichbar. Alles andere (Testcontainer, Übungen) bleibt rootless.
+**Entscheidung für Tag 6:** Auch den Greenbone-Stack betreiben wir **rootless**, als Benutzer `schulung` und ohne sudo. Gründe: kein root im Betrieb, ein Ausbruch aus dem Scanner-Container landet nicht als root auf dem Host, und firewalld gilt für veröffentlichte Ports. Der Preis: Der Admin muss einmal vorbereiten (Linger für den Autostart, Port 443 per sysctl, genug Platz in `/home`), und die Raw-Pakete des Scanners laufen durch pasta. Was das für Scans bedeutet, messen wir an Tag 6 nach.
 
 ## Hands-on 4 – Pods und `podman kube`
 
@@ -324,7 +325,7 @@ Browser am Arbeitsplatz: **https://192.168.56.20:9090** (Zertifikatswarnung best
 3. Warum kann ein rootless Container nicht auf Port 80 lauschen?
 4. Was ist der Infra-Container eines Pods?
 5. Wie bringst du einen Container dazu, nach einem Neustart des Servers automatisch zu starten (Podman-Weg)?
-6. Warum betreiben wir den Greenbone-Scanner rootful?
+6. Was spricht dafür, den Greenbone-Scanner rootless zu betreiben, und was muss man dafür vorbereiten?
 
 ## Tagesabschluss
 

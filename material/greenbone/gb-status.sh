@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# gb-status.sh – Kurzstatus des Greenbone-Stacks (Docker oder rootful Podman)
-# Aufruf: bash gb-status.sh docker   |   sudo bash gb-status.sh podman
+# gb-status.sh – Kurzstatus des Greenbone-Stacks (Docker oder rootless Podman)
+# Aufruf: bash gb-status.sh docker   |   bash gb-status.sh podman   (ohne sudo)
 ENGINE="${1:-podman}"
 P=greenbone-community-edition
 

@@ -109,11 +109,11 @@ podman rm -f ziel-test ; podman rmi localhost/lab-ziel-web:test
 3. Ports < 1024 sind privilegiert (`net.ipv4.ip_unprivileged_port_start=1024`); ein normaler Benutzer darf sie nicht binden.
 4. Ein kleiner Platzhalter-Container (`pause`), der die gemeinsamen Namespaces des Pods hält, damit die anderen Container unabhängig neu starten können.
 5. Quadlet-Datei `.container` in `~/.config/containers/systemd/` bzw. `/etc/containers/systemd/`, `systemctl daemon-reload`, `[Install] WantedBy=…`, bei Benutzerdiensten `loginctl enable-linger`.
-6. Der Scanner braucht Raw-Sockets/Capabilities und Port 443. Netzwerkverhalten und Ergebnisse sind über eine echte Bridge mit NAT verlässlicher als über die pasta-Schicht im Benutzerraum.
+6. Gewinn: kein root im Betrieb, ein Ausbruch aus dem Container landet als unprivilegierte UID auf dem Host, firewalld gilt für veröffentlichte Ports. Preis: einmalige Admin-Schritte (Linger, Port 443 per sysctl, Platz in `/home`), und die Raw-Pakete des Scanners laufen durch pasta. Für einzelne Ziele ist das unkritisch, beim Scannen ganzer Netze mit TCP-Alive-Tests erscheinen nicht vorhandene Hosts als erreichbar.
 
 ## Tag 6
 
-**Aufgabe 5.1 (firewalld und Podman):** Ja, dieselbe Falle wie bei Docker. Ein rootful Container mit `-p 8099:80` ist von VM1 aus erreichbar (HTTP 200), obwohl `firewall-cmd --list-ports` leer ist. netavark schreibt eigene DNAT-Regeln (`NETAVARK-HOSTPORT-DNAT` in der Tabelle `ip nat`), die vor der Zonenprüfung von firewalld greifen. Abhilfe wie bei Docker: an `127.0.0.1` oder eine bestimmte IP binden.
+**Aufgabe 5.1 (firewalld und rootless Podman):** Nein, rootless gibt es die Falle nicht. Vor der Freigabe ist Port 8099 von VM1 aus nicht erreichbar (curl bricht ab, Code 000), nach `firewall-cmd --add-port=8099/tcp` antwortet nginx mit 200. Grund: Rootless darf Podman keine NAT-Regeln im Host schreiben. Der veröffentlichte Port ist ein ganz normaler Socket des Prozesses `pasta` (bzw. `rootlessport` bei Compose-Netzen), und für den gelten die Regeln von firewalld wie für jeden anderen Dienst. Zum Vergleich: Ein **rootful** Container wäre wie bei Docker trotz leerer Freigabeliste erreichbar, weil netavark DNAT-Regeln vor der Zonenprüfung einträgt.
 
 **Aufgabe 4.1:** Typisch (im Test): redis-server ~400 MB, gvmd und pg-gvm je ~200 MB im Leerlauf, während der Feed-Übernahme und bei Scans deutlich mehr. Daher 8 GB als Untergrenze.
 
@@ -131,6 +131,14 @@ podman rm -f ziel-test ; podman rmi localhost/lab-ziel-web:test
 **Aufgabe 4b.3:** Sie reden über Unix-Sockets in gemeinsamen Volumes. Ein Volume liegt im Dateisystem **eines** Hosts, eine andere VM sieht den Socket nicht. Für eine Verteilung müsste ospd-openvas per TCP (OSP über TLS) erreichbar gemacht und in gvmd als Scanner mit Host und Port eingetragen werden.
 
 **Kontrollfrage 8:** Unix-Socket in einem gemeinsamen Volume (gsad → gvmd über `/run/gvmd/gvmd.sock`), Netz mit DNS-Namen (nginx → `gsad:9392`), gemeinsame Dateien im Volume (Feed-Container → `vt_data_vol` → ospd-openvas). Nur nginx braucht einen Port, weil nur die Oberfläche von außen erreichbar sein muss. Alles andere läuft intern, und was nicht veröffentlicht ist, kann von außen nicht angegriffen werden.
+
+**Kontrollfrage 5:** Die IP von VM2 (192.168.56.20). Rootless baut **pasta** die Verbindung als normaler Prozess von VM2 aus auf; die Container-IP 10.89.0.x verlässt den Netz-Namespace des Benutzers nie.
+
+**Kontrollfrage 6:** Benutzerdienst `greenbone-compose.service` in `~/.config/systemd/user/` mit `systemctl --user enable`, dazu `podman.socket` des Benutzers aktiviert und – entscheidend – `loginctl enable-linger schulung`, damit der Benutzer-systemd beim Booten ohne Anmeldung startet.
+
+**Kontrollfrage 9:** (1) `loginctl enable-linger`, sonst laufen Benutzerdienste nur während einer Anmeldung. (2) `net.ipv4.ip_unprivileged_port_start=443`, weil nginx auf Port 443 lauscht und Ports unter 1024 sonst root vorbehalten sind. (3) Genug Platz in `/home` (rund 35 GB), weil Images und Volumes rootless unter `~/.local/share/containers` liegen. Dazu kommt die Paketinstallation (`docker-compose-plugin`), die immer root braucht.
+
+**Kontrollfrage 10:** Die Raw-Pakete des Scanners laufen über pasta. Pasta beantwortet einen SYN an eine nicht vergebene IP mit RST, der Scanner hält den Host deshalb für erreichbar. Bei einem Netzbereich entstehen so Phantom-Hosts; ICMP Ping verhält sich korrekt.
 
 ## Tag 6 und Tag 7
 

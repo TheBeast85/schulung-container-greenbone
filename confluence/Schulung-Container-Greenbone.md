@@ -55,7 +55,7 @@ Dazu kann er sicher mit Containern umgehen: Container starten/stoppen, **eine Sh
 | 3 | „Tag 3 – Kubernetes-Grundlagen (Hands-on mit k3s)“ | Kubernetes-Konzepte, k3s, Pods/Deployments/Services, `kubectl exec`, Skalieren, Self-Healing, Namespaces |
 | 4 | „Tag 4 – Container-Netzwerk & NAT, Scan-Ziel und Greenbone (OpenVAS) unter Docker“ | **Docker-Netzwerk, NAT, Port-Publishing, Firewall**, Ziel-Container bauen, Greenbone-Stack unter Docker |
 | 5 | „Tag 5 – Podman: Docker-Wissen übertragen und erweitern“ | Podman installieren, rootless vs. rootful, Pods, `podman kube`, Quadlet, Cockpit |
-| 6 | „Tag 6 – Greenbone Community Edition auf Podman“ | Greenbone CE auf Podman (rootful), Feed, Zugriff per SSH-Tunnel, Autostart |
+| 6 | „Tag 6 – Greenbone Community Edition auf Podman“ | Greenbone CE auf Podman **rootless** (ohne sudo), Feed, Zugriff per SSH-Tunnel, Autostart als Benutzerdienst |
 | 7 | „Tag 7 – Schwachstellenscan, Auswertung, Behebung, Betrieb und Abschluss“ | Ziel/Aufgabe anlegen, Scan, Bericht, Befund nachweisen, Patch, Re-Scan, Betrieb, Prüfung |
 
 Begleitmaterial:
@@ -71,7 +71,7 @@ Begleitmaterial:
                  Labornetz 192.168.56.0/24 (Host-Only / internes Netz, KEIN Produktivnetz)
    ┌────────────────────────────────────────┐         ┌────────────────────────────────────────┐
    │ VM1  lab-docker   192.168.56.10        │         │ VM2  lab-podman   192.168.56.20        │
-   │ RHEL 9 · Docker CE · (Tag 3: k3s)      │         │ RHEL 9 · Podman (rootful) · Cockpit    │
+   │ RHEL 9 · Docker CE · (Tag 3: k3s)      │         │ RHEL 9 · Podman (rootless) · Cockpit   │
    │                                        │         │                                        │
    │  docker0 172.17.0.0/16                 │         │  Netz "greenbone-community-edition_default" │
    │  zielnetz 172.30.0.0/24                │         │   ├─ gvmd, pg-gvm, redis, ospd-openvas │
@@ -110,7 +110,7 @@ Der TN kann nach der Schulung …
 - Pod, Deployment, Service, Namespace erklären; Manifeste anwenden; Pods skalieren; mit `kubectl exec -it` in einen Pod gehen
 
 **Podman**
-- Unterschiede zu Docker (daemonlos, rootless, Pods, systemd) erklären, rootless vs. rootful begründet wählen
+- Unterschiede zu Docker (daemonlos, rootless, Pods, systemd) erklären, rootless vs. rootful begründet wählen und Greenbone rootless betreiben
 - Container per Quadlet/systemd automatisch starten
 
 **Greenbone**
@@ -151,6 +151,8 @@ Der TN kann nach der Schulung …
 | VM2 | `lab-podman` | 4 | 8 GB (besser 12) | 80 GB | Tag 5–7: Podman, Greenbone CE auf Podman |
 
 Greenbone Community Edition braucht **mindestens 2 CPU / 4 GB RAM / 20 GB**, empfohlen **4 CPU / 8 GB / 60 GB**. Mit weniger RAM bricht das Laden des Feeds oder ein Scan ab (OOM).
+
+> **Wichtig für VM2 – Partitionierung:** Greenbone läuft ab Tag 6 **rootless**. Images, Feed und Datenbank liegen dann im Home-Verzeichnis unter `~/.local/share/containers`, im Test rund **35 GB**, mit Updates und Berichten schnell mehr. Die automatische Partitionierung von RHEL legt ein eigenes `/home` an und begrenzt `/` auf höchstens 70 GB. Wie viel `/home` bekommt, hängt von Plattengröße und Swap ab und reicht für Greenbone oft nicht. Bei der Installation von VM2 deshalb **„Custom“ partitionieren und kein eigenes `/home` anlegen** (alles in `/`) oder `/home` mindestens 60 GB geben. Kontrolle nach der Installation: `df -h /home`.
 
 Hypervisor: beliebig (VMware Workstation/ESXi, Hyper-V, VirtualBox, Proxmox, KVM).
 
@@ -1879,11 +1881,12 @@ sudo nft list ruleset | grep -i -B2 -A5 netavark | head -40         # NAT-Regeln
 |---|---|---|
 | Container-IP | übernimmt Host-Adresse / eigenes kleines Netz im Namespace | eigene IP im Netz `10.88.0.0/16` bzw. eigenem Netz |
 | Ports < 1024 | nein (ohne sysctl-Änderung) | ja |
-| Raw-Sockets / Ping-Scans / ARP | eingeschränkt | voll (mit `NET_RAW`) |
-| Quell-IP beim Ziel | Host-IP | Host-IP (MASQUERADE) |
+| Raw-Sockets (Ping, SYN) | gehen über pasta, das sie in normale Pings/Verbindungen übersetzt | gehen unverändert hinaus (mit `NET_RAW`) |
+| Quell-IP beim Ziel | Host-IP (pasta) | Host-IP (MASQUERADE) |
+| Veröffentlichte Ports und firewalld | firewalld **gilt** | firewalld wird **umgangen** (wie Docker) |
 | Sicherheit | **höher** | wie Docker |
 
-**Entscheidung für Tag 6:** Den Greenbone-Scanner betreiben wir **rootful**. Gründe: Der Scanner braucht Raw-Sockets (`NET_RAW`, `NET_ADMIN`) für Alive-Tests und Portscans, die Compose-Datei bindet Port 443, und Scan-Ergebnisse durch die Benutzerraum-Netzwerkschicht sind schlechter vergleichbar. Alles andere (Testcontainer, Übungen) bleibt rootless.
+**Entscheidung für Tag 6:** Auch den Greenbone-Stack betreiben wir **rootless**, als Benutzer `schulung` und ohne sudo. Gründe: kein root im Betrieb, ein Ausbruch aus dem Scanner-Container landet nicht als root auf dem Host, und firewalld gilt für veröffentlichte Ports. Der Preis: Der Admin muss einmal vorbereiten (Linger für den Autostart, Port 443 per sysctl, genug Platz in `/home`), und die Raw-Pakete des Scanners laufen durch pasta. Was das für Scans bedeutet, messen wir an Tag 6 nach.
 
 ## Hands-on 4 – Pods und `podman kube`
 
@@ -2043,7 +2046,7 @@ Browser am Arbeitsplatz: **https://192.168.56.20:9090** (Zertifikatswarnung best
 3. Warum kann ein rootless Container nicht auf Port 80 lauschen?
 4. Was ist der Infra-Container eines Pods?
 5. Wie bringst du einen Container dazu, nach einem Neustart des Servers automatisch zu starten (Podman-Weg)?
-6. Warum betreiben wir den Greenbone-Scanner rootful?
+6. Was spricht dafür, den Greenbone-Scanner rootless zu betreiben, und was muss man dafür vorbereiten?
 
 ## Tagesabschluss
 
@@ -2053,17 +2056,19 @@ Browser am Arbeitsplatz: **https://192.168.56.20:9090** (Zertifikatswarnung best
 
 # Tag 6 – Greenbone Community Edition auf Podman
 
-**Schritt 4** · System: VM2 `lab-podman` (rootful Podman) · VM1 läuft als Ziel weiter
+**Schritt 4** · System: VM2 `lab-podman` (Podman **rootless** als Benutzer `schulung`, ohne sudo) · VM1 läuft als Ziel weiter
 
 ## Lernziele
 
-- den Greenbone-Community-Stack mit **rootful Podman** betreiben
+- den Greenbone-Community-Stack mit **rootless Podman** als normaler Benutzer betreiben, ohne sudo
+- die einmaligen Admin-Vorbereitungen dafür begründen (Linger, Port 443, Platz in `/home`)
 - erklären, wie `podman compose` funktioniert (Provider `docker-compose` bzw. `podman-compose`, Podman-API-Socket)
 - einen typischen Start-Fehler (Volume-Rechte, Startreihenfolge) an den Logs erkennen und beheben
 - den Stack von außen sicher erreichen (SSH-Tunnel), Admin-Passwort setzen, Feed-Status prüfen
 - Autostart nach Reboot einrichten, Ressourcen und Container im Blick behalten
 - erklären, wie die Greenbone-Container miteinander reden (Unix-Sockets, Netz mit DNS-Namen, gemeinsame Volumes) und es am laufenden Stack nachweisen
-- Netzwerk und NAT unter Podman/netavark nachweisen und mit Docker vergleichen
+- das rootless-Netzwerk nachweisen (eigener Netz-Namespace, pasta, rootlessport) und mit Docker vergleichen
+- die Grenzen des Scanners im rootless-Betrieb kennen
 - die Erreichbarkeit des Ziels auf VM1 aus dem Scanner-Container heraus prüfen
 
 ## Zeitplan
@@ -2071,7 +2076,7 @@ Browser am Arbeitsplatz: **https://192.168.56.20:9090** (Zertifikatswarnung best
 | Zeit | Block |
 |---|---|
 | 09:00 | Wiederholung Tag 5 (rootless vs. rootful, Quadlet) |
-| 09:15 | Hands-on 1: Vorbereitung – Podman-Socket, Compose-Provider, Verzeichnis |
+| 09:15 | Hands-on 1: Vorbereitung – einmalige Admin-Schritte, Podman-Socket des Benutzers, Compose-Provider |
 | 09:45 | Hands-on 2: Images ziehen, Stack starten (**Feed lädt im Hintergrund**) |
 | 10:30 | Hands-on 3: Fehlerbild „gvmd startet nicht“ – Diagnose (geführt) |
 | 11:15 | Hands-on 4: Überblick: Container, Volumes, Netz, Ressourcen |
@@ -2094,49 +2099,94 @@ Browser am Arbeitsplatz: **https://192.168.56.20:9090** (Zertifikatswarnung best
 Wird **`docker-compose`** verwendet, braucht es **keinen Docker-Daemon**. Podman stellt über `podman.socket` eine **Docker-kompatible API** bereit, und `podman compose` setzt dafür automatisch `DOCKER_HOST` auf diesen Socket:
 
 ```text
-podman compose ──► docker-compose ──(Docker-API)──► /run/podman/podman.sock ──► Podman ──► Container
+podman compose ──► docker-compose ──(Docker-API)──► /run/user/1000/podman/podman.sock ──► Podman ──► Container
+                                                    (Socket des Benutzers, kein root)
 ```
 
 **Empfehlung für Greenbone:** `docker-compose` als Provider. Es setzt die Compose-Spezifikation vollständig um: Startreihenfolge mit `condition: service_healthy/service_completed_successfully`, `deploy.restart_policy` und Volume-Rechte. Mit `podman-compose` 1.5 (EPEL, Stand Dez. 2026) startet `gvmd` in diesem Stack nicht. Das zeigen wir in Hands-on 3 bewusst als Lernbeispiel.
 
-Und warum **rootful** (siehe Tag 5)? Raw-Sockets und Capabilities für den Scanner, Port 443, und echtes Bridge-Netz mit NAT wie unter Docker.
+### Warum rootless?
+
+Der ganze Stack läuft unter dem normalen Benutzer `schulung`. Der TN braucht für den Betrieb **kein sudo**: starten, stoppen, Logs, Shell im Container, Feed-Update, Sicherung. Root ist nur für die einmalige Einrichtung nötig.
+
+- **Sicherheit:** root im Container ist auf dem Host der Benutzer `schulung` bzw. eine unprivilegierte UID aus `/etc/subuid`. Ein Ausbruch aus dem Scanner-Container landet nicht als root auf dem Host.
+- **firewalld gilt:** Veröffentlichte Ports sind normale Sockets eines Benutzerprozesses. Die Docker-Falle aus Tag 4 (Ports an der Firewall vorbei) gibt es rootless nicht.
+- **Alles an einem Ort:** Images, Volumes und Konfiguration liegen unter `/home/schulung`.
+
+Was rootless anders ist (alles auf EL9 nachgemessen):
+
+| | rootful (root) | rootless (Benutzer) |
+|---|---|---|
+| Daten | `/var/lib/containers` | `~/.local/share/containers` (Greenbone: ca. 35 GB, **`/home` muss groß genug sein**, siehe Tag 0) |
+| Compose-Netz | Bridge im Host, NAT-Regeln im Host (netavark) | Bridge und NAT-Regeln in einem **eigenen Netz-Namespace** des Benutzers, nach außen über **pasta** |
+| Veröffentlichte Ports | DNAT-Regeln, **umgehen firewalld** | Prozess `rootlessport` lauscht auf dem Host, **firewalld gilt** |
+| Ports < 1024 (nginx: 443) | erlaubt | erst nach `sysctl net.ipv4.ip_unprivileged_port_start=443` |
+| Absender-IP beim Ziel | IP von VM2 (MASQUERADE) | IP von VM2 (pasta öffnet die Verbindung als Benutzerprozess) |
+| Raw-Pakete des Scanners | gehen unverändert hinaus | pasta übersetzt sie, siehe „Grenzen des Scanners“ in Hands-on 5 |
+| Autostart | Systemdienst | **Benutzerdienst** + `loginctl enable-linger` |
+| UID im Container 1001 (gvmd) | auf dem Host 1001 | auf dem Host 101000 (aus `/etc/subuid`) |
 
 ---
 
 ## Hands-on 1 – Vorbereitung
 
+**Teil A – einmalig als Administrator (mit sudo).** Das erledigt in der Praxis der Admin der Maschine, danach braucht der Betrieb kein sudo mehr.
+
 ```bash
-# 1. Docker-Paketquelle NUR für das Compose-Plugin (keine Docker-Engine!)
+# 1. Compose-Plugin aus der Docker-Paketquelle (KEINE Docker-Engine!)
 sudo dnf -y install dnf-plugins-core
 sudo dnf config-manager --add-repo https://download.docker.com/linux/rhel/docker-ce.repo
 sudo dnf -y install docker-compose-plugin
 rpm -q docker-ce || echo "gut so: keine Docker-Engine installiert"
 
-# 2. Podman-API-Socket für root aktivieren
-sudo systemctl enable --now podman.socket
-sudo ls -l /run/podman/podman.sock
-sudo curl -s --unix-socket /run/podman/podman.sock http://d/_ping ; echo     # OK
+# 2. Benutzerdienste laufen auch ohne Anmeldung und nach dem Booten ("linger")
+sudo loginctl enable-linger schulung
+loginctl show-user schulung -p Linger               # Linger=yes
 
-# 3. Welcher Provider wird verwendet?
-sudo podman compose version
+# 3. Benutzer dürfen Ports ab 443 öffnen (nginx im Greenbone-Stack lauscht auf 443)
+echo 'net.ipv4.ip_unprivileged_port_start=443' | sudo tee /etc/sysctl.d/90-greenbone-rootless.conf
+sudo sysctl --system >/dev/null
+sysctl net.ipv4.ip_unprivileged_port_start          # 443
+
+# 4. Platz im Home-Verzeichnis? (mind. 60 GB frei, Images + Feed landen dort)
+df -h /home
+grep schulung /etc/subuid /etc/subgid               # UID-Bereich für den Benutzer vorhanden
+```
+
+> Ohne Schritt 3 bricht `up` bei nginx ab mit „rootlessport cannot expose privileged port 443“. Die Einstellung erlaubt **allen** Benutzern Ports ab 443. Auf einer Laborkiste ist das in Ordnung, auf einem gemeinsam genutzten Server muss man es abwägen (Alternative: nginx auf 8443 umlegen, siehe Hands-on 6).
+
+**Teil B – ab hier als Benutzer `schulung`, ohne sudo:**
+
+```bash
+# 5. Podman-API-Socket des Benutzers aktivieren
+systemctl --user enable --now podman.socket
+ls -l $XDG_RUNTIME_DIR/podman/podman.sock            # /run/user/1000/podman/podman.sock
+curl -s --unix-socket $XDG_RUNTIME_DIR/podman/podman.sock http://d/_ping ; echo     # OK
+podman info --format '{{.Host.Security.Rootless}} {{.Host.RootlessNetworkCmd}} {{.Store.GraphRoot}}'
+#   true pasta /home/schulung/.local/share/containers/storage
+
+# 6. Welcher Provider wird verwendet?
+podman compose version
 #   >>>> Executing external compose provider "/usr/libexec/docker/cli-plugins/docker-compose" <<<<
 #   Docker Compose version v5.x
 
-# 4. Ressourcen prüfen (mind. 4 CPU / 8 GB / 60 GB frei)
-nproc ; free -h ; df -h /var/lib/containers 2>/dev/null || df -h /var
+# 7. Ressourcen prüfen (mind. 4 CPU / 8 GB)
+nproc ; free -h
 
-# 5. Arbeitsverzeichnis
-sudo mkdir -p /opt/greenbone && cd /opt/greenbone
-sudo curl -f -L -o compose.yaml https://greenbone.github.io/docs/latest/_static/compose.yaml
+# 8. Arbeitsverzeichnis im eigenen Home
+mkdir -p ~/greenbone && cd ~/greenbone
+curl -f -L -o compose.yaml https://greenbone.github.io/docs/latest/_static/compose.yaml
 ```
 
 Alias für diesen Tag (in `~/.bashrc`):
 
 ```bash
-alias gb='sudo podman compose -p greenbone-community-edition -f /opt/greenbone/compose.yaml'
+alias gb='podman compose -p greenbone-community-edition -f ~/greenbone/compose.yaml'
 ```
 
-> Die Hinweiszeile „Executing external compose provider …“ kann man in `/etc/containers/containers.conf` unter `[engine]` mit `compose_warning_logs = false` abschalten.
+> Die Hinweiszeile „Executing external compose provider …“ kann man in `~/.config/containers/containers.conf` unter `[engine]` mit `compose_warning_logs = false` abschalten.
+
+> **Merke:** Ab jetzt **nie** `sudo podman` für Greenbone. Mit sudo landet man in der root-Welt, und dort gibt es diesen Stack nicht („Zwei Schränke“, Tag 5).
 
 ## Hands-on 2 – Images ziehen und Stack starten
 
@@ -2144,15 +2194,15 @@ alias gb='sudo podman compose -p greenbone-community-edition -f /opt/greenbone/c
 
 ```bash
 gb pull
-sudo podman images --format 'table {{.Repository}}\t{{.Tag}}\t{{.Size}}' | sed 's#registry.community.greenbone.net/community/##'
+podman images --format 'table {{.Repository}}\t{{.Tag}}\t{{.Size}}' | sed 's#registry.community.greenbone.net/community/##'
 gb up -d
 gb ps -a --format 'table {{.Service}}\t{{.Status}}'
-sudo podman ps -a --format 'table {{.Names}}\t{{.Status}}' | sed 's/greenbone-community-edition-//'   # zeigt zusätzlich (healthy)
+podman ps -a --format 'table {{.Names}}\t{{.Status}}' | sed 's/greenbone-community-edition-//'   # zeigt zusätzlich (healthy)
 ```
 
-> `gb ps` zeigt unter Podman **keinen** Health-Status an (die Podman-API liefert ihn nicht im Docker-Format). Den sieht man mit `sudo podman ps` oder `sudo podman inspect <container> --format '{{.State.Health.Status}}'`.
+> `gb ps` zeigt unter Podman **keinen** Health-Status an (die Podman-API liefert ihn nicht im Docker-Format). Den sieht man mit `podman ps` oder `podman inspect <container> --format '{{.State.Health.Status}}'`.
 
-**Erwartetes Ergebnis nach 1–2 Minuten (Ansicht `sudo podman ps -a`):**
+**Erwartetes Ergebnis nach 1–2 Minuten (Ansicht `podman ps -a`):**
 
 | Zustand | Dienste |
 |---|---|
@@ -2165,7 +2215,7 @@ gb logs -f ospd-openvas    # "Loading VTs …"  →  "Finished loading VTs. The 
 gb logs -f gvmd            # danach: Übernahme von NVTs, SCAP- und CERT-Daten in PostgreSQL (dauert am längsten)
 ```
 
-> **Healthchecks unter Podman** werden von **systemd-Timern** ausgeführt, je Container mit Healthcheck einer, benannt nach der Container-ID (`sudo systemctl list-timers --all | grep -E '[0-9a-f]{64}'`). Ohne systemd (z. B. Podman in einem Container) bleiben Container auf „starting“ hängen und abhängige Dienste starten nie.
+> **Healthchecks unter Podman** werden von **systemd-Timern** ausgeführt, je Container mit Healthcheck einer, benannt nach der Container-ID (rootless als Benutzer-Timer: `systemctl --user list-timers --all | grep -E '[0-9a-f]{64}'`). Ohne systemd (z. B. Podman in einem Container) bleiben Container auf „starting“ hängen und abhängige Dienste starten nie.
 
 ## Hands-on 3 – Fehlerbild „gvmd startet nicht“ (geführte Diagnose)
 
@@ -2173,42 +2223,44 @@ Ziel: Fehlersuche an einem echten Fall üben. Der Trainer baut den Fehler nach, 
 
 ```bash
 gb down                                               # Container weg, Volumes bleiben (noch)
-sudo dnf -y install podman-compose                    # EPEL ist seit Tag 5 aktiv
-sudo podman volume rm greenbone-community-edition_gvmd_socket_vol
-cd /opt/greenbone
-sudo PODMAN_COMPOSE_PROVIDER=podman-compose podman compose -p greenbone-community-edition -f compose.yaml up -d
+sudo dnf -y install podman-compose                    # EPEL ist seit Tag 5 aktiv (Paket installieren braucht sudo)
+podman volume rm greenbone-community-edition_gvmd_socket_vol
+cd ~/greenbone
+PODMAN_COMPOSE_PROVIDER=podman-compose podman compose -p greenbone-community-edition -f compose.yaml up -d
+#   … Error: unable to start container …: starting some containers: internal libpod error
 ```
 
 Aufgabe für den TN mit den Werkzeugen der letzten Tage:
 
 ```bash
-sudo podman ps -a --format 'table {{.Names}}\t{{.Status}}' | grep -v 'Exited (0)'
-#   …gvmd_1   Exited (1)   ← Problem!
-sudo podman logs greenbone-community-edition_gvmd_1 | tail -5
+podman ps -a --format 'table {{.Names}}\t{{.Status}}' | grep -v 'Exited (0)'
+#   …gvmd_1   Exited (1)   ← Problem! (Die Oberfläche lädt trotzdem, nur der Login scheitert.)
+podman logs greenbone-community-edition_gvmd_1 | tail -5
 #   CRITICAL … Could not write PID file at /run/gvmd/gvmd.pid
 #   Starting gvmd failed
-sudo podman run --rm --entrypoint id registry.community.greenbone.net/community/gvmd:stable gvmd
+podman run --rm --entrypoint id registry.community.greenbone.net/community/gvmd:stable gvmd
 #   uid=1001(gvmd)
-sudo ls -land $(sudo podman volume inspect greenbone-community-edition_gvmd_socket_vol --format '{{.Mountpoint}}')
-#   drwxr-xr-x … 0 0 …   ← gehört root, gvmd (1001) darf nicht schreiben
-sudo podman inspect greenbone-community-edition_gvmd_1 --format '{{.HostConfig.RestartPolicy.Name}}'
-#   no / leer           ← deploy.restart_policy wurde nicht übernommen, daher kein Neustart
+M=$(podman volume inspect greenbone-community-edition_gvmd_socket_vol --format '{{.Mountpoint}}')
+podman unshare ls -lnd $M      # 0 0       ← im Container gehört das Verzeichnis root, gvmd (1001) darf nicht schreiben
+ls -lnd $M                     # 1000 1000 ← auf dem Host ist "root im Container" der Benutzer schulung selbst
+podman inspect greenbone-community-edition_gvmd_1 --format '{{.HostConfig.RestartPolicy.Name}}'
+#   no                         ← deploy.restart_policy wurde nicht übernommen, daher kein Neustart
 ```
 
 **Ursachen:**
 
-1. Ein Volume übernimmt Besitzer und Rechte vom **ersten** Container, der es einhängt. podman-compose startet die Container hier in einem Pod fast gleichzeitig, dadurch hängt ein anderer Dienst `gvmd_socket_vol` zuerst ein und das Volume gehört root.
+1. Ein Volume übernimmt Besitzer und Rechte vom **ersten** Container, der es einhängt. podman-compose startet die Container hier in einem Pod fast gleichzeitig, dadurch hängt ein anderer Dienst `gvmd_socket_vol` zuerst ein und das Volume gehört root (im Container).
 2. podman-compose übernimmt `deploy.restart_policy` nicht. `gvmd` wird also nach dem Fehler nicht neu gestartet.
 
 **Lösung:** zurück zum empfohlenen Provider, mit frischem Volume:
 
 ```bash
-sudo PODMAN_COMPOSE_PROVIDER=podman-compose podman compose -p greenbone-community-edition -f compose.yaml down
-sudo podman pod rm -f pod_greenbone-community-edition 2>/dev/null
-sudo podman volume rm greenbone-community-edition_gvmd_socket_vol
+PODMAN_COMPOSE_PROVIDER=podman-compose podman compose -p greenbone-community-edition -f compose.yaml down
+podman pod rm -f pod_greenbone-community-edition 2>/dev/null
+podman volume rm greenbone-community-edition_gvmd_socket_vol
 gb up -d                                     # wieder mit docker-compose
 gb ps --format 'table {{.Service}}\t{{.Status}}' | grep gvmd
-sudo ls -land $(sudo podman volume inspect greenbone-community-edition_gvmd_socket_vol --format '{{.Mountpoint}}')   # 1001 1001
+podman unshare ls -lnd $(podman volume inspect greenbone-community-edition_gvmd_socket_vol --format '{{.Mountpoint}}')   # 1001 1001
 sudo dnf -y remove podman-compose            # damit nicht versehentlich der falsche Provider greift
 ```
 
@@ -2220,14 +2272,14 @@ sudo dnf -y remove podman-compose            # damit nicht versehentlich der fal
 
 ```bash
 bash ~/material/scripts/container-uebersicht.sh greenbone
-sudo podman ps --format 'table {{.Names}}\t{{.Status}}' --filter label=com.docker.compose.project=greenbone-community-edition
-sudo podman ps -a --filter status=exited --format '{{.Names}} {{.Status}}'
-sudo podman stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' | sort -k3 -h | tail -8
-sudo podman volume ls --filter name=greenbone
-sudo podman system df
+podman ps --format 'table {{.Names}}\t{{.Status}}' --filter label=com.docker.compose.project=greenbone-community-edition
+podman ps -a --filter status=exited --format '{{.Names}} {{.Status}}'
+podman stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' | sort -k3 -h | tail -8
+podman volume ls --filter name=greenbone
+podman system df                              # Images ~9 GB, Volumes ~25 GB – alles unter /home/schulung
 ```
 
-**Cockpit** (`https://192.168.56.20:9090` → *Podman containers*): Filter auf „System“-Container stellen. Dort erscheinen die rootful Greenbone-Container, Logs und eine Konsole für jeden Container.
+**Cockpit** (`https://192.168.56.20:9090` → *Podman containers*): Als `schulung` anmelden. Die Greenbone-Container erscheinen als **Benutzer-Container**, mit Logs und einer Konsole für jeden Container.
 
 **Aufgabe 4.1:** Welche drei Container brauchen am meisten RAM? (Typisch: redis-server mit den VTs, gvmd/pg-gvm während der Feed-Übernahme, ospd-openvas.) Was folgt daraus für die VM-Größe?
 
@@ -2246,7 +2298,7 @@ Der Stack besteht aus rund 20 Containern. Jeder macht genau eine Sache, und erst
 | **Netz** mit DNS-Namen | **Telefon** | Alle Container hängen im Compose-Netz `greenbone-community-edition_default` (10.89.0.0/24). Der eingebaute DNS-Dienst (Podman: `aardvark-dns`, Docker: `127.0.0.11`) übersetzt Servicenamen wie `gsad` in die aktuelle IP. | nginx → gsad (HTTP, Port 9392), openvas → openvasd (HTTP, Port 80) |
 | **Gemeinsames Volume** mit Dateien | **Schwarzes Brett** | Ein Container schreibt Dateien in ein Volume, ein anderer liest sie. Keine Verbindung, kein Protokoll, nur Dateien. | Feed-Container → gvmd und ospd-openvas, gsa → nginx |
 
-Dazu kommen **zwei Wege nach draußen**, beide über NAT (Tag 4): der Browser **herein** zu nginx (DNAT auf `127.0.0.1:443`, erreichbar per SSH-Tunnel) und der Scanner **hinaus** zum Ziel (MASQUERADE).
+Dazu kommen **zwei Wege nach draußen**: der Browser **herein** zu nginx (`rootlessport` lauscht auf `127.0.0.1:443`, erreichbar per SSH-Tunnel) und der Scanner **hinaus** zum Ziel (über **pasta**, das Ziel sieht die IP von VM2).
 
 ### Das Gesamtbild
 
@@ -2254,7 +2306,7 @@ Dazu kommen **zwei Wege nach draußen**, beide über NAT (Tag 4): der Browser **
   Laptop: Browser https://127.0.0.1:8443
         │  SSH-Tunnel (Tag 4)
 ════════╪═══════════════════════  VM2 lab-podman  ══════════════════════════════════════════
-        ▼  127.0.0.1:443 ──DNAT──►
+        ▼  127.0.0.1:443 ──rootlessport──►
    ┌─────────┐        Dateien      ┌─────┐
    │  nginx  │◄─── gsa_data_vol ───│ gsa │   (bringt die Web-Oberfläche als HTML/JS-Dateien mit)
    └────┬────┘                     └─────┘
@@ -2280,7 +2332,7 @@ Dazu kommen **zwei Wege nach draußen**, beide über NAT (Tag 4): der Browser **
        │                      │ ☎ HTTP  openvasd:80   ┌──────────┐
        │                      └──────────────────────►│ openvasd │◄── notus_data_vol ◄── notus-data
        │                                              └──────────┘
-       │ Pakete an 192.168.56.10 ──MASQUERADE──►
+       │ Pakete an 192.168.56.10 ──pasta──►
 ═══════╪════════════════════════════════════════════════════════════════════════════════════
        ▼
   VM1 lab-docker: sieht als Absender 192.168.56.20
@@ -2288,12 +2340,12 @@ Dazu kommen **zwei Wege nach draußen**, beide über NAT (Tag 4): der Browser **
 
 ### Ein Scan von Anfang bis Ende
 
-1. Du klickst in der Oberfläche auf **Start**. Der Browser schickt eine HTTPS-Anfrage durch den SSH-Tunnel an `127.0.0.1:443` auf VM2. netavark leitet sie per **DNAT** an den nginx-Container weiter.
+1. Du klickst in der Oberfläche auf **Start**. Der Browser schickt eine HTTPS-Anfrage durch den SSH-Tunnel an `127.0.0.1:443` auf VM2. Dort lauscht der Benutzerprozess **rootlessport** und reicht die Verbindung in den Netz-Namespace des Benutzers an den nginx-Container weiter.
 2. **nginx** liefert die Oberfläche selbst als Dateien aus (aus `gsa_data_vol`). Alles unter `/gmp`, `/login` und `/logout` reicht nginx per HTTP an **`gsad:9392`** weiter. Den Namen `gsad` löst der DNS-Dienst des Compose-Netzes auf.
 3. **gsad** übersetzt die Anfrage in einen GMP-Befehl, hier `<start_task task_id="…"/>`, und schreibt ihn in den Socket **`/run/gvmd/gvmd.sock`**.
 4. **gvmd** ist das Gehirn. Er liest Aufgabe, Ziel und Portliste aus **PostgreSQL** (über den Socket in `/var/run/postgresql`) und schickt per **OSP** den Befehl `<start_scan>` an **`/run/ospd/ospd-openvas.sock`**.
 5. **ospd-openvas** startet im **selben Container** den Prozess **`openvas`**, den eigentlichen Scanner. openvas liest die Prüfroutinen (NVTs) als Dateien aus `vt_data_vol` und führt seine Arbeitsdaten („Wissensbasis“) in **redis** über `/run/redis/redis.sock`.
-6. openvas schickt Pakete an das Ziel. Sie verlassen den Container über die Bridge `podman1`, netavark ersetzt per **MASQUERADE** die Container-IP durch die IP von VM2. Darum braucht ospd-openvas die Rechte `NET_RAW` und `NET_ADMIN` (siehe `compose.yaml`).
+6. openvas schickt Pakete an das Ziel. Sie verlassen den Container über die Bridge im Netz-Namespace des Benutzers und gehen über **pasta** hinaus: pasta baut die Verbindung als normaler Prozess von VM2 aus auf, das Ziel sieht deshalb die IP von VM2 und nie die Container-IP. Darum braucht ospd-openvas die Rechte `NET_RAW` und `NET_ADMIN` (siehe `compose.yaml`).
 7. Für Prüfungen anhand installierter Paketversionen (Notus, nur bei Scans mit Anmeldedaten) fragt openvas per HTTP **`openvasd:80`**.
 8. Die Ergebnisse landen in redis. ospd-openvas sammelt sie ein, gvmd fragt regelmäßig per OSP nach (`<get_scans>`) und speichert sie in PostgreSQL.
 9. Öffnest du den Bericht, läuft der Weg rückwärts: Browser → nginx → gsad → gvmd → PostgreSQL.
@@ -2305,7 +2357,7 @@ Dazu kommen **zwei Wege nach draußen**, beide über NAT (Tag 4): der Browser **
 - **Schnell:** Kein TCP, keine Prüfsummen, keine Umwege über die Bridge.
 - **Nachteil:** Alle beteiligten Container müssen **auf demselben Host** laufen und das **Volume mit passenden Rechten** teilen. Genau das ging in Hands-on 3 schief: `gvmd_socket_vol` gehörte `root`, gvmd läuft als Benutzer `gvmd` (UID 1001) und konnte dort weder PID-Datei noch Socket anlegen.
 
-**Merke:** In den Containern stehen unterschiedliche Benutzernamen vor derselben Datei (in gvmd `gvmd`, in ospd-openvas `ospd-openvas`). Für den Kernel zählt nur die **Nummer** (UID 1001). Namen kommen aus der `/etc/passwd` des jeweiligen Images.
+**Merke:** In den Containern stehen unterschiedliche Benutzernamen vor derselben Datei (in gvmd `gvmd`, in ospd-openvas `ospd-openvas`). Für den Kernel zählt nur die **Nummer** (UID 1001). Namen kommen aus der `/etc/passwd` des jeweiligen Images. Rootless kommt eine zweite Übersetzung dazu: UID 1001 im Container ist auf dem Host UID **101000** (Bereich ab 100000 aus `/etc/subuid`, UID 0 im Container = `schulung` selbst).
 
 ---
 
@@ -2316,7 +2368,7 @@ Alles hier ist nur Lesen, am Stack ändert sich nichts. `gb` ist der Alias aus H
 **1. Die Briefkästen: vier Socket-Volumes**
 
 ```bash
-sudo podman volume ls --filter name=socket
+podman volume ls --filter name=socket
 gb exec -T gvmd ls -l /run/gvmd /run/ospd            # srw-rw-rw- … gvmd.sock, ospd-openvas.sock
 gb exec -T gvmd ls -la /var/run/postgresql | grep PGSQL   # .s.PGSQL.5432 = Socket von PostgreSQL
 gb exec -T ospd-openvas ls -l /run/redis              # redis.sock
@@ -2328,6 +2380,10 @@ Dieselbe Datei in zwei Containern: Die Inode-Nummer (erste Spalte) ist gleich, d
 gb exec -T gvmd         ls -li /run/ospd/ospd-openvas.sock
 gb exec -T ospd-openvas ls -li /run/ospd/ospd-openvas.sock
 gb exec -T ospd-openvas ls -ln /run/ospd/ospd-openvas.sock   # -n: Nummern statt Namen
+M=$(podman volume inspect greenbone-community-edition_ospd_openvas_socket_vol --format '{{.Mountpoint}}')
+ls -lnd $M                    # 101000 101000 – so sieht der Host die UID 1001
+podman unshare ls -lnd $M     # 1001 1001     – Blick durch die Brille des Benutzer-Namespace
+podman unshare cat /proc/self/uid_map
 ```
 
 **2. Wer spricht mit welchem Socket?**
@@ -2346,7 +2402,7 @@ gb exec -T redis-server redis-cli -s /run/redis/redis.sock info keyspace
 
 ```bash
 gb exec -T nginx grep -A2 '^upstream' /etc/nginx/conf.d/default.conf   # server gsad:9392;
-gb exec -T nginx getent hosts gsad                    # 10.89.0.x  gsad
+gb exec -T nginx getent hosts gsad                    # 10.89.0.x  gsad.dns.podman
 gb exec -T nginx grep nameserver /etc/resolv.conf     # Gateway des Netzes = aardvark-dns
 gb exec -T ospd-openvas cat /etc/openvas/openvas.conf # openvasd_server = http://openvasd:80
 gb exec -T ospd-openvas bash -c 'timeout 3 bash -c "</dev/tcp/openvasd/80" && echo "openvasd:80 erreichbar"'
@@ -2355,7 +2411,7 @@ gb exec -T ospd-openvas bash -c 'timeout 3 bash -c "</dev/tcp/openvasd/80" && ec
 **4. Nur eine Haustür**
 
 ```bash
-sudo podman ps --format '{{.Names}}\t{{.Ports}}' | grep -- '->'
+podman ps --format '{{.Names}}\t{{.Ports}}' | grep -- '->'
 #   …-nginx-1   127.0.0.1:443->443/tcp, 127.0.0.1:9392->9392/tcp     ← nur nginx ist veröffentlicht
 ```
 
@@ -2365,48 +2421,68 @@ sudo podman ps --format '{{.Names}}\t{{.Ports}}' | grep -- '->'
 
 **Aufgabe 4b.3:** Warum kann man gvmd und ospd-openvas in dieser Compose-Datei **nicht** auf zwei verschiedene VMs verteilen, ohne etwas umzubauen?
 
-## Hands-on 5 – Netzwerk und NAT unter Podman
+## Hands-on 5 – Netzwerk unter rootless Podman
+
+Rootless darf Podman im Host weder Bridges anlegen noch NAT-Regeln schreiben. Deshalb baut es dem Benutzer einen **eigenen Netz-Namespace** („rootless-netns“). Darin liegen Bridge, veth-Paare, NAT-Regeln und der DNS-Dienst, genau wie bei rootful. Nach außen verbindet **pasta** diesen Namespace mit dem Host, veröffentlichte Ports nimmt **rootlessport** auf dem Host an.
+
+```text
+ Host VM2 (eth0, eth1 192.168.56.20)
+   ├── rootlessport  lauscht auf 127.0.0.1:443 / 9392 ──┐
+   └── pasta  (Benutzerprozess, öffnet Verbindungen     │
+       │       nach draußen als normaler Prozess)       │
+ ┌─────┴────── Netz-Namespace des Benutzers ────────────┴──────┐
+ │  Bridge podman1 10.89.0.1  ── NAT-Regeln (netavark)          │
+ │   ├─ veth ─ nginx 10.89.0.x     aardvark-dns auf 10.89.0.1   │
+ │   ├─ veth ─ gsad, gvmd, pg-gvm, redis …                     │
+ │   └─ veth ─ ospd-openvas (Scanner)                           │
+ └──────────────────────────────────────────────────────────────┘
+```
 
 ```bash
-sudo podman network ls
-sudo podman network inspect greenbone-community-edition_default | jq '.[0] | {name, driver, subnets, dns_enabled}'
-ip -br addr | grep -E 'podman|veth'           # Bridge podman1 (Netz 10.89.0.0/24) + veth-Enden
-sysctl net.ipv4.ip_forward
-sudo podman info --format '{{.Host.NetworkBackend}}'   # netavark
-sudo nft list tables                          # RHEL 9: "ip nat" / "ip filter" (netavark schreibt über iptables-nft)
-sudo iptables -t nat -S | grep -i netavark | head    # Ketten NETAVARK-HOSTPORT-DNAT, NETAVARK-… 
-sudo nft list ruleset | grep -E 'dnat|masquerade' | head
-#   ip daddr 127.0.0.1 tcp dport 443  … dnat to 10.89.0.x:443     ← nginx-Container
+podman network ls
+podman network inspect greenbone-community-edition_default | jq '.[0] | {name, driver, subnets, dns_enabled}'
+ip -br addr | grep -E 'podman|veth' ; echo "(leer: im Host gibt es keine Bridge)"
+podman unshare --rootless-netns ip -br addr | head    # hier sind Bridge und veth-Enden
+podman unshare --rootless-netns nft list ruleset | grep -E 'dnat|masquerade' | head
+#   ip daddr 127.0.0.1 tcp dport 443 … dnat to 10.89.0.x:443     ← nginx-Container
 #   … masquerade                                                   ← ausgehend
+sudo nft list ruleset | grep -ci netavark             # 0 – im Host selbst keine einzige Podman-Regel (nur Nachweis, sudo zum Lesen)
+ps -eo comm,args | grep -E '^(pasta|rootlessport|aardvark)' | cut -c1-100
+ss -tlnp | grep -E ':443|:9392'                       # users:(("rootlessport",…))
 ```
 
-Vergleich mit Tag 4 (Docker):
+Vergleich mit Tag 4 (Docker) und rootful Podman:
 
-| | Docker (VM1) | Podman rootful (VM2) |
-|---|---|---|
-| Regeln geschrieben von | `dockerd` | `netavark` (bei jedem Container-Start; auf RHEL 9 über iptables-nft, neuere Versionen mit eigener nftables-Tabelle `netavark`) |
-| Bridge | `docker0` / `br-<id>` | `podman0` (Standardnetz 10.88.0.0/16), `podman1` … für eigene Netze (Greenbone: 10.89.0.0/24) |
-| DNS im Netz | eingebaut (`127.0.0.11`) | `aardvark-dns` (Gateway-IP des Netzes) |
-| MASQUERADE ausgehend | ja | ja |
-| DNAT für `-p` | ja | ja |
-| `127.0.0.1:443` gebunden | ja | ja |
+| | Docker (VM1) | Podman rootful | Podman rootless (VM2) |
+|---|---|---|---|
+| Bridge und NAT-Regeln | im Host, von `dockerd` | im Host, von `netavark` | im **Netz-Namespace des Benutzers**, von `netavark` |
+| DNS im Netz | `127.0.0.11` | `aardvark-dns` (Gateway-IP) | `aardvark-dns` (Gateway-IP, z. B. `10.89.0.1`) |
+| Weg nach draußen | MASQUERADE im Host | MASQUERADE im Host | **pasta** (Benutzerprozess) |
+| Veröffentlichte Ports | DNAT im Host | DNAT im Host | Prozess `rootlessport` bzw. `pasta` lauscht |
+| firewalld | wird **umgangen** | wird **umgangen** | **gilt** |
+| Ports < 1024 | ja | ja | nur mit `ip_unprivileged_port_start` |
+| Absender-IP beim Ziel | IP der VM | IP der VM | IP der VM |
 
-**Aufgabe 5.1 – firewalld und Podman:** Gibt es die Docker-Falle aus Tag 4 auch hier? Starte testweise einen rootful Container mit offenem Port und teste von VM1 aus:
+**Aufgabe 5.1 – firewalld und rootless Podman:** Gibt es die Docker-Falle aus Tag 4 auch hier? Starte testweise einen Container mit offenem Port und teste von VM1 aus:
 
 ```bash
-sudo podman run -d --name fwtest -p 8099:80 docker.io/library/nginx:1.27-alpine
-sudo firewall-cmd --list-ports            # 8099 nicht freigegeben
-# auf VM1:  curl -s -m3 http://192.168.56.20:8099 | head -2   → erreichbar oder nicht?
-sudo podman rm -f fwtest
+podman run -d --name fwtest -p 8099:80 docker.io/library/nginx:1.27-alpine
+ss -tlnp | grep 8099                       # lauscht: der Prozess pasta, kein DNAT
+sudo firewall-cmd --list-ports             # 8099 nicht freigegeben
+# auf VM1:  curl -s -m3 -o /dev/null -w '%{http_code}\n' http://192.168.56.20:8099   → ?
+sudo firewall-cmd --add-port=8099/tcp      # nur zur Laufzeit freigeben
+# auf VM1:  noch einmal                                                              → ?
+sudo firewall-cmd --remove-port=8099/tcp
+podman rm -f fwtest
 ```
 
-Ergebnis notieren und begründen (Regeln mit `nft list ruleset` nachsehen). Kernaussage: **Nie annehmen, sondern testen**, ob ein veröffentlichter Port von außen erreichbar ist.
+Ergebnis notieren und mit Tag 4 vergleichen. Kernaussage: **Nie annehmen, sondern testen**, ob ein veröffentlichter Port von außen erreichbar ist.
 
 ### Erreicht der Scanner das Ziel?
 
 ```bash
-SCANNER=$(sudo podman ps --filter name=ospd-openvas --format '{{.Names}}')
-sudo podman exec -it $SCANNER bash
+SCANNER=$(podman ps --filter name=ospd-openvas --format '{{.Names}}')
+podman exec -it $SCANNER bash
   timeout 3 bash -c '</dev/tcp/192.168.56.10/8080' && echo "Web offen"
   timeout 3 bash -c '</dev/tcp/192.168.56.10/6379' && echo "Redis offen"
   timeout 3 bash -c '</dev/tcp/192.168.56.10/22'   && echo "SSH offen"
@@ -2418,8 +2494,26 @@ Mitschnitt auf **VM1** während des Tests: Welche Absender-IP sieht das Ziel?
 ```bash
 # VM1:
 sudo tcpdump -ni any 'tcp port 8080 and tcp[tcpflags] & tcp-syn != 0'
-#   192.168.56.20.xxxxx > 192.168.56.10.8080   ← die IP von VM2 (MASQUERADE), nicht die Container-IP
+#   192.168.56.20.xxxxx > 192.168.56.10.8080   ← die IP von VM2, nicht die Container-IP 10.89.0.x
 ```
+
+### Grenzen des Scanners im rootless-Betrieb
+
+Der Scanner baut für Alive-Tests und Portscans eigene Pakete über **Raw-Sockets** (darum `NET_RAW`/`NET_ADMIN` in `compose.yaml`). Rootless gehen diese Pakete nicht unverändert ins Labornetz: pasta nimmt sie entgegen und baut daraus normale Verbindungen bzw. Pings des Benutzers. Im Labor gemessen, aus dem Container `ospd-openvas` gegen VM1:
+
+| Probe über Raw-Socket | Antwort rootless | Bewertung |
+|---|---|---|
+| ICMP-Echo an 192.168.56.10 | Echo-Reply | korrekt |
+| SYN an offenen Port (8080) | SYN-ACK | korrekt |
+| SYN an geschlossenen Port (8081) | RST | korrekt |
+| ICMP-Echo an nicht vergebene IP (192.168.56.99) | keine Antwort | korrekt |
+| SYN an **nicht vergebene IP** (192.168.56.99) | **RST** | **falsch**: pasta meldet „Port zu“, obwohl es den Host gar nicht gibt |
+
+**Folge für die Praxis:**
+
+- Für **ein bekanntes Ziel** (unser Labor: 192.168.56.10) sind die Ergebnisse brauchbar: offene und geschlossene Ports stimmen.
+- Beim Scan **ganzer Netzbereiche** würde ein Alive-Test über TCP Hosts als „lebend“ melden, die es nicht gibt. Deshalb als Alive-Test **„ICMP Ping“** wählen (Tag 7) und Bereiche nicht mit TCP-Alive-Tests scannen.
+- Wer ganze Netze professionell scannt, betreibt den Scanner rootful oder auf einer eigenen Maschine. Rootless ist der sichere Weg für Labor, Einzelziele und Lernumgebungen.
 
 ## Hands-on 6 – Zugriff, Passwort, Feed-Status
 
@@ -2447,7 +2541,7 @@ gb logs gvmd | grep -iE 'update_nvt_cache|Updating|finished' | tail -10
 
 Erst wenn alles „Current“ ist, sind unter *Configuration → Scan Configs* „Full and fast“ & Co. mit Tausenden NVTs gefüllt und unter *Port Lists* die Standardlisten vorhanden.
 
-**Option (nur Labor!):** Oberfläche direkt im Labornetz statt per Tunnel. In `/opt/greenbone/compose.override.yaml`:
+**Option (nur Labor!):** Oberfläche direkt im Labornetz statt per Tunnel. In `~/greenbone/compose.override.yaml`:
 
 ```yaml
 services:
@@ -2456,36 +2550,29 @@ services:
       - 192.168.56.20:443:443
 ```
 
-`gb` muss dann zusätzlich `-f /opt/greenbone/compose.override.yaml` bekommen. Danach `gb up -d nginx`. Diskutieren: Warum ist der Tunnel die bessere Lösung?
+`gb` muss dann zusätzlich `-f ~/greenbone/compose.override.yaml` bekommen. Danach `gb up -d nginx`. Rootless reicht das nicht: firewalld gilt, also zusätzlich `sudo firewall-cmd --add-service=https`. Diskutieren: Warum ist der Tunnel die bessere Lösung?
+
+> **Ohne die sysctl-Einstellung aus Hands-on 1:** Mit `ports: !override` und `- 127.0.0.1:8443:443` lauscht nginx auf 8443, dafür braucht es keine Admin-Änderung. Der Tunnel lautet dann `ssh -L 8443:127.0.0.1:8443 …`.
 
 ## Hands-on 7 – Autostart, Neustarttest, Sicherung
 
-Podman hat keinen Daemon, der nach einem Reboot Container wieder startet. Zwei Wege, beide im Test auf EL9 geprüft:
-
-**a) `podman-restart.service` (einfach, aber unvollständig)**: startet beim Booten alle Container mit Restart-Policy `always`. Die Compose-Datei setzt sie über `deploy.restart_policy: condition: any` – aber nur für die Kerndienste.
+Podman hat keinen Daemon, der nach einem Reboot Container wieder startet. Rootless übernimmt das ein **systemd-Benutzerdienst**: Er führt beim Booten `podman compose up -d` aus und stellt damit den kompletten Soll-Zustand her (Vorlage `material/greenbone/greenbone-compose.service`). Damit der Dienst ohne Anmeldung startet, braucht es `linger` (Hands-on 1, Schritt 2).
 
 ```bash
-sudo podman inspect greenbone-community-edition-gvmd-1 --format '{{.HostConfig.RestartPolicy.Name}}'   # always
-sudo systemctl enable podman-restart.service
-sudo reboot
-# nach dem Neustart:
-sudo podman ps -a --format '{{.Names}} {{.Status}}' | sed 's/greenbone-community-edition-//' | sort
+mkdir -p ~/.config/systemd/user
+cp ~/material/greenbone/greenbone-compose.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable greenbone-compose.service
+systemctl --user is-enabled podman.socket         # enabled (aus Hands-on 1)
+sudo reboot                                       # Neustart selbst braucht sudo
+# nach dem Neustart (ca. 2 Minuten warten), wieder als schulung:
+systemctl --user status greenbone-compose.service --no-pager
+journalctl --user -u greenbone-compose -b --no-pager | tail -5
+podman ps -a --format '{{.Names}} {{.Status}}' | sed 's/greenbone-community-edition-//' | sort   # alles Up, Daten-Container (healthy)
+curl -skI https://127.0.0.1/ | head -1                                                            # HTTP/1.1 200 OK
 ```
 
-Ergebnis: gvmd, ospd-openvas, pg-gvm, redis, gsad, nginx laufen, Oberfläche und Scanner funktionieren. Die **Daten-Container** und `openvas` stehen aber auf `Exited (137)` bzw. `(143)` – sie haben keine Restart-Policy und wurden beim Herunterfahren beendet. Das stört den Betrieb nicht (die Daten liegen in den Volumes), sieht in jeder Übersicht aber wie ein Fehler aus. **Gute Übung:** Exit 137/143 erklären (SIGKILL/SIGTERM beim Shutdown).
-
-**b) Empfohlen: eigener systemd-Dienst**, der beim Booten `podman compose up -d` ausführt und damit den kompletten Soll-Zustand herstellt (Vorlage `material/greenbone/greenbone-compose.service`):
-
-```bash
-sudo cp ~/material/greenbone/greenbone-compose.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable greenbone-compose.service
-sudo reboot
-# nach dem Neustart (ca. 2 Minuten warten):
-systemctl status greenbone-compose.service --no-pager
-sudo journalctl -u greenbone-compose -b --no-pager | tail -5
-sudo podman ps -a --format '{{.Names}} {{.Status}}' | sed 's/greenbone-community-edition-//' | sort   # alles Up, Daten-Container (healthy)
-```
+> **Typische Falle:** Der Dienst läuft nach dem Neustart nicht? `loginctl show-user schulung -p Linger` prüfen. Ohne Linger startet der Benutzer-systemd erst, wenn sich `schulung` anmeldet, und beendet sich beim Abmelden wieder.
 
 **Sicherung** der wichtigsten Daten (Datenbank mit Zielen, Aufgaben, Berichten):
 
@@ -2494,7 +2581,7 @@ gb exec -T -u postgres pg-gvm pg_dump -Fc gvmd > ~/gvmd-$(date +%F).dump
 ls -lh ~/gvmd-*.dump
 ```
 
-Alternativ ganze Volumes: `sudo podman volume export greenbone-community-edition_psql_data_vol > psql.tar` (nur bei gestopptem Stack konsistent).
+Alternativ ganze Volumes: `podman volume export greenbone-community-edition_psql_data_vol > psql.tar` (nur bei gestopptem Stack konsistent).
 
 ## Weiterlesen
 
@@ -2511,14 +2598,16 @@ Alternativ ganze Volumes: `sudo podman volume export greenbone-community-edition
 
 ## Kontrollfragen Tag 6
 
-1. Was passiert technisch, wenn du `sudo podman compose up -d` aufrufst? Welche Rolle spielt `podman.socket`?
+1. Was passiert technisch, wenn du `podman compose up -d` aufrufst? Welche Rolle spielt der Socket `podman.socket` des Benutzers?
 2. Warum verwenden wir `docker-compose` als Provider, obwohl keine Docker-Engine installiert ist?
 3. `gvmd` startet nicht. Nenne die Diagnose-Schritte in sinnvoller Reihenfolge.
 4. Woran erkennst du, dass der Feed vollständig geladen ist? (zwei Wege)
-5. Welche Absender-IP sieht das Ziel bei einem Scan von VM2 aus, und warum?
-6. Wie sorgst du dafür, dass der Stack nach einem Reboot wieder läuft?
+5. Welche Absender-IP sieht das Ziel bei einem Scan von VM2 aus, und welcher Prozess sorgt rootless dafür?
+6. Wie sorgst du dafür, dass der rootless-Stack nach einem Reboot wieder läuft, obwohl sich niemand anmeldet?
 7. Warum macht man den Snapshot heute erst **nach** dem Laden des Feeds?
 8. Nenne die drei Wege, auf denen die Greenbone-Container miteinander reden, mit je einem Beispiel. Warum hat nur nginx einen veröffentlichten Port?
+9. Welche drei Dinge muss der Admin einmalig vorbereiten, damit Greenbone rootless läuft, und warum?
+10. Warum soll man rootless keine ganzen Netzbereiche mit einem TCP-Alive-Test scannen?
 
 ## Tagesabschluss
 
@@ -2562,9 +2651,9 @@ Alternativ ganze Volumes: `sudo podman volume export greenbone-community-edition
 Auf **VM2**:
 
 ```bash
-bash ~/material/greenbone/gb-status.sh podman 2>/dev/null || sudo bash ~/material/greenbone/gb-status.sh podman
-SCANNER=$(sudo podman ps --filter name=ospd-openvas --format '{{.Names}}')
-sudo podman exec $SCANNER bash -c 'for p in 22 8080 6379; do timeout 3 bash -c "</dev/tcp/192.168.56.10/$p" && echo "Port $p offen" || echo "Port $p zu"; done'
+bash ~/material/greenbone/gb-status.sh podman          # als schulung, ohne sudo
+SCANNER=$(podman ps --filter name=ospd-openvas --format '{{.Names}}')
+podman exec $SCANNER bash -c 'for p in 22 8080 6379; do timeout 3 bash -c "</dev/tcp/192.168.56.10/$p" && echo "Port $p offen" || echo "Port $p zu"; done'
 ```
 
 Auf **VM1**:
@@ -2595,7 +2684,7 @@ Die Standardliste „All IANA assigned TCP“ enthält 8080 und 6379. Zum Üben 
 | Name | `vm1-lab-docker` | |
 | Hosts | `192.168.56.10` | **IP der VM**, nicht die Container-IP 172.30.0.x (Tag 4: Netze sind isoliert, von VM2 aus ohnehin nicht routbar) |
 | Port List | `labor-ports` | |
-| Alive Test | `ICMP Ping` | VM1 antwortet auf Ping. Blockiert eine Firewall ICMP: „Consider Alive“ |
+| Alive Test | `ICMP Ping` | VM1 antwortet auf Ping. Blockiert eine Firewall ICMP: „Consider Alive“. **Keinen TCP-Alive-Test** wählen: rootless meldet pasta auch nicht vorhandene Hosts als erreichbar (Tag 6, Hands-on 5) |
 | Credentials | keine | Unauthentifizierter Scan = Sicht eines Angreifers im Netz |
 
 ### Aufgabe
@@ -2624,7 +2713,7 @@ gb logs -f --since 1m ospd-openvas openvas
 #   "Starting scan …", "Vulnerability scan … started for host: 192.168.56.10", "… finished"
 
 # Fenster 2 (VM2): Ressourcen
-watch -n5 "sudo podman stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' | grep -E 'NAME|openvas|redis|gvmd|pg-gvm'"
+watch -n5 "podman stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' | grep -E 'NAME|openvas|redis|gvmd|pg-gvm'"
 
 # Fenster 3 (VM1): Was kommt beim Ziel an?
 sudo tcpdump -ni any host 192.168.56.20 -c 50
@@ -2685,7 +2774,7 @@ curl -sI http://192.168.56.10:8080 | grep -i '^server'
 docker exec -it ziel-web httpd -v
 
 # Von VM2 aus: verlangt Redis eine Anmeldung?
-sudo podman run --rm docker.io/library/redis:7.4 redis-cli -h 192.168.56.10 ping
+podman run --rm docker.io/library/redis:7.4 redis-cli -h 192.168.56.10 ping
 #   PONG                               → keine Authentifizierung nötig (Befund bestätigt)
 ```
 
@@ -2762,7 +2851,7 @@ DATA="vulnerability-tests notus-data scap-data cert-bund-data dfn-cert-data data
 # 1. Stand vorher: Oberfläche → Administration → Feed Status (Versionen notieren)
 # 2. Neue Feed-Images holen
 gb pull $DATA
-sudo podman images --format '{{.Repository}} {{.Created}}' | grep -E 'vulnerability-tests|scap-data'
+podman images --format '{{.Repository}} {{.Created}}' | grep -E 'vulnerability-tests|scap-data'
 
 # 3. Lädt der Scanner gerade? Die letzte Meldung muss "Finished loading VTs" oder "VTs were up to date" sein:
 gb logs ospd-openvas | grep -E 'Loading VTs|Finished loading VTs|VTs were up to date' | tail -1
@@ -2788,8 +2877,8 @@ Fragen an den TN: Warum `--no-deps`? (Sonst prüft Compose auch gvmd & Co. und e
 `material/greenbone/feed-update.sh` macht dieselben Schritte und prüft dabei, ob überhaupt neue Daten da sind, ob der Scanner gerade lädt und ob gvmd noch übernimmt:
 
 ```bash
-sudo cp ~/material/greenbone/feed-update.sh /opt/greenbone/
-sudo GMP_PASSWORD='Labor-Greenbone-2026!' bash /opt/greenbone/feed-update.sh
+cp ~/material/greenbone/feed-update.sh ~/greenbone/
+GMP_PASSWORD='Labor-Greenbone-2026!' bash ~/greenbone/feed-update.sh          # ohne sudo!
 ```
 
 Typische Ausgabe:
@@ -2814,14 +2903,16 @@ Typische Ausgabe:
 Gibt es nichts Neues, endet das Skript mit „Keine neuen Feed-Daten – nichts zu tun“. Zum Üben erzwingt `FORCE=1` den kompletten Durchlauf:
 
 ```bash
-sudo FORCE=1 GMP_PASSWORD='Labor-Greenbone-2026!' bash /opt/greenbone/feed-update.sh
+FORCE=1 GMP_PASSWORD='Labor-Greenbone-2026!' bash ~/greenbone/feed-update.sh
 ```
+
+Mit `sudo` gestartet findet das Skript den Stack nicht und bricht mit einem Hinweis ab: Ein rootless-Stack ist nur für seinen Besitzer sichtbar.
 
 Ohne `GMP_PASSWORD` funktioniert das Skript auch. Es zeigt dann nur keine Versionen an und wartet nicht auf die Übernahme durch gvmd.
 
 #### Teil C – automatisch jeden Tag (Bonus)
 
-Vorlagen: `material/greenbone/greenbone-feed-update.service` und `.timer` (täglich 03:00, `OnCalendar=*-*-* 03:00:00`). Die Installationsschritte stehen im Kopf der `.timer`-Datei. `Persistent=true` sorgt dafür, dass ein verpasster Lauf (VM war um 03:00 aus) direkt nach dem nächsten Start nachgeholt wird.
+Vorlagen: `material/greenbone/greenbone-feed-update.service` und `.timer` (täglich 03:00, `OnCalendar=*-*-* 03:00:00`). Beide sind **Benutzer-Units**: Sie liegen in `~/.config/systemd/user/`, werden mit `systemctl --user` verwaltet und laufen dank Linger (Tag 6) auch ohne Anmeldung. Die Installationsschritte stehen im Kopf der `.timer`-Datei, keiner davon braucht sudo. `Persistent=true` sorgt dafür, dass ein verpasster Lauf (VM war um 03:00 aus) direkt nach dem nächsten Start nachgeholt wird.
 
 > **03:00 nach welcher Uhr?** systemd nimmt die Zeitzone der VM. Bei der grafischen Installation ist das meist Europe/Berlin, Cloud-Images stehen dagegen auf UTC (dann liefe der Timer um 04:00 bzw. im Sommer um 05:00 deutscher Zeit). Prüfen und ggf. umstellen:
 >
@@ -2835,18 +2926,18 @@ Vorlagen: `material/greenbone/greenbone-feed-update.service` und `.timer` (tägl
 Danach:
 
 ```bash
-systemctl list-timers greenbone-feed-update.timer        # NEXT: morgen 03:00
-sudo systemctl start greenbone-feed-update.service     # sofort einmal auslösen
-journalctl -u greenbone-feed-update.service -f          # Protokoll
+systemctl --user list-timers greenbone-feed-update.timer        # NEXT: morgen 03:00
+systemctl --user start greenbone-feed-update.service           # sofort einmal auslösen
+journalctl --user -u greenbone-feed-update.service -f          # Protokoll
 ```
 
 ### Software-Update des Stacks
 
 ```bash
-cd /opt/greenbone
-sudo curl -f -L -o compose.yaml.neu https://greenbone.github.io/docs/latest/_static/compose.yaml
+cd ~/greenbone
+curl -f -L -o compose.yaml.neu https://greenbone.github.io/docs/latest/_static/compose.yaml
 diff compose.yaml compose.yaml.neu        # Änderungen lesen!
-sudo mv compose.yaml.neu compose.yaml
+mv compose.yaml.neu compose.yaml
 gb pull && gb up -d
 ```
 
@@ -2870,8 +2961,8 @@ Das Passwort steht hier im Klartext in der Kommandozeile (in `ps` und der Histor
 ### Aufräumen (Übersicht behalten!)
 
 ```bash
-sudo podman image prune                  # alte Feed-Images nach Updates
-sudo podman system df
+podman image prune                       # alte Feed-Images nach Updates
+podman system df
 docker image prune                       # VM1
 ```
 
@@ -2881,7 +2972,7 @@ Der Trainer setzt VM2 auf den Snapshot `t5-podman` zurück (Podman installiert, 
 
 | Nr. | Aufgabe | Punkte |
 |---|---|---|
-| 1 | Greenbone-Compose-Datei nach `/opt/greenbone` holen, Podman-Socket und Compose-Provider prüfen, Stack starten | 10 |
+| 1 | Als Benutzer `schulung` (ohne sudo) die Greenbone-Compose-Datei nach `~/greenbone` holen, Podman-Socket des Benutzers und Compose-Provider prüfen, Stack starten | 10 |
 | 2 | Zeigen, welche Container laufen, welche sauber beendet sind und welche ein Problem haben (eine Ausgabe, gefiltert) | 10 |
 | 3 | Admin-Passwort auf einen selbst gewählten Wert setzen | 5 |
 | 4 | Eine Shell im `ospd-openvas`-Container öffnen und nachweisen, dass Port 8080 auf VM1 erreichbar ist | 10 |
@@ -2899,25 +2990,25 @@ Der Trainer setzt VM2 auf den Snapshot `t5-podman` zurück (Podman installiert, 
 1. Erkläre einem Kollegen in drei Sätzen, was ein Container ist und was er nicht ist.
 2. `docker run -it` vs. `docker exec -it` – wann was?
 3. Ein Container startet nicht. Wie gehst du vor?
-4. Zeichne den Weg eines Scan-Pakets vom `openvas`-Prozess im Container auf VM2 bis zum Apache im Container auf VM1, mit allen NAT-Stellen.
+4. Zeichne den Weg eines Scan-Pakets vom `openvas`-Prozess im Container auf VM2 bis zum Apache im Container auf VM1, mit allen Stellen, an denen Adressen umgeschrieben werden (pasta auf VM2, DNAT auf VM1).
 5. Warum hat der Scanner an Tag 4 die Container-IP 172.30.0.10 nicht erreicht?
-6. Rootless oder rootful für den Scanner – und warum?
+6. Wir betreiben Greenbone rootless. Was gewinnt man, und wo liegen die Grenzen?
 7. Wie hältst du den Feed aktuell, und was ist dabei die Falle? Warum gibt es dafür keinen Knopf in der Oberfläche?
 8. Wann würdest du Kubernetes statt Podman/Compose einsetzen?
 
 ### Musterlösung (Trainer)
 
-1. `sudo mkdir -p /opt/greenbone && cd /opt/greenbone && sudo curl -f -L -o compose.yaml https://greenbone.github.io/docs/latest/_static/compose.yaml` · `sudo systemctl enable --now podman.socket` · `sudo podman compose version` (Provider docker-compose) · `gb pull && gb up -d`
-2. `sudo podman ps -a --filter label=com.docker.compose.project=greenbone-community-edition --format 'table {{.Names}}\t{{.Status}}'`, Exit 0 = Einmal-Job, Exit ≠ 0 / unhealthy = Problem, oder `container-uebersicht.sh greenbone`
+1. `mkdir -p ~/greenbone && cd ~/greenbone && curl -f -L -o compose.yaml https://greenbone.github.io/docs/latest/_static/compose.yaml` · `systemctl --user enable --now podman.socket` · `podman compose version` (Provider docker-compose) · `gb pull && gb up -d` (Voraussetzungen Linger und Port 443 hat der Admin an Tag 6 eingerichtet)
+2. `podman ps -a --filter label=com.docker.compose.project=greenbone-community-edition --format 'table {{.Names}}\t{{.Status}}'`, Exit 0 = Einmal-Job, Exit ≠ 0 / unhealthy = Problem, oder `container-uebersicht.sh greenbone`
 3. `gb exec -u gvmd gvmd gvmd --user=admin --new-password='…'`
-4. `sudo podman exec -it <ospd-openvas> bash` → `timeout 3 bash -c '</dev/tcp/192.168.56.10/8080' && echo offen`
+4. `podman exec -it <ospd-openvas> bash` → `timeout 3 bash -c '</dev/tcp/192.168.56.10/8080' && echo offen`
 5. `sudo iptables -t nat -L DOCKER -n -v | grep 8080` (DNAT … to:172.30.0.10:80) · `sudo iptables -t nat -L POSTROUTING -n -v | grep 172.30` (MASQUERADE 172.30.0.0/24), alternativ `sudo nft list ruleset | grep -E 'dnat|masquerade'`
 6. `ssh -L 8443:127.0.0.1:443 schulung@192.168.56.20` → `https://127.0.0.1:8443` → Administration → Feed Status
 7. siehe Hands-on 1/2
 8. z. B. Apache-Version: `curl -sI http://192.168.56.10:8080 | grep -i server`, `docker exec ziel-web httpd -v`; Redis: `redis-cli -h 192.168.56.10 ping` → PONG
 9. `docker run -d --name pruefung-web -p 127.0.0.1:8888:80 docker.io/library/nginx:1.27-alpine` – lauscht nur auf Loopback von VM1, es gibt kein DNAT für Pakete an 192.168.56.10:8888
-10. VM1: `docker ps -a --format 'table …'` · VM2: `podman ps -a …` und `sudo podman ps -a …` bzw. `container-uebersicht.sh`
-11. `sudo GMP_PASSWORD='…' bash /opt/greenbone/feed-update.sh` (ggf. `FORCE=1`) oder Teil A von Hand. Erklärung: Feed = Container-Images; pull → Daten-Container neu erzeugen (kopieren in Volumes) → ospd-openvas lädt VTs neu → gvmd übernimmt selbst; nicht während „Loading VTs“ neu starten
+10. VM1: `docker ps -a --format 'table …'` · VM2: `podman ps -a …` (Greenbone, Benutzer) und `sudo podman ps -a …` (root, sollte leer sein) bzw. `container-uebersicht.sh`
+11. `GMP_PASSWORD='…' bash ~/greenbone/feed-update.sh` (ggf. `FORCE=1`) oder Teil A von Hand. Erklärung: Feed = Container-Images; pull → Daten-Container neu erzeugen (kopieren in Volumes) → ospd-openvas lädt VTs neu → gvmd übernimmt selbst; nicht während „Loading VTs“ neu starten
 
 ## Weiterlesen
 
@@ -2946,9 +3037,11 @@ Der Trainer setzt VM2 auf den Snapshot `t5-podman` zurück (Podman installiert, 
 ## Aufräumen nach der Schulung
 
 ```bash
-# VM2
+# VM2 (als schulung, ohne sudo)
+systemctl --user disable --now greenbone-feed-update.timer greenbone-compose.service   # Autostart aus
 gb down            # Container weg, Daten bleiben
-gb down -v         # ⚠️ inkl. Datenbank und Feed (~10 GB)
+gb down -v         # ⚠️ inkl. Datenbank und Feed (Volumes ~25 GB)
+podman image prune -a                            # Images (~9 GB) aus ~/.local/share/containers entfernen
 # VM1
 cd ~/ziel && docker compose down --rmi local     # verwundbares Ziel entfernen!
 ```
@@ -3059,9 +3152,9 @@ SSH-Tunnel zur Greenbone-Oberfläche (nginx lauscht auf 127.0.0.1:443, Port 9392
 ```bash
 # Alias (Docker)
 alias gb='docker compose -p greenbone-community-edition -f ~/greenbone-docker/compose.yaml'
-# Alias (Podman, rootful)
-alias gb='sudo podman compose -p greenbone-community-edition -f /opt/greenbone/compose.yaml'
-#   (ruft das docker-compose-Plugin auf, das über podman.socket mit Podman spricht, siehe Tag 6)
+# Alias (Podman, rootless – OHNE sudo)
+alias gb='podman compose -p greenbone-community-edition -f ~/greenbone/compose.yaml'
+#   (ruft das docker-compose-Plugin auf, das über den podman.socket des Benutzers mit Podman spricht, siehe Tag 6)
 
 gb pull                     # Images/Feed holen
 gb up -d                    # starten
@@ -3075,10 +3168,12 @@ gb down                     # Container weg, Daten bleiben
 gb down -v                  # ⚠️ ALLES weg inkl. Datenbank und Feed
 ```
 
+**Rootless-Betrieb** (Tag 6): Benutzerdienste mit `systemctl --user …` und `journalctl --user …`, Daten unter `~/.local/share/containers`, Autostart braucht `loginctl enable-linger`. Ein Blick „durch die Brille“ des Benutzer-Namespace: `podman unshare ls -ln <pfad>`, Netz: `podman unshare --rootless-netns ip -br addr`.
+
 **Feed-Update** (kein Knopf in der Oberfläche!):
 
 ```bash
-sudo GMP_PASSWORD='…' bash /opt/greenbone/feed-update.sh        # empfohlen, prüft alles selbst
+GMP_PASSWORD='…' bash ~/greenbone/feed-update.sh               # empfohlen, prüft alles selbst (ohne sudo)
 # von Hand:
 DATA="vulnerability-tests notus-data scap-data cert-bund-data dfn-cert-data data-objects report-formats gpg-data"
 gb pull $DATA && gb up -d --no-deps $DATA
@@ -3209,8 +3304,14 @@ Befehle vergisst man, Bilder und Sprüche nicht. Die Sammlung ist nach Kurstagen
 
 | Thema | Eselsbrücke |
 |---|---|
-| `podman.socket` + `docker-compose` | **„docker-compose glaubt, mit Docker zu telefonieren. Am Apparat ist aber Podman.“** |
+| `podman.socket` + `docker-compose` | **„docker-compose glaubt, mit Docker zu telefonieren. Am Apparat ist aber Podman.“** Rootless ist es der Socket des Benutzers unter `/run/user/1000/podman/`. |
 | `gb` | **„gb = die Greenbone-Fernbedienung.“** Ein Alias für den langen `podman compose -p … -f …`-Befehl. |
+| Rootless-Betrieb | **„Greenbone wohnt bei schulung zu Hause.“** Alles liegt unter `~` (`~/greenbone`, `~/.local/share/containers`), und **nie** `sudo podman`: Im Schrank von root gibt es diesen Stack nicht. |
+| `systemctl --user`, `journalctl --user` | **„--user = meine eigenen Dienste.“** Ohne `--user` fragt man die Dienste des Systems. |
+| `loginctl enable-linger` | **„Licht bleibt an, auch wenn ich gehe.“** Ohne Linger stirbt der Stack beim Abmelden und startet nach dem Booten nicht. |
+| pasta und rootlessport | **„pasta ist der Postbote.“** Er trägt jedes Paket aus dem Benutzer-Netz hinaus und gibt es unter eigenem Absender auf, darum sieht das Ziel die IP der VM. **rootlessport ist der Pförtner** an der Haustür 443. |
+| UID 1001 im Container = 101000 auf dem Host | **„Hunderttausend plus UID minus eins.“** Der Bereich aus `/etc/subuid` beginnt bei 100000 für UID 1, UID 0 ist man selbst. |
+| TCP-Alive-Test rootless | **„Der Postbote meldet auch Geisterhäuser.“** Ein SYN an eine nicht vergebene IP beantwortet pasta mit RST. Für Netzbereiche deshalb „ICMP Ping“ als Alive-Test. |
 | Diagnose „Container startet nicht“ | **„Laute Bienen rufen Regen“**: **L**ogs → **B**enutzer im Image → **R**echte am Volume → **R**estart-Policy. |
 | Wie die Container reden | **„Briefkasten, Telefon, schwarzes Brett“**: Unix-Socket in einem gemeinsamen Volume, Netz mit DNS-Namen, gemeinsame Dateien im Volume. Ausführlich in Tag 6, Abschnitt „Wie die Greenbone-Container miteinander reden“. |
 | Wer ist von außen erreichbar? | **„Nur nginx hat eine Haustür.“** Alle anderen Container haben keinen veröffentlichten Port. |
@@ -3344,11 +3445,11 @@ podman rm -f ziel-test ; podman rmi localhost/lab-ziel-web:test
 3. Ports < 1024 sind privilegiert (`net.ipv4.ip_unprivileged_port_start=1024`); ein normaler Benutzer darf sie nicht binden.
 4. Ein kleiner Platzhalter-Container (`pause`), der die gemeinsamen Namespaces des Pods hält, damit die anderen Container unabhängig neu starten können.
 5. Quadlet-Datei `.container` in `~/.config/containers/systemd/` bzw. `/etc/containers/systemd/`, `systemctl daemon-reload`, `[Install] WantedBy=…`, bei Benutzerdiensten `loginctl enable-linger`.
-6. Der Scanner braucht Raw-Sockets/Capabilities und Port 443. Netzwerkverhalten und Ergebnisse sind über eine echte Bridge mit NAT verlässlicher als über die pasta-Schicht im Benutzerraum.
+6. Gewinn: kein root im Betrieb, ein Ausbruch aus dem Container landet als unprivilegierte UID auf dem Host, firewalld gilt für veröffentlichte Ports. Preis: einmalige Admin-Schritte (Linger, Port 443 per sysctl, Platz in `/home`), und die Raw-Pakete des Scanners laufen durch pasta. Für einzelne Ziele ist das unkritisch, beim Scannen ganzer Netze mit TCP-Alive-Tests erscheinen nicht vorhandene Hosts als erreichbar.
 
 ## Tag 6
 
-**Aufgabe 5.1 (firewalld und Podman):** Ja, dieselbe Falle wie bei Docker. Ein rootful Container mit `-p 8099:80` ist von VM1 aus erreichbar (HTTP 200), obwohl `firewall-cmd --list-ports` leer ist. netavark schreibt eigene DNAT-Regeln (`NETAVARK-HOSTPORT-DNAT` in der Tabelle `ip nat`), die vor der Zonenprüfung von firewalld greifen. Abhilfe wie bei Docker: an `127.0.0.1` oder eine bestimmte IP binden.
+**Aufgabe 5.1 (firewalld und rootless Podman):** Nein, rootless gibt es die Falle nicht. Vor der Freigabe ist Port 8099 von VM1 aus nicht erreichbar (curl bricht ab, Code 000), nach `firewall-cmd --add-port=8099/tcp` antwortet nginx mit 200. Grund: Rootless darf Podman keine NAT-Regeln im Host schreiben. Der veröffentlichte Port ist ein ganz normaler Socket des Prozesses `pasta` (bzw. `rootlessport` bei Compose-Netzen), und für den gelten die Regeln von firewalld wie für jeden anderen Dienst. Zum Vergleich: Ein **rootful** Container wäre wie bei Docker trotz leerer Freigabeliste erreichbar, weil netavark DNAT-Regeln vor der Zonenprüfung einträgt.
 
 **Aufgabe 4.1:** Typisch (im Test): redis-server ~400 MB, gvmd und pg-gvm je ~200 MB im Leerlauf, während der Feed-Übernahme und bei Scans deutlich mehr. Daher 8 GB als Untergrenze.
 
@@ -3366,6 +3467,14 @@ podman rm -f ziel-test ; podman rmi localhost/lab-ziel-web:test
 **Aufgabe 4b.3:** Sie reden über Unix-Sockets in gemeinsamen Volumes. Ein Volume liegt im Dateisystem **eines** Hosts, eine andere VM sieht den Socket nicht. Für eine Verteilung müsste ospd-openvas per TCP (OSP über TLS) erreichbar gemacht und in gvmd als Scanner mit Host und Port eingetragen werden.
 
 **Kontrollfrage 8:** Unix-Socket in einem gemeinsamen Volume (gsad → gvmd über `/run/gvmd/gvmd.sock`), Netz mit DNS-Namen (nginx → `gsad:9392`), gemeinsame Dateien im Volume (Feed-Container → `vt_data_vol` → ospd-openvas). Nur nginx braucht einen Port, weil nur die Oberfläche von außen erreichbar sein muss. Alles andere läuft intern, und was nicht veröffentlicht ist, kann von außen nicht angegriffen werden.
+
+**Kontrollfrage 5:** Die IP von VM2 (192.168.56.20). Rootless baut **pasta** die Verbindung als normaler Prozess von VM2 aus auf; die Container-IP 10.89.0.x verlässt den Netz-Namespace des Benutzers nie.
+
+**Kontrollfrage 6:** Benutzerdienst `greenbone-compose.service` in `~/.config/systemd/user/` mit `systemctl --user enable`, dazu `podman.socket` des Benutzers aktiviert und – entscheidend – `loginctl enable-linger schulung`, damit der Benutzer-systemd beim Booten ohne Anmeldung startet.
+
+**Kontrollfrage 9:** (1) `loginctl enable-linger`, sonst laufen Benutzerdienste nur während einer Anmeldung. (2) `net.ipv4.ip_unprivileged_port_start=443`, weil nginx auf Port 443 lauscht und Ports unter 1024 sonst root vorbehalten sind. (3) Genug Platz in `/home` (rund 35 GB), weil Images und Volumes rootless unter `~/.local/share/containers` liegen. Dazu kommt die Paketinstallation (`docker-compose-plugin`), die immer root braucht.
+
+**Kontrollfrage 10:** Die Raw-Pakete des Scanners laufen über pasta. Pasta beantwortet einen SYN an eine nicht vergebene IP mit RST, der Scanner hält den Host deshalb für erreichbar. Bei einem Netzbereich entstehen so Phantom-Hosts; ICMP Ping verhält sich korrekt.
 
 ## Tag 6 und Tag 7
 
@@ -3390,18 +3499,19 @@ scp -r material schulung@192.168.56.20:~/     # VM2, Tag 5
 | `k8s/01…06-*.yaml` | 3, 5 | Pod, Zwei-Container-Pod, Deployment, Services, ConfigMap/Secret, Fehlersuche-Parcours |
 | `ziel/` | 4, 7 | **absichtlich veraltetes Scan-Ziel** (Apache 2.4.49, Redis 5 ohne Passwort) + `compose.patch.yaml` für den Re-Scan |
 | `podman/kursweb.container` | 5 | Quadlet-Beispiel (systemd-Autostart) |
-| `greenbone/gb-status.sh` | 6, 7 | Kurzstatus des Greenbone-Stacks (Docker oder Podman) |
-| `greenbone/feed-update.sh` | 7 | Feed-Update mit Schutzprüfungen (lädt Scanner gerade? übernimmt gvmd noch?) |
-| `greenbone/greenbone-feed-update.service/.timer` | 7 | Bonus: tägliches automatisches Feed-Update um 03:00 |
-| `greenbone/greenbone-compose.service` | 6 | Bonus: Stack als systemd-Dienst |
+| `greenbone/gb-status.sh` | 6, 7 | Kurzstatus des Greenbone-Stacks (Docker oder rootless Podman, ohne sudo) |
+| `greenbone/feed-update.sh` | 7 | Feed-Update mit Schutzprüfungen (lädt Scanner gerade? übernimmt gvmd noch?), als Besitzer des Stacks ohne sudo |
+| `greenbone/greenbone-feed-update.service/.timer` | 7 | Bonus: tägliches automatisches Feed-Update um 03:00 (systemd-Benutzerunits, rootless) |
+| `greenbone/greenbone-compose.service` | 6 | Autostart des Stacks als systemd-Benutzerdienst (rootless) |
 | `scripts/container-uebersicht.sh` | ab 2 | Überblick über alle Container (Docker, Podman root + Benutzer, Kubernetes) |
 
 ⚠️ `ziel/` nur im isolierten Labornetz betreiben und nach der Schulung entfernen.
 
 **Getestet (Dez. 2026)** – alle sieben Tage auf zwei VMs mit **Rocky Linux 9.9** (binärkompatibel zu RHEL 9, 4 vCPU / 12 GB / 80 GB, SELinux Enforcing, firewalld aktiv), Labornetz 192.168.56.0/24:
 - Tag 1–4 auf VM1: Docker CE 29.10, k3s v1.37, Greenbone-Compose unter Docker, Ziel-Container, NAT-Nachweise, SSH-Tunnel zur Oberfläche
-- Tag 5–7 auf VM2: Podman 5.8 (rootless/rootful, Pods, Quadlet inkl. Reboot, Cockpit), Greenbone (gvmd 26.46) mit `docker-compose-plugin` 5.8 über `podman.socket`, Autostart per `greenbone-compose.service` inkl. Reboot, Feed-Update von Hand, per Skript und per Timer
-- Ziel, Portliste und Aufgabe per GMP angelegt; **der Scan selbst wurde nicht ausgeführt**
+- Tag 5 auf VM2: Podman 5.8 (rootless/rootful, Pods, Quadlet inkl. Reboot, Cockpit)
+- Tag 6–7 auf VM2: Greenbone (gvmd 26.46) **rootless als Benutzer ohne sudo** mit `docker-compose-plugin` 5.8 über den `podman.socket` des Benutzers; SSH-Tunnel mit Login; Autostart als Benutzerdienst inkl. Reboot; Feed-Update von Hand, per Skript und per Benutzer-Timer; firewalld-Verhalten; Erreichbarkeit des Ziels und Raw-Socket-Proben (ICMP, SYN) aus dem Scanner-Container
+- Ziel, Portliste und Aufgabe per GMP angelegt (auch rootless), Befunde ohne Ausnutzung nachgeprüft; **der Scan selbst wurde nicht ausgeführt**
 - nicht getestet: grafische RHEL-Installation (Cloud-Image verwendet), `subscription-manager`, Bedienung der Oberfläche im Browser über die Login-Prüfung hinaus
 - podman-compose 1.5.0: gvmd scheitert an Volume-Rechten – reproduzierbar, siehe Tag 6, Hands-on 3
 
@@ -3742,10 +3852,11 @@ WantedBy=default.target
 
 ```bash
 #!/usr/bin/env bash
-# feed-update.sh – Greenbone-Community-Feed aktualisieren (Podman rootful oder Docker)
+# feed-update.sh – Greenbone-Community-Feed aktualisieren (Podman rootless oder Docker)
 #
-# Aufruf:  sudo GMP_PASSWORD='…' bash feed-update.sh [podman|docker] [compose-datei]
-#   Standard: podman, /opt/greenbone/compose.yaml
+# Aufruf:  GMP_PASSWORD='…' bash feed-update.sh [podman|docker] [compose-datei]
+#   Standard: podman, ~/greenbone/compose.yaml
+#   Als der Benutzer starten, dem der Stack gehört (rootless: OHNE sudo).
 #   GMP_PASSWORD (optional): Admin-Passwort. Dann zeigt das Skript die Feed-Versionen
 #   vorher/nachher und wartet, bis gvmd alle Feeds übernommen hat.
 #   FORCE=1: Daten-Container auch dann neu starten, wenn es keine neuen Images gibt.
@@ -3760,7 +3871,7 @@ WantedBy=default.target
 set -uo pipefail
 
 ENGINE="${1:-podman}"
-FILE="${2:-/opt/greenbone/compose.yaml}"
+FILE="${2:-$HOME/greenbone/compose.yaml}"
 P=greenbone-community-edition
 DATA=(vulnerability-tests notus-data scap-data cert-bund-data dfn-cert-data data-objects report-formats gpg-data)
 
@@ -3810,9 +3921,8 @@ warte() {   # warte <max-sekunden> <beschreibung> <bedingung …>  (wartet, sola
 }
 
 # --- Vorprüfungen ---------------------------------------------------------------
-[[ "$ENGINE" == podman && $EUID -ne 0 ]] && fehler "Der Stack läuft rootful – bitte mit sudo starten."
 [[ -f "$FILE" ]] || fehler "Compose-Datei $FILE nicht gefunden."
-[[ -n "$(compose ps -q gvmd 2>/dev/null)" && -n "$(compose ps -q ospd-openvas 2>/dev/null)" ]] || fehler "Stack läuft nicht (gvmd/ospd-openvas fehlen). Erst: $ENGINE compose … up -d"
+[[ -n "$(compose ps -q gvmd 2>/dev/null)" && -n "$(compose ps -q ospd-openvas 2>/dev/null)" ]] || fehler "Stack läuft nicht (gvmd/ospd-openvas fehlen). Erst: $ENGINE compose … up -d – oder falscher Benutzer: Ein rootless-Stack ist nur für seinen Besitzer sichtbar (ohne sudo starten)."
 
 schritt "Feed-Stand vorher"
 feeds_anzeigen
@@ -3890,8 +4000,8 @@ info "Während gvmd Feeds übernimmt, keine Scans starten und ospd-openvas nicht
 
 ```bash
 #!/usr/bin/env bash
-# gb-status.sh – Kurzstatus des Greenbone-Stacks (Docker oder rootful Podman)
-# Aufruf: bash gb-status.sh docker   |   sudo bash gb-status.sh podman
+# gb-status.sh – Kurzstatus des Greenbone-Stacks (Docker oder rootless Podman)
+# Aufruf: bash gb-status.sh docker   |   bash gb-status.sh podman   (ohne sudo)
 ENGINE="${1:-podman}"
 P=greenbone-community-edition
 
@@ -3922,18 +4032,17 @@ echo; echo "Feed vollständig? → Weboberfläche: Administration → Feed Statu
 ## material/greenbone/greenbone-feed-update.service
 
 ```text
-# Feed-Update als systemd-Dienst (Tag 7, Bonus). Installation siehe greenbone-feed-update.timer
+# Feed-Update als systemd-BENUTZERdienst (Tag 7, Bonus). Installation siehe greenbone-feed-update.timer
 [Unit]
 Description=Greenbone Community Feed aktualisieren
 Requires=podman.socket
-After=podman.socket network-online.target
-Wants=network-online.target
+After=podman.socket
 
 [Service]
 Type=oneshot
-# Optional: Admin-Passwort für Versionsanzeige/Warten auf gvmd (Datei nur für root lesbar!)
-EnvironmentFile=-/etc/greenbone/feed-update.env
-ExecStart=/usr/bin/bash /opt/greenbone/feed-update.sh podman /opt/greenbone/compose.yaml
+# Optional: Admin-Passwort für Versionsanzeige/Warten auf gvmd (Datei nur für den Besitzer lesbar!)
+EnvironmentFile=-%h/.config/greenbone/feed-update.env
+ExecStart=/usr/bin/bash %h/greenbone/feed-update.sh podman %h/greenbone/compose.yaml
 TimeoutStartSec=4h
 ```
 
@@ -3941,16 +4050,17 @@ TimeoutStartSec=4h
 
 ```text
 # Tägliches Feed-Update, jeden Tag um 03:00 (Tag 7, Bonus)
-# Installation:
-#   sudo cp feed-update.sh /opt/greenbone/
-#   sudo cp greenbone-feed-update.service greenbone-feed-update.timer /etc/systemd/system/
-#   sudo install -d -m 700 /etc/greenbone
-#   echo "GMP_PASSWORD='…'" | sudo tee /etc/greenbone/feed-update.env >/dev/null
-#   sudo chmod 600 /etc/greenbone/feed-update.env
-#   sudo systemctl daemon-reload
-#   sudo systemctl enable --now greenbone-feed-update.timer
-#   systemctl list-timers greenbone-feed-update.timer
-#   journalctl -u greenbone-feed-update.service      (Protokoll des letzten Laufs)
+# Voraussetzung (einmalig, als Admin): sudo loginctl enable-linger schulung
+# Installation (als Benutzer, ohne sudo):
+#   cp feed-update.sh ~/greenbone/
+#   mkdir -p ~/.config/systemd/user ~/.config/greenbone
+#   cp greenbone-feed-update.service greenbone-feed-update.timer ~/.config/systemd/user/
+#   echo "GMP_PASSWORD='…'" > ~/.config/greenbone/feed-update.env
+#   chmod 600 ~/.config/greenbone/feed-update.env
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now greenbone-feed-update.timer
+#   systemctl --user list-timers greenbone-feed-update.timer
+#   journalctl --user -u greenbone-feed-update.service      (Protokoll des letzten Laufs)
 [Unit]
 Description=Tägliches Greenbone-Feed-Update (03:00)
 
@@ -3965,27 +4075,29 @@ WantedBy=timers.target
 ## material/greenbone/greenbone-compose.service
 
 ```text
-# Bonus Tag 6: Greenbone-Stack als systemd-Dienst (rootful Podman + docker-compose-Provider)
-# Installation:
-#   sudo cp greenbone-compose.service /etc/systemd/system/
-#   sudo systemctl daemon-reload
-#   sudo systemctl enable --now greenbone-compose.service
+# Bonus Tag 6: Greenbone-Stack als systemd-BENUTZERdienst (rootless Podman + docker-compose-Provider)
+# Voraussetzung (einmalig, als Admin): sudo loginctl enable-linger schulung
+# Installation (ohne sudo):
+#   mkdir -p ~/.config/systemd/user
+#   cp greenbone-compose.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now greenbone-compose.service
+# %h = Heimatverzeichnis des Benutzers
 [Unit]
-Description=Greenbone Community Edition (podman compose)
-Wants=network-online.target
-After=network-online.target podman.socket
+Description=Greenbone Community Edition (rootless podman compose)
+After=podman.socket
 Requires=podman.socket
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-WorkingDirectory=/opt/greenbone
-ExecStart=/usr/bin/podman compose -p greenbone-community-edition -f /opt/greenbone/compose.yaml up -d
-ExecStop=/usr/bin/podman compose -p greenbone-community-edition -f /opt/greenbone/compose.yaml stop
+WorkingDirectory=%h/greenbone
+ExecStart=/usr/bin/podman compose -p greenbone-community-edition -f %h/greenbone/compose.yaml up -d
+ExecStop=/usr/bin/podman compose -p greenbone-community-edition -f %h/greenbone/compose.yaml stop
 TimeoutStartSec=900
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=default.target
 ```
 
 ## material/scripts/container-uebersicht.sh
