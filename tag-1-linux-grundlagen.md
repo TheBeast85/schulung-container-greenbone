@@ -265,6 +265,13 @@ sudo ausearch -m avc -ts recent    # SELinux-Verweigerungen anzeigen
 
 Öffentliche Quellen zum Vertiefen (DE = Deutsch, EN = Englisch):
 
+- **Red Hat: Offizielle Handbücher zu RHEL 9** (EN), die verbindliche Referenz für unser System:
+  - [Configuring basic system settings](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html-single/configuring_basic_system_settings/index): Dienste mit systemd, Benutzer, Zeit, Logs
+  - [Managing software with the DNF tool](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html-single/managing_software_with_the_dnf_tool/index): Pakete, Repositories, Updates
+  - [Configuring and managing networking](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html-single/configuring_and_managing_networking/index): NetworkManager, `nmcli`, Routen
+  - [Configuring firewalls and packet filters](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html-single/configuring_firewalls_and_packet_filters/index): firewalld und nftables, inkl. NAT
+  - [Using SELinux](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html-single/using_selinux/index): Modi, Labels, Booleans, Fehlersuche mit `ausearch`
+  - [Securing networks](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html-single/securing_networks/index): u. a. OpenSSH sicher einrichten
 - [The Linux Command Line](https://linuxcommand.org/tlcl.php) (EN, kostenloses Buch von William Shotts): Shell, Dateien, Rechte, Prozesse von Grund auf, ideal zum Nacharbeiten
 - [ubuntuusers: Einführung in die Shell](https://wiki.ubuntuusers.de/Shell/Einf%C3%BChrung/) (DE): Grundbefehle verständlich erklärt, gilt fast vollständig auch für RHEL
 - [ubuntuusers: Rechte](https://wiki.ubuntuusers.de/Rechte/) (DE): Benutzer, Gruppen, `chmod` und die Zahlenschreibweise

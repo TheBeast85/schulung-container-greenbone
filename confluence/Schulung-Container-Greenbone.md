@@ -478,6 +478,13 @@ sudo ausearch -m avc -ts recent    # SELinux-Verweigerungen anzeigen
 
 Öffentliche Quellen zum Vertiefen (DE = Deutsch, EN = Englisch):
 
+- **Red Hat: Offizielle Handbücher zu RHEL 9** (EN), die verbindliche Referenz für unser System:
+  - [Configuring basic system settings](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html-single/configuring_basic_system_settings/index): Dienste mit systemd, Benutzer, Zeit, Logs
+  - [Managing software with the DNF tool](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html-single/managing_software_with_the_dnf_tool/index): Pakete, Repositories, Updates
+  - [Configuring and managing networking](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html-single/configuring_and_managing_networking/index): NetworkManager, `nmcli`, Routen
+  - [Configuring firewalls and packet filters](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html-single/configuring_firewalls_and_packet_filters/index): firewalld und nftables, inkl. NAT
+  - [Using SELinux](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html-single/using_selinux/index): Modi, Labels, Booleans, Fehlersuche mit `ausearch`
+  - [Securing networks](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html-single/securing_networks/index): u. a. OpenSSH sicher einrichten
 - [The Linux Command Line](https://linuxcommand.org/tlcl.php) (EN, kostenloses Buch von William Shotts): Shell, Dateien, Rechte, Prozesse von Grund auf, ideal zum Nacharbeiten
 - [ubuntuusers: Einführung in die Shell](https://wiki.ubuntuusers.de/Shell/Einf%C3%BChrung/) (DE): Grundbefehle verständlich erklärt, gilt fast vollständig auch für RHEL
 - [ubuntuusers: Rechte](https://wiki.ubuntuusers.de/Rechte/) (DE): Benutzer, Gruppen, `chmod` und die Zahlenschreibweise
@@ -2020,6 +2027,7 @@ Browser am Arbeitsplatz: **https://192.168.56.20:9090** (Zertifikatswarnung best
 
 Öffentliche Quellen zum Vertiefen (DE = Deutsch, EN = Englisch):
 
+- [Red Hat: Building, running, and managing containers](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html-single/building_running_and_managing_containers/index) (EN): das offizielle RHEL-9-Handbuch zu Podman, Buildah, Skopeo, rootless, Quadlet und Cockpit
 - [Podman-Dokumentation](https://docs.podman.io/en/latest/) (EN): offizielle Referenz aller Befehle
 - [Rocky Linux Docs: Podman](https://docs.rockylinux.org/guides/containers/podman_guide/) (EN): Einstieg auf einem RHEL-kompatiblen System
 - [Rootless-Tutorial](https://github.com/podman-container-tools/podman/blob/main/docs/tutorials/rootless_tutorial.md) (EN): Benutzer-Namespaces, `subuid`, Grenzen von rootless
@@ -2915,6 +2923,7 @@ Der Trainer setzt VM2 auf den Snapshot `t5-podman` zurück (Podman installiert, 
 
 Öffentliche Quellen zum Vertiefen (DE = Deutsch, EN = Englisch):
 
+- [Red Hat: Security hardening](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html-single/security_hardening/index) (EN): RHEL 9 nach der Installation absichern, passend zum Abschluss: erst härten, dann scannen
 - [Greenbone-Handbuch](https://docs.greenbone.net/GSM-Manual/gos-22.04/en/) (EN): Scan-Konfigurationen, Berichte, Übersteuerungen, Zeitpläne. Geschrieben für die kommerzielle Appliance, die Oberfläche ist aber dieselbe
 - [gvm-tools](https://greenbone.github.io/gvm-tools/) (EN): `gvm-cli`, `gvm-script`, Automatisierung über GMP
 - [CVSS (FIRST)](https://www.first.org/cvss/) (EN): wie die Schweregrade berechnet werden

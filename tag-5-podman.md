@@ -308,6 +308,7 @@ Browser am Arbeitsplatz: **https://192.168.56.20:9090** (Zertifikatswarnung best
 
 Öffentliche Quellen zum Vertiefen (DE = Deutsch, EN = Englisch):
 
+- [Red Hat: Building, running, and managing containers](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html-single/building_running_and_managing_containers/index) (EN): das offizielle RHEL-9-Handbuch zu Podman, Buildah, Skopeo, rootless, Quadlet und Cockpit
 - [Podman-Dokumentation](https://docs.podman.io/en/latest/) (EN): offizielle Referenz aller Befehle
 - [Rocky Linux Docs: Podman](https://docs.rockylinux.org/guides/containers/podman_guide/) (EN): Einstieg auf einem RHEL-kompatiblen System
 - [Rootless-Tutorial](https://github.com/podman-container-tools/podman/blob/main/docs/tutorials/rootless_tutorial.md) (EN): Benutzer-Namespaces, `subuid`, Grenzen von rootless

@@ -395,6 +395,7 @@ Der Trainer setzt VM2 auf den Snapshot `t5-podman` zurück (Podman installiert, 
 
 Öffentliche Quellen zum Vertiefen (DE = Deutsch, EN = Englisch):
 
+- [Red Hat: Security hardening](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html-single/security_hardening/index) (EN): RHEL 9 nach der Installation absichern, passend zum Abschluss: erst härten, dann scannen
 - [Greenbone-Handbuch](https://docs.greenbone.net/GSM-Manual/gos-22.04/en/) (EN): Scan-Konfigurationen, Berichte, Übersteuerungen, Zeitpläne. Geschrieben für die kommerzielle Appliance, die Oberfläche ist aber dieselbe
 - [gvm-tools](https://greenbone.github.io/gvm-tools/) (EN): `gvm-cli`, `gvm-script`, Automatisierung über GMP
 - [CVSS (FIRST)](https://www.first.org/cvss/) (EN): wie die Schweregrade berechnet werden
