@@ -28,6 +28,7 @@ Befehle vergisst man, Bilder und Sprüche nicht. Die Sammlung ist nach Kurstagen
 | `systemctl enable --now dienst` | **„enable merkt sich’s, --now macht’s sofort“**: `enable` = beim nächsten Boot starten, `--now` = zusätzlich jetzt starten. |
 | `journalctl -u dienst -f` | **„u wie Unit, f wie folgen“**. Und `journalctl -p err -b` = **„Probleme seit dem Boot“**. |
 | `firewall-cmd --permanent …` + `--reload` | **„Permanent schreibt ins Buch, Reload liest es vor.“** Ohne `--permanent` ist die Regel nach dem Reload weg, mit `--permanent` gilt sie erst nach dem Reload. |
+| `ssh-keygen -t ed25519` + `DEFAULT:PQ` | **„Der Schlüssel öffnet die Tür, der Tunnel muss quantenfest sein.“** Den Schlüssel (ed25519) gibt es nicht in Post-Quanten-Ausführung; quantensicher wird SSH über den Schlüsselaustausch `mlkem768x25519-sha256`, auf RHEL 9 mit `update-crypto-policies --set DEFAULT:PQ`. |
 | `getenforce` | **„Enforcing = Polizei greift ein, Permissive = Polizei schreibt nur auf.“** |
 | `ls -Z`, `ausearch -m avc` | **„Z wie Zugangsetikett“**: zeigt das SELinux-Label. **AVC** ist der **„Strafzettel“** von SELinux: Dort steht, was verboten wurde. |
 | `dnf provides '*/semanage'` | **„Wer liefert’s?“**: findet das Paket, in dem ein Programm steckt. |

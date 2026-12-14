@@ -285,6 +285,28 @@ ssh-keygen -t ed25519            # auf dem Arbeitsplatz, Enter für Standardpfad
 type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh schulung@192.168.56.10 "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
 ```
 
+> **Und Post-Quanten-Sicherheit?** Einen post-quantensicheren **Schlüsseltyp** gibt es in OpenSSH (Stand Dez. 2026) nicht. `ssh -Q key` listet nur ed25519, ECDSA und RSA, deshalb bleibt `ed25519` die richtige Wahl. Bei SSH sitzt der Quantenschutz an anderer Stelle, im **Schlüsselaustausch** (Key Exchange). Dort wird der Sitzungsschlüssel ausgehandelt, der den gesamten Verkehr verschlüsselt. Ist der Austausch nur klassisch, könnte jemand die Sitzung heute mitschneiden und später mit einem Quantencomputer entschlüsseln („harvest now, decrypt later“). Der hybride Austausch **`mlkem768x25519-sha256`** (ML-KEM nach FIPS 203 plus X25519) verhindert das. Der `ed25519`-Schlüssel dient nur der Anmeldung im Moment des Verbindungsaufbaus; ein künftiger Quantencomputer kann eine vergangene Anmeldung nicht nachträglich fälschen.
+>
+> RHEL 9 bringt den hybriden Austausch mit, die Standard-Kryptorichtlinie schaltet ihn aber nicht ein. Auf der VM einschalten:
+>
+> ```bash
+> ssh -Q kex | grep mlkem                              # mlkem768x25519-sha256 – wird unterstützt
+> sudo update-crypto-policies --set DEFAULT:PQ         # Richtlinie DEFAULT plus Post-Quanten-Verfahren
+> sudo systemctl restart sshd
+> update-crypto-policies --show                        # DEFAULT:PQ
+> ```
+>
+> Kontrolle vom Arbeitsplatz aus:
+>
+> ```powershell
+> ssh -V                                               # OpenSSH ab 9.9 kann mlkem768x25519
+> ssh -v schulung@192.168.56.10 exit 2>&1 | findstr "kex: algorithm"
+> #   debug1: kex: algorithm: mlkem768x25519-sha256    ← quantensicherer Schlüsselaustausch
+> #   debug1: kex: algorithm: curve25519-sha256        ← klassisch: Client zu alt oder Richtlinie nicht aktiv
+> ```
+>
+> Ist der Client älter, fällt die Verbindung ohne Fehlermeldung auf den klassischen Austausch zurück. Darum mit `-v` nachprüfen statt annehmen. Getestet auf Rocky Linux 9.9 (OpenSSH 9.9): mit `DEFAULT` wird `curve25519-sha256` ausgehandelt, mit `DEFAULT:PQ` `mlkem768x25519-sha256`.
+
 ## Hands-on 3 – Shell, Dateisystem, Hilfe
 
 ### Theorie (20 min)
@@ -3226,6 +3248,7 @@ Befehle vergisst man, Bilder und Sprüche nicht. Die Sammlung ist nach Kurstagen
 | `systemctl enable --now dienst` | **„enable merkt sich’s, --now macht’s sofort“**: `enable` = beim nächsten Boot starten, `--now` = zusätzlich jetzt starten. |
 | `journalctl -u dienst -f` | **„u wie Unit, f wie folgen“**. Und `journalctl -p err -b` = **„Probleme seit dem Boot“**. |
 | `firewall-cmd --permanent …` + `--reload` | **„Permanent schreibt ins Buch, Reload liest es vor.“** Ohne `--permanent` ist die Regel nach dem Reload weg, mit `--permanent` gilt sie erst nach dem Reload. |
+| `ssh-keygen -t ed25519` + `DEFAULT:PQ` | **„Der Schlüssel öffnet die Tür, der Tunnel muss quantenfest sein.“** Den Schlüssel (ed25519) gibt es nicht in Post-Quanten-Ausführung; quantensicher wird SSH über den Schlüsselaustausch `mlkem768x25519-sha256`, auf RHEL 9 mit `update-crypto-policies --set DEFAULT:PQ`. |
 | `getenforce` | **„Enforcing = Polizei greift ein, Permissive = Polizei schreibt nur auf.“** |
 | `ls -Z`, `ausearch -m avc` | **„Z wie Zugangsetikett“**: zeigt das SELinux-Label. **AVC** ist der **„Strafzettel“** von SELinux: Dort steht, was verboten wurde. |
 | `dnf provides '*/semanage'` | **„Wer liefert’s?“**: findet das Paket, in dem ein Programm steckt. |
