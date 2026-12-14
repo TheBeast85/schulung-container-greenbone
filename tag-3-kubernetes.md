@@ -85,6 +85,10 @@ Greenbone liefert für die Community Edition **offiziell** eine Compose-Datei, k
 
 ## Hands-on 1 – k3s installieren
 
+> **Wozu?** Kubernetes selbst erleben, um zu verstehen, was Orchestrierung über Docker hinaus leistet und warum wir Greenbone trotzdem nicht damit betreiben.
+> **Was passiert?** firewalld für Pod- und Service-Netz vorbereiten und k3s (eine schlanke Kubernetes-Distribution) mit einem Befehl installieren.
+> **Erfolg erkennst du an:** `kubectl get nodes` zeigt `lab-docker` als `Ready`.
+
 ```bash
 # Firewall für k3s vorbereiten (Pod- und Service-Netz vertrauen, API-Port öffnen)
 sudo firewall-cmd --permanent --add-port=6443/tcp
@@ -127,6 +131,10 @@ docker ps                            # Docker sieht die k3s-Container nicht: and
 > **Aha-Moment:** Auf diesem Host laufen jetzt **zwei** Container-Runtimes nebeneinander (dockerd und das containerd von k3s), die nichts voneinander wissen. Überblick heißt also auch: wissen, *welches* Werkzeug welche Container verwaltet.
 
 ## Hands-on 2 – Pods, Shell im Pod, Logs
+
+> **Wozu?** Der Pod ist die kleinste Einheit in Kubernetes – das Gegenstück zum Container bei Docker. Shell und Logs funktionieren fast gleich, nur mit `kubectl`.
+> **Was passiert?** Pods erst imperativ, dann deklarativ per YAML anlegen, beschreiben (`describe`), Logs lesen, eine Shell öffnen, einen Pod mit zwei Containern ansehen.
+> **Erfolg erkennst du an:** Du kannst einen Pod aus einer Datei anlegen und in ihm `curl localhost` ausführen.
 
 Imperativ (schnell, zum Ausprobieren):
 
@@ -175,6 +183,10 @@ kubectl logs duo -c web
 ```
 
 ## Hands-on 3 – Deployments, Skalieren, Self-Healing, Rolling Update
+
+> **Wozu?** Hier zeigt Kubernetes seine Stärke: Es hält einen gewünschten Zustand selbst aufrecht.
+> **Was passiert?** Ein Deployment mit drei Replikaten anlegen, einen Pod löschen und zusehen, wie Kubernetes ihn ersetzt, skalieren und eine neue Version ohne Ausfall ausrollen.
+> **Erfolg erkennst du an:** Nach dem Löschen eines Pods steht nach Sekunden wieder die volle Anzahl da, und das Update läuft Pod für Pod durch.
 
 `material/k8s/03-deployment.yaml`:
 
@@ -226,6 +238,10 @@ kubectl rollout undo deployment/web           # zurück auf 1.26
 
 ## Hands-on 4 – Services und Netzwerk im Cluster
 
+> **Wozu?** Pods kommen und gehen, ihre IPs ändern sich. Ein Service gibt ihnen eine feste Adresse und verteilt die Last – das Gegenstück zu Dockers Container-DNS und `-p`.
+> **Was passiert?** ClusterIP-Service (intern, per DNS-Name) und NodePort-Service (von außen) anlegen und die Lastverteilung sichtbar machen.
+> **Erfolg erkennst du an:** Aus dem Werkzeug-Pod antworten wechselnde Pods, und `http://192.168.56.10:30080` funktioniert vom Arbeitsplatz.
+
 `material/k8s/04-service.yaml` – ClusterIP **und** NodePort:
 
 ```bash
@@ -262,6 +278,10 @@ sudo nft list ruleset 2>/dev/null | grep -m3 30080   # auch Kubernetes arbeitet 
 
 ## Hands-on 5 – Namespaces, ConfigMap, Secret, Überblick
 
+> **Wozu?** Konfiguration und Passwörter gehören nicht ins Image. Namespaces trennen Projekte voneinander.
+> **Was passiert?** Einen Namespace anlegen, Konfiguration und ein Secret in einen Pod geben und mit `kubectl get … -A` den Überblick behalten.
+> **Erfolg erkennst du an:** Der Pod zeigt den Wert aus der ConfigMap und das Passwort aus dem Secret, und du weißt, warum base64 keine Verschlüsselung ist.
+
 ```bash
 kubectl create namespace kurs
 kubectl apply -n kurs -f 05-configmap-secret.yaml
@@ -287,6 +307,10 @@ kubectl config set-context --current --namespace=kurs        # Standard-Namespac
 
 ## Hands-on 6 – Fehlersuche-Parcours
 
+> **Wozu?** Fehlersuche ist die wichtigste Fähigkeit im Betrieb. Die Reihenfolge Status → Events → Logs gilt bei Docker und Podman genauso.
+> **Was passiert?** Drei absichtlich kaputte Pods untersuchen, die Ursache finden, die YAML-Datei korrigieren und erneut anwenden.
+> **Erfolg erkennst du an:** Alle drei Pods laufen, und du kannst für jeden die Ursache in einem Satz nennen.
+
 ```bash
 kubectl apply -f 06-kaputt.yaml
 kubectl get pods -n parcours
@@ -295,6 +319,10 @@ kubectl get pods -n parcours
 Drei Pods sind kaputt. Für jeden: Ursache finden (`describe`, `logs`, `logs --previous`, `get events`), Datei korrigieren, erneut `apply`. Erwartete Ursachen: falscher Image-Name, Container beendet sich sofort (CrashLoopBackOff), zu wenig Speicher (OOMKilled). Lösungen in `loesungen.md`.
 
 ## Abschluss: k3s deinstallieren
+
+> **Wozu?** k3s und Docker schreiben beide Regeln in den Paketfilter und brauchen RAM. Für Greenbone an Tag 4 soll VM1 aufgeräumt sein.
+> **Was passiert?** k3s mit seinem Deinstallationsskript entfernen, die firewalld-Freigaben zurücknehmen und Docker neu starten, damit es seine Regeln neu anlegt.
+> **Erfolg erkennst du an:** `kubectl` gibt es nicht mehr, und `docker run --rm hello-world` läuft weiter.
 
 k3s und Docker schreiben beide NAT-Regeln und kosten RAM. Für Tag 4 (Greenbone braucht viel RAM) wird k3s entfernt:
 

@@ -91,6 +91,10 @@ Vorgehen: `kubectl delete pod --all -n parcours`, YAML korrigieren, `kubectl app
 6. `docker compose … exec -u gvmd gvmd gvmd --user=admin --new-password=…`: im Dienst `gvmd` als Linux-Benutzer `gvmd` das Programm `gvmd` mit den Optionen ausführen.
 7. Es sind Einmal-Aufgaben (Feed kopieren, Konfiguration erzeugen, Datenbank migrieren), die nach Erfolg mit 0 enden.
 
+**Aufgabe 3.1 (Route):** Die VM hängt mit ihrer Bridge `br-…` (172.31.0.1) selbst am Netz 172.31.0.0/24, `ip route` zeigt dort `172.31.0.0/24 dev br-… scope link`: direkt angeschlossen. Der Arbeitsplatz kennt nur sein Labornetz und sein Standard-Gateway; ohne eigene Route ginge 172.31.0.10 zum Internet-Router und verschwände. Mit `route add … 192.168.56.10` (Windows) bzw. `ip route add … via 192.168.56.10` weiß er, dass die VM der nächste Hop ist. Die VM leitet weiter, weil `net.ipv4.ip_forward=1` ist. Die Antwort findet den Weg zurück, weil der Container die VM (172.31.0.1) als Gateway hat und die VM das Labornetz direkt kennt.
+
+**Aufgabe 3.2:** Veröffentlichte Ports lassen sich an einem laufenden Container nicht ändern. Container löschen und mit `-p 0.0.0.0::80` neu starten (`docker rm -f testseite-zu`, dann den `docker run`-Befehl mit `-p` und gleicher `--ip`). Erfolg: `docker port testseite-zu` zeigt `80/tcp -> 0.0.0.0:`, am Arbeitsplatz meldet `Test-NetConnection 172.31.0.11 -Port 80` jetzt `True`, und `docker logs testseite-zu` zeigt die IP des Arbeitsplatzes.
+
 ## Tag 5
 
 **Abschlussübung**
@@ -134,7 +138,7 @@ podman rm -f ziel-test ; podman rmi localhost/lab-ziel-web:test
 
 **Kontrollfrage 5:** Die IP von VM2 (192.168.56.20). Rootless baut **pasta** die Verbindung als normaler Prozess von VM2 aus auf; die Container-IP 10.89.0.x verlässt den Netz-Namespace des Benutzers nie.
 
-**Kontrollfrage 6:** Benutzerdienst `greenbone-compose.service` in `~/.config/systemd/user/` mit `systemctl --user enable`, dazu `podman.socket` des Benutzers aktiviert und – entscheidend – `loginctl enable-linger schulung`, damit der Benutzer-systemd beim Booten ohne Anmeldung startet.
+**Kontrollfrage 6:** Benutzerdienst `greenbone-compose.service` in `~/.config/systemd/user/` mit `systemctl --user enable`, dazu `podman.socket` des Benutzers aktiviert und – entscheidend – `loginctl enable-linger schulung`, damit der Benutzer-systemd beim Booten ohne Anmeldung startet. Alle drei legt das Playbook an (Linger im Admin-Teil, Socket und Dienst im Benutzer-Teil).
 
 **Kontrollfrage 9:** (1) `loginctl enable-linger`, sonst laufen Benutzerdienste nur während einer Anmeldung. (2) `net.ipv4.ip_unprivileged_port_start=443`, weil nginx auf Port 443 lauscht und Ports unter 1024 sonst root vorbehalten sind. (3) Genug Platz in `/home` (rund 35 GB), weil Images und Volumes rootless unter `~/.local/share/containers` liegen. Dazu kommt die Paketinstallation (`docker-compose-plugin`), die immer root braucht.
 
@@ -145,6 +149,16 @@ podman rm -f ziel-test ; podman rmi localhost/lab-ziel-web:test
 **Kontrollfrage 11:** Angreifer schneiden verschlüsselten Verkehr heute mit und entschlüsseln ihn, sobald ein Quantencomputer verfügbar ist. Dafür reicht es, den Schlüsselaustausch nachträglich zu brechen. Eine Signatur dagegen müsste im Moment des Verbindungsaufbaus gefälscht werden, das geht nachträglich nicht. Deshalb zuerst den Schlüsselaustausch umstellen (hybrid), Signaturen und Zertifikate folgen, sobald die PKI so weit ist.
 
 **Kontrollfrage 12:** `ssl_protocols TLSv1.3` lässt nur TLS 1.3 zu, `ssl_ecdh_curve X25519MLKEM768` nur den hybriden Schlüsselaustausch. Nachweis: `openssl s_client -connect 127.0.0.1:443` zeigt `Negotiated TLS1.3 group: X25519MLKEM768`; mit `-tls1_2` kommt `alert protocol version`, mit `-groups X25519` `alert handshake failure`. Im Browser: Entwicklertools → Security → Connection.
+
+**Aufgabe 1.1 (Ansible liest nur):** „UID-Bereich … vorhanden?“, „Freien Platz unter /home ermitteln“, „Aktuelle Kryptorichtlinie lesen“ und „Aktuellen Wert von net.ipv4.ip_unprivileged_port_start lesen“. Das Modul `command` weiß nicht, ob ein Befehl etwas verändert, und meldet deshalb immer `changed`. Ohne `changed_when: false` stünde auch beim zweiten Lauf nie `changed=0` im Ergebnis, und man könnte echte Änderungen nicht mehr von bloßem Lesen unterscheiden. `check_mode: false` sorgt dafür, dass diese Lesebefehle auch im Probelauf laufen, sonst fehlten den folgenden Tasks die Werte.
+
+**Aufgabe 2.1 (Drift):** Der Diff zeigt die Handänderung als `before` und den Wert aus der Variable als `after`. Beim echten Lauf meldet der Task „Ergänzung compose.tls-pq.yaml aus den Variablen erzeugen“ `changed`, und deshalb läuft der Handler „Stack aktualisieren“ (`podman compose up -d`). Compose erzeugt nginx-tls-pq und nginx neu, danach gilt wieder `X25519MLKEM768`. Lehre: Auf einer Maschine, die Ansible verwaltet, ist die Handänderung nur bis zum nächsten Lauf gültig. Änderungen gehören ins Playbook (und in Git), sonst entsteht **Konfigurationsdrift**, und der nächste Lauf dreht sie stillschweigend zurück.
+
+**Kontrollfrage 13:** Idempotent heißt: Ein Lauf auf einer Maschine im Soll-Zustand ändert nichts. Erkennbar am `PLAY RECAP … changed=0` beim zweiten Lauf. Die Module prüfen zuerst den Ist-Zustand (Paket da? Datei gleich? Dienst aktiv?) und handeln nur bei Abweichung.
+
+**Kontrollfrage 14:** Der Admin-Teil braucht root (Pakete, `/etc`, Linger, Kryptorichtlinie), der Betrieb des Stacks gerade **nicht**. Mit `become: true` im Benutzer-Teil liefe alles als root: Der Stack landete in der root-Welt unter `/var/lib/containers`, `~` wäre `/root`, die Benutzerunits und der Socket von `schulung` blieben leer. Das wäre genau die „Zwei Schränke“-Falle aus Tag 5, diesmal automatisiert.
+
+**Kontrollfrage 15:** In der Variable `gb_tls_groups` im Playbook (dauerhaft, mit Git-Commit) oder für einen einzelnen Lauf mit `-e gb_tls_groups=X25519MLKEM768:X25519`. Eine Änderung direkt in der Datei auf VM2 überschreibt der nächste Playbook-Lauf (Aufgabe 2.1), und niemand kann nachvollziehen, wer wann warum etwas geändert hat.
 
 ## Tag 6 und Tag 7
 

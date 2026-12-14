@@ -29,6 +29,10 @@
 
 ## Hands-on 1 – Installation RHEL 9 (VM1)
 
+> **Wozu?** Ohne eigenes System kein Labor. Wer einmal selbst installiert hat, weiß später, woher Hostname, Netzwerkkarten und Benutzer kommen.
+> **Was passiert?** Im Installer werden Software-Auswahl (ohne GUI), Platte, zwei Netzwerkkarten (NAT fürs Internet, Host-Only fürs Labor), root-Passwort und der Benutzer `schulung` mit sudo-Recht festgelegt.
+> **Erfolg erkennst du an:** Die VM startet neu und zeigt eine Anmeldeaufforderung; `schulung` kann sich anmelden.
+
 Im Installer (Anaconda):
 
 1. Sprache: Deutsch oder Englisch (Empfehlung: **Englisch** – Fehlermeldungen lassen sich besser googeln), Tastatur: Deutsch.
@@ -45,6 +49,10 @@ Im Installer (Anaconda):
 > **Theorie (5 min):** Warum kein GUI? Server werden fast immer per SSH administriert. Container-Hosts haben in der Regel keine grafische Oberfläche. Die Web-Oberfläche **Cockpit** (Tag 5) ersetzt einiges davon.
 
 ## Hands-on 2 – Registrieren, Updates, SSH
+
+> **Wozu?** Ab jetzt arbeiten wir nicht mehr an der VM-Konsole, sondern bequem und sicher per SSH vom Arbeitsplatz, so wie mit jedem Server in der Praxis.
+> **Was passiert?** Die VM wird bei Red Hat registriert (Paketquellen), auf den neuesten Stand gebracht und neu gestartet. Dann meldest du dich vom Arbeitsplatz per SSH an und bestätigst den Host-Key; im Bonus ersetzt ein Schlüssel das Passwort.
+> **Erfolg erkennst du an:** `ssh schulung@192.168.56.10` öffnet eine Shell auf `lab-docker`; mit Schlüssel ohne Passwortabfrage.
 
 An der VM-Konsole anmelden als `schulung`:
 
@@ -96,6 +104,10 @@ type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh schulung@192.168.56.10 "mkdir -p
 
 ## Hands-on 3 – Shell, Dateisystem, Hilfe
 
+> **Wozu?** Alles Weitere, auch Docker, Podman und Greenbone, bedienst du in der Shell. Wer sich im Dateibaum auskennt und Hilfe selbst findet, ist unabhängig.
+> **Was passiert?** Wir lernen den Aufbau eines Befehls, die wichtigsten Verzeichnisse (wo später Container-Daten und Sockets liegen) und die Hilfesysteme `--help`, `man`, Tab-Vervollständigung.
+> **Erfolg erkennst du an:** Du findest dich mit `cd`, `ls`, `pwd` zurecht und kannst zu einem unbekannten Befehl selbst die Option nachschlagen.
+
 ### Theorie (20 min)
 
 - **Shell** = Kommandozeileninterpreter (hier: `bash`). Aufbau eines Befehls: `befehl -optionen argumente`
@@ -132,6 +144,10 @@ ls --help | less         # Kurzhilfe seitenweise
 **Aufgabe 3.1:** Finde heraus, wie groß das Wurzeldateisystem ist und wie viel frei ist (`df -h`). Wie viel RAM hat die VM (`free -h`)? Wie viele CPUs (`nproc`)? → Notieren, Greenbone braucht später 4 CPUs / 8 GB.
 
 ## Hands-on 4 – Dateien bearbeiten, Pipes, Suchen
+
+> **Wozu?** Konfigurationsdateien ändern, lange Ausgaben filtern und Dinge im System finden – das braucht man jeden Tag, später z. B. um in Logs von 25 Containern die eine Fehlerzeile zu finden.
+> **Was passiert?** Dateien anlegen, umlenken (`>`, `>>`), mit nano und vim bearbeiten, Befehle mit `|` verketten und mit `grep`, `find`, `less` suchen.
+> **Erfolg erkennst du an:** Du kannst eine Datei mit vim ändern und speichern und eine Ausgabe mit `| grep` auf die interessante Zeile eingrenzen.
 
 ```bash
 mkdir -p ~/uebung/tag1 && cd ~/uebung/tag1
@@ -171,6 +187,10 @@ sudo tail -f /var/log/messages            # live mitlesen, Strg+C beendet
 
 ## Hands-on 5 – Benutzer, Gruppen, Rechte, sudo
 
+> **Wozu?** Rechte entscheiden, wer was darf – auf dem Host und im Container. Tag 6 baut darauf auf (rootless Podman, Volume-Rechte, UID 1001 im Container).
+> **Was passiert?** Wir lesen `ls -l` Spalte für Spalte, legen einen Testbenutzer an, ändern Rechte mit `chmod`/`chown` und sehen, wie `sudo` über die Gruppe `wheel` freigeschaltet wird.
+> **Erfolg erkennst du an:** Du kannst begründen, warum ein Benutzer eine Datei lesen darf oder nicht, und `id` zeigt die erwarteten Gruppen.
+
 ### Theorie
 
 ```
@@ -205,6 +225,10 @@ ls -l /run/ | grep sock                    # Sockets – an Tag 2 wichtig: docke
 
 ## Hands-on 6 – Pakete, Dienste, Logs, Prozesse
 
+> **Wozu?** Docker, firewalld und sshd sind Pakete und Dienste. Wer installieren, starten und Logs lesen kann, kann später jeden Container-Dienst diagnostizieren.
+> **Was passiert?** Pakete mit `dnf` suchen und installieren, Dienste mit `systemctl` steuern, mit `journalctl` Logs lesen und mit `ps`/`top` Prozesse ansehen.
+> **Erfolg erkennst du an:** Ein Dienst lässt sich starten, stoppen und für den Bootvorgang ein- und ausschalten, und du findest seine Meldungen im Journal.
+
 ```bash
 dnf repolist                               # aktive Paketquellen
 dnf search tcpdump
@@ -230,6 +254,10 @@ kill <PID>                                 # Prozess beenden
 **Aufgabe 6.1:** Installiere den Webserver `httpd`, starte ihn, aktiviere den Autostart, prüfe mit `curl http://localhost`, stoppe ihn wieder und entferne den Autostart. Welche Befehle hast du verwendet? (→ Tageslog)
 
 ## Hands-on 7 – Netzwerk, Ports, Firewall, SELinux
+
+> **Wozu?** Das Fundament für Tag 4: Container-Netze sind nichts anderes als Linux-Netzwerk (Schnittstellen, Routen, Paketfilter). Wer hier `ip route` und `ss` versteht, versteht später NAT und Routing bei Docker.
+> **Was passiert?** Wir lesen Schnittstellen, Routen und DNS der VM, sehen mit `ss` wer auf welchem Port lauscht, öffnen gezielt einen Port in firewalld und lernen SELinux als zweite Schutzschicht kennen.
+> **Erfolg erkennst du an:** Du kannst erklären, über welche Karte ein Paket die VM verlässt (`ip route get`), und weißt, warum der Browser `http://192.168.56.10` erst nach der firewalld-Freigabe sieht.
 
 ### Netzwerk
 

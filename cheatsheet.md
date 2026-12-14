@@ -94,6 +94,9 @@ Regeln:
 | Netz-Isolation | Container in verschiedenen Netzen erreichen sich nicht | `docker network connect` als Ausweg |
 | firewalld + Docker | veröffentlichte Ports umgehen firewalld | `DOCKER-USER`-Kette, an 127.0.0.1 binden |
 | rootless Podman | pasta, keine Ports < 1024, eingeschränkte Raw-Sockets | `podman info` |
+| `--internal` | Container-Netz **ohne Weg nach draußen**, Container untereinander per DNS | `docker network create --internal testnetz` |
+| routed statt NAT | kein NAT, nur **veröffentlichte** Ports direkt unter der Container-IP erreichbar (`-p 80`, Host-Port wird ignoriert) | `docker network create -o com.docker.network.bridge.gateway_mode_ipv4=routed …` |
+| Route am Arbeitsplatz | Container-Netz über die VM erreichen | Windows (Admin): `route add 172.31.0.0 mask 255.255.255.0 192.168.56.10` · Linux: `sudo ip route add 172.31.0.0/24 via 192.168.56.10` |
 
 SSH-Tunnel zur Greenbone-Oberfläche (nginx lauscht auf 127.0.0.1:443, Port 9392 leitet nur dorthin um): `ssh -L 8443:127.0.0.1:443 schulung@<vm>` → Browser `https://127.0.0.1:8443`
 
@@ -116,6 +119,18 @@ gb exec -u gvmd gvmd gvmd --get-users                         # Benutzer anzeige
 gb stop / gb start          # anhalten / fortsetzen
 gb down                     # Container weg, Daten bleiben
 gb down -v                  # ⚠️ ALLES weg inkl. Datenbank und Feed
+```
+
+**Ansible** (Tag 6, auf VM1 im Ordner `~/material/ansible`):
+
+```bash
+ansible greenbone -m ping                                   # erreicht Ansible VM2? (SSH + Python → "pong")
+ansible greenbone -a 'uptime'                               # Ad-hoc-Befehl, mit -b -K als root
+ansible-playbook greenbone-podman.yml --syntax-check
+ansible-playbook greenbone-podman.yml -K --check --diff     # Probelauf: was WÜRDE sich ändern?
+ansible-playbook greenbone-podman.yml -K                    # ausführen; 2. Lauf: changed=0 (idempotent)
+ansible-playbook greenbone-podman.yml --tags benutzer       # nur der Benutzer-Teil (ohne sudo)
+ansible-playbook greenbone-podman.yml --tags benutzer -e gb_tls_groups=X25519MLKEM768:X25519   # Variable für einen Lauf
 ```
 
 **Rootless-Betrieb** (Tag 6): Benutzerdienste mit `systemctl --user …` und `journalctl --user …`, Daten unter `~/.local/share/containers`, Autostart braucht `loginctl enable-linger`. Ein Blick „durch die Brille“ des Benutzer-Namespace: `podman unshare ls -ln <pfad>`, Netz: `podman unshare --rootless-netns ip -br addr`.

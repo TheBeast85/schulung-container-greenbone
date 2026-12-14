@@ -8,6 +8,7 @@
 - **NAT bei Docker** verstehen und im Regelwerk nachweisen: MASQUERADE (ausgehend) und DNAT (veröffentlichte Ports)
 - wissen, warum veröffentlichte Ports **an firewalld vorbei** erreichbar sind, und Ports gezielt nur an `127.0.0.1` binden
 - Container-zu-Container-Kommunikation über Netzgrenzen hinweg verstehen (Isolation zwischen Netzen)
+- einen Dienst in einem **isolierten** Container-Netz (`--internal`) prüfen und ein Container-Netz per **Route** statt NAT vom Arbeitsplatz aus erreichen
 - ein eigenes Scan-Ziel (Apache 2.4.49 + Redis 5) per Compose bauen und betreiben
 - den Greenbone-Community-Stack unter Docker aufsetzen, per SSH-Tunnel erreichen und einen ersten Scan starten
 
@@ -19,7 +20,7 @@
 | 09:15 | **Hands-on 1: Greenbone-Images ziehen und Stack starten** (läuft im Hintergrund, Feed lädt lange!) |
 | 09:45 | Theorie: Docker-Netzwerk und NAT |
 | 10:30 | Hands-on 2: Netzwerkmodi und Container-DNS |
-| 11:15 | Hands-on 3: **NAT nachweisen** – MASQUERADE, DNAT, firewalld-Bypass |
+| 11:15 | Hands-on 3: **NAT nachweisen** – MASQUERADE, DNAT, firewalld-Bypass · 3f: isoliert testen, Route statt NAT |
 | 12:00 | Mittag |
 | 13:00 | Hands-on 4: Scan-Ziel bauen und betreiben |
 | 13:45 | Hands-on 5: Greenbone erkunden – Dienste, Logs, Feed-Status, SSH-Tunnel |
@@ -30,6 +31,10 @@
 ---
 
 ## Hands-on 1 – Greenbone-Stack starten (zuerst, weil der Feed dauert)
+
+> **Wozu?** Der Feed (Zehntausende Schwachstellentests) braucht Stunden, bis er geladen ist. Startet man morgens, ist er nachmittags für den ersten Scan bereit.
+> **Was passiert?** Die offizielle Compose-Datei holen und gemeinsam lesen, rund 9 GB Images ziehen und den Stack mit über 20 Containern starten. Ein Alias `gb` spart danach Tipparbeit.
+> **Erfolg erkennst du an:** `gb ps` listet die Dienste, und `gb logs ospd-openvas` zeigt „Loading VTs“.
 
 Greenbone stellt die Community Edition als Compose-Datei bereit. Sie startet über 20 Container: Feed-Daten-Container, PostgreSQL, Redis, den Manager `gvmd`, den Scanner `ospd-openvas`/`openvasd`, die Weboberfläche `gsa`/`gsad` und einen `nginx` als Einstiegspunkt.
 
@@ -63,7 +68,7 @@ Beim gemeinsamen Lesen der `compose.yaml` auf diese Stellen achten:
 
 Jetzt läuft der Feed-Import im Hintergrund. Wir kommen in Hands-on 5 darauf zurück.
 
-> **Ausblick Tag 6:** Dort legen wir die Oberfläche zusätzlich auf **TLS 1.3 mit Post-Quanten-Schlüsselaustausch** fest (`material/greenbone/compose.tls-pq.yaml`). Die Datei funktioniert unter Docker genauso: `docker compose -p greenbone-community-edition -f compose.yaml -f compose.tls-pq.yaml up -d`. Voraussetzung auf der VM ist die Kryptorichtlinie `DEFAULT:PQ` (Tag 1, SSH-Kasten), sonst erreichen `curl` und `openssl` auf VM1 die Oberfläche nicht mehr. Getestet mit Docker 29 und rootless Podman.
+> **Ausblick Tag 6:** Dort legen wir die Oberfläche zusätzlich auf **TLS 1.3 mit Post-Quanten-Schlüsselaustausch** fest (`material/ansible/templates/compose.tls-pq.yaml.j2`, ausgerollt per Ansible). Die erzeugte Datei (`~/greenbone/compose.tls-pq.yaml` auf VM2) funktioniert unter Docker genauso: `docker compose -p greenbone-community-edition -f compose.yaml -f compose.tls-pq.yaml up -d`. Voraussetzung auf der VM ist die Kryptorichtlinie `DEFAULT:PQ` (Tag 1, SSH-Kasten), sonst erreichen `curl` und `openssl` auf VM1 die Oberfläche nicht mehr. Getestet mit Docker 29 und rootless Podman.
 
 ---
 
@@ -117,6 +122,10 @@ Jetzt läuft der Feed-Import im Hintergrund. Wir kommen in Hands-on 5 darauf zur
 
 ## Hands-on 2 – Netzwerkmodi und Container-DNS
 
+> **Wozu?** Bevor wir NAT nachweisen, muss klar sein, wie ein Container überhaupt im Netz hängt: Namespace, veth-Kabel, Bridge. Und warum Container sich in eigenen Netzen über Namen finden, im Standardnetz aber nicht.
+> **Was passiert?** Zwei Container im Standardnetz (kein DNS), dann in einem eigenen Netz (DNS über 127.0.0.11), dazu die Modi `host` und `none`. Auf dem Host sehen wir mit `ip` und `bridge` die Gegenstücke.
+> **Erfolg erkennst du an:** `a1` erreicht `a2` im eigenen Netz per Name, und du kannst für `a1` Schnittstellen, IPs, Gateway und DNS-Server aufschreiben (Aufgabe 2.1).
+
 ```bash
 docker network ls                           # bridge, host, none + greenbone-community-edition_default
 ip -br addr | grep -E 'docker0|br-|veth'    # Bridges und veth-Enden auf dem Host
@@ -147,6 +156,10 @@ docker run --rm --network none docker.io/library/alpine:3.20 ip addr   # nur lo
 **Aufgabe 2.1:** Zeichne für `a1` auf: welche Schnittstellen, welche IPs, welches Gateway, welcher DNS-Server.
 
 ## Hands-on 3 – NAT nachweisen
+
+> **Wozu?** Docker baut im Hintergrund Paketfilter- und NAT-Regeln. Wer sie sieht und versteht, kann erklären, was ein Scanner im Container „sieht“ und warum veröffentlichte Ports an firewalld vorbei offen sind.
+> **Was passiert?** Wir lesen die Kernel-Einstellung `ip_forward`, finden die MASQUERADE- und DNAT-Regeln im Regelwerk, belegen sie mit `tcpdump` an zwei Schnittstellen, erleben den firewalld-Bypass und schließen mit Routing statt NAT (3f).
+> **Erfolg erkennst du an:** Im Mitschnitt steht außen die Host-IP, innen die Container-IP; ein an `127.0.0.1` gebundener Port ist vom Arbeitsplatz nicht mehr erreichbar.
 
 ### 3a – IP-Forwarding
 
@@ -219,7 +232,127 @@ docker network inspect labnetz
 docker rm -f a1 a2 ; docker network rm labnetz
 ```
 
+### 3f – Testseite isoliert prüfen, dann per Route vom Arbeitsplatz erreichen
+
+> **Wozu?** In der Praxis prüft man einen neuen Dienst zuerst **isoliert**: Läuft er überhaupt? Erst danach macht man ihn erreichbar. So trennt man bei einem Fehler sauber zwischen „Dienst kaputt“ und „Netz oder Firewall versperrt“. Im zweiten Schritt sehen wir die Alternative zu NAT und Portweiterleitung: Der Arbeitsplatz bekommt eine **Route** ins Container-Netz, und die VM arbeitet als ganz normaler Router.
+> **Was passiert?** (1) Wir legen ein Docker-Netz **ohne Weg nach draußen** an (`--internal`), starten darin die nginx-Testseite und rufen sie aus einem Nachbar-Container auf. (2) Wir legen ein zweites Netz im **routed-Modus** an (kein NAT), veröffentlichen nur Port 80 und setzen am Arbeitsplatz eine Route `172.31.0.0/24 → 192.168.56.10`. Dann öffnet der Browser die Container-IP direkt.
+> **Was du dabei lernst:** wie Linux-Routing (`ip route`, `route add`, `ip_forward`), Docker-Netze (`--internal`, Gateway-Modus) und Dockers Paketfilter ineinandergreifen, und dass Docker auch ohne NAT nur **veröffentlichte** Ports durchlässt.
+> **Erfolg erkennst du an:** Teil 1: Der Nachbar sieht die Testseite, das Internet ist unerreichbar. Teil 2: Der Browser am Arbeitsplatz zeigt `http://172.31.0.10`, und im nginx-Log steht die **IP des Arbeitsplatzes** (nicht die der VM).
+
+**Teil 1 – isoliert im Container-Netz testen**
+
+```bash
+docker network create --internal --subnet 172.29.0.0/24 testnetz
+docker run -d --name testseite --network testnetz --ip 172.29.0.10 \
+  -v ~/material/compose-demo/html:/usr/share/nginx/html:ro,z docker.io/library/nginx:1.27-alpine
+
+# Ein Nachbar-Container im SELBEN Netz ruft die Seite über den DNS-Namen auf:
+docker run --rm --network testnetz docker.io/library/alpine:3.20 wget -qO- -T3 http://testseite
+#   <h1>Compose-Demo</h1>                     ← der Dienst funktioniert
+docker run --rm --network testnetz docker.io/library/alpine:3.20 sh -c 'ip route; wget -qO- -T3 http://1.1.1.1 || echo "kein Weg nach draußen"'
+#   172.29.0.0/24 dev eth0 …                  ← KEINE default-Route: --internal gibt dem Netz kein Gateway nach draußen
+#   kein Weg nach draußen
+curl -s http://172.29.0.10 | head -1          # von der VM selbst: geht (der Host hängt an der Bridge)
+docker network inspect testnetz -f 'Internal={{.Internal}}'      # Internal=true
+```
+
+Merke: `--internal` heißt „kein Ausgang“, nicht „unsichtbar für den eigenen Host“. Vom **Arbeitsplatz** aus ist `testseite` dagegen nicht erreichbar, auch nicht mit Route (siehe Teil 2, Gegenprobe).
+
+**Teil 2 – Route statt NAT: vom Arbeitsplatz direkt in das Container-Netz**
+
+Zuerst die Ausgangslage im Bild. Der Arbeitsplatz kennt das Netz `172.31.0.0/24` nicht und würde Pakete dorthin an sein Standard-Gateway (Internet-Router) schicken, wo sie verloren gehen. Er braucht also einen **Wegweiser**: „172.31.0.0/24 erreichst du über 192.168.56.10.“
+
+```
+ Arbeitsplatz 192.168.56.1                VM1 192.168.56.10  (ip_forward=1 → Router)
+ ┌──────────────────────────┐            ┌──────────────────────────────────────────────────┐
+ │ Route: 172.31.0.0/24     │  Labornetz │  ens224 ──► Dockers Filter: nur veröffentlichte  │
+ │        via 192.168.56.10 ├───────────►│             Ports (hier 80) ──► br-… 172.31.0.1  │
+ │ Browser http://172.31.0.10            │                          └─veth─► testseite-r    │
+ └──────────────────────────┘            │                                   172.31.0.10:80 │
+                                         └──────────────────────────────────────────────────┘
+   kein NAT: nginx sieht als Absender 192.168.56.1, die Antwort geht über die VM zurück
+```
+
+Auf **VM1**:
+
+```bash
+docker network create --subnet 172.31.0.0/24 \
+  -o com.docker.network.bridge.gateway_mode_ipv4=routed routednetz
+docker run -d --name testseite-r  --network routednetz --ip 172.31.0.10 -p 0.0.0.0::80 \
+  -v ~/material/compose-demo/html:/usr/share/nginx/html:ro,z docker.io/library/nginx:1.27-alpine
+docker run -d --name testseite-zu --network routednetz --ip 172.31.0.11 \
+  -v ~/material/compose-demo/html:/usr/share/nginx/html:ro,z docker.io/library/nginx:1.27-alpine   # nichts veröffentlicht
+
+docker port testseite-r            # 80/tcp -> 0.0.0.0:     ← veröffentlicht, aber OHNE Host-Port: kein DNAT, keine Weiterleitung
+sysctl net.ipv4.ip_forward         # 1 – die VM darf Pakete weiterreichen (Router)
+ip route | grep 172.31             # 172.31.0.0/24 dev br-… – die VM kennt das Netz, weil die Bridge daran hängt
+sudo iptables -t nat -S | grep 172.31 || echo "keine NAT-Regel für 172.31.0.0/24"   # routed = kein MASQUERADE
+```
+
+> `-p 0.0.0.0::80` heißt: Port 80 für IPv4 freigeben, ohne Host-Port. Im routed-Modus wird ein Host-Port ohnehin ignoriert. Ein einfaches `-p 80` ginge auch, würde aber zusätzlich einen IPv6-Port mit NAT anlegen, denn der routed-Modus gilt hier nur für IPv4.
+
+Am **Arbeitsplatz** die Route setzen:
+
+```powershell
+# Windows: PowerShell "Als Administrator ausführen"
+route add 172.31.0.0 mask 255.255.255.0 192.168.56.10
+route print -4 | findstr 172.31                 # die neue Route
+tracert -d -h 2 172.31.0.10                     # 1. Hop: 192.168.56.10 (die VM), 2. Hop: das Ziel
+```
+
+```bash
+# Linux-Arbeitsplatz:
+sudo ip route add 172.31.0.0/24 via 192.168.56.10
+ip route get 172.31.0.10                        # 172.31.0.10 via 192.168.56.10 dev vboxnet0 …
+```
+
+Jetzt im **Browser** des Arbeitsplatzes: `http://172.31.0.10` → „Compose-Demo“. Gegenproben aus der PowerShell:
+
+```powershell
+Test-NetConnection 172.31.0.10 -Port 80         # TcpTestSucceeded : True   ← veröffentlicht
+Test-NetConnection 172.31.0.11 -Port 80         # False                     ← nicht veröffentlicht: Docker filtert
+Test-NetConnection 172.29.0.10 -Port 80         # False                     ← internes Netz, keine Route und kein Durchgang
+```
+
+Wer hat angefragt? Auf **VM1**:
+
+```bash
+docker logs testseite-r | tail -1               # 192.168.56.1 - - [...] "GET / HTTP/1.1" 200 …   ← die echte IP des Arbeitsplatzes
+```
+
+Zum Vergleich: Ein Container im **normalen** NAT-Netz (z. B. `ziel-web` aus Hands-on 4, `172.30.0.10`) bleibt auch mit Route unerreichbar. Docker lässt dort von außen nur den Weg über die Host-IP und den veröffentlichten Port zu (`192.168.56.10:8080`, DNAT aus 3c).
+
+| Weg vom Arbeitsplatz | NAT-Netz (Standard) | routed-Netz |
+|---|---|---|
+| `Host-IP:Host-Port` (DNAT) | ✔ erreichbar | – (kein Host-Port) |
+| Container-IP mit Route, Port veröffentlicht | ✘ blockiert | ✔ erreichbar |
+| Container-IP mit Route, Port **nicht** veröffentlicht | ✘ blockiert | ✘ blockiert |
+| Absender-IP, die der Container sieht | IP des Arbeitsplatzes (DNAT ändert nur das **Ziel**) | IP des Arbeitsplatzes |
+
+> **Und firewalld?** Docker hängt seine Bridges in die firewalld-Zone `docker` und legt die Policy `docker-forwarding` an, die Weiterleitungen aus jeder Zone in die Zone `docker` erlaubt (`sudo firewall-cmd --info-policy docker-forwarding`). Welche Ports tatsächlich durchkommen, entscheidet danach Dockers eigener Filter: nur veröffentlichte. Kommt trotzdem nichts an, mitschneiden: `sudo tcpdump -ni any host 172.31.0.10`. Sieht man die Anfrage auf `ens224`, aber nicht auf `br-…`, filtert die VM; sieht man sie gar nicht, fehlt die Route am Arbeitsplatz.
+
+> **Getestet (Dez. 2026)** mit Docker 29.9 in einem Nachbau: Der Arbeitsplatz war ein Container in einem eigenen Netz 192.168.56.0/24 mit Route, die VM der Docker-Host. Alle Ergebnisse dieser Tabelle und die Absender-IP im Log wurden so nachgemessen. Die Befehle `route add` (Windows) und `firewall-cmd --info-policy` auf RHEL 9 wurden nicht auf echter Hardware geprüft.
+
+**Aufgabe 3.1:** Warum braucht der Arbeitsplatz eine Route, die VM aber nicht? Erkläre es mit der Ausgabe von `ip route` auf beiden Seiten.
+
+**Aufgabe 3.2:** Veröffentliche bei `testseite-zu` nachträglich Port 80. Das geht nicht im laufenden Betrieb. Was musst du tun, und woran erkennst du den Erfolg am Arbeitsplatz?
+
+**Aufräumen** (auch die Route, sonst führt sie morgen ins Leere):
+
+```bash
+docker rm -f testseite testseite-r testseite-zu ; docker network rm testnetz routednetz
+```
+
+```powershell
+route delete 172.31.0.0                          # Windows (Administrator)
+# Linux: sudo ip route del 172.31.0.0/24
+```
+
 ## Hands-on 4 – Scan-Ziel bauen und betreiben
+
+> **Wozu?** Ein Scanner braucht ein Ziel, bei dem wir wissen, was er finden soll. So lässt sich der Bericht an Tag 7 überprüfen.
+> **Was passiert?** Zwei absichtlich veraltete Dienste (Apache 2.4.49, Redis 5 ohne Passwort) aus einer Compose-Datei bauen und starten, die Versionen nachprüfen und vom Arbeitsplatz aus testen.
+> **Erfolg erkennst du an:** `curl -sI http://localhost:8080` meldet `Apache/2.4.49`, und vom Arbeitsplatz sind 8080 und 6379 erreichbar.
 
 Das Ziel besteht aus zwei absichtlich veralteten bzw. schlecht konfigurierten Diensten:
 
@@ -251,6 +384,10 @@ Vom Arbeitsplatz aus:
 **Aufgabe 4.2:** Öffne eine Shell in `ziel-web`. Welche Shell gibt es? Wo liegt die Konfiguration? Finde die Zeile `ServerTokens`.
 
 ## Hands-on 5 – Greenbone erkunden
+
+> **Wozu?** Bei 25 Containern muss man wissen, wo man hinschaut: Wer läuft, wer ist absichtlich beendet, wo steht der Feed, wie komme ich an die Oberfläche?
+> **Was passiert?** Container nach Projekt filtern, Einmal-Jobs von Fehlern unterscheiden, Logs von Scanner und Manager lesen, Admin-Passwort per Befehl im Container setzen und die Oberfläche über einen SSH-Tunnel öffnen.
+> **Erfolg erkennst du an:** Der Browser am Arbeitsplatz zeigt über `https://127.0.0.1:8443` die Greenbone-Anmeldung, und der Login als `admin` klappt.
 
 ### Den Überblick über ~25 Container behalten
 
@@ -319,6 +456,10 @@ Erklären: Ein Tunnel ist eine sichere Alternative zum Öffnen des Ports, weil n
 
 ## Hands-on 6 – Welche Ziel-Adresse kann der Scanner erreichen?
 
+> **Wozu?** Ein Scanner im Container ist an Netzgrenzen gebunden. Wer die falsche Zieladresse einträgt, bekommt einen leeren Bericht und hält das Ziel für sicher.
+> **Was passiert?** Aus dem Scanner-Container heraus drei Adressen des Ziels prüfen (Container-IP im anderen Netz, localhost, Host-IP mit Port), das Ergebnis mit den Isolationsregeln von Docker begründen und als Bonus den Scanner ins Zielnetz hängen.
+> **Erfolg erkennst du an:** Du kannst für A, B und C sagen, ob „offen“ oder „zu“ herauskommt, und die Regel zeigen, die A blockiert.
+
 Der Scanner steckt im Container `ospd-openvas` im Netz `greenbone-community-edition_default`. Das Ziel steckt im Netz `zielnetz`. Wir testen aus dem Scanner-Container heraus (Werkzeuge im Container prüfen: `bash`/`sh`?):
 
 ```bash
@@ -358,6 +499,10 @@ docker network inspect zielnetz -f '{{.Id}}' | cut -c1-12      # die ersten 12 Z
 **Diskussion:** Was ist für einen realistischen Scan besser – über die Host-IP (C) oder direkt im Container-Netz (D)? (C entspricht dem, was ein Angreifer aus dem Netz sieht: nur veröffentlichte Ports. D sieht alle Ports des Containers, auch nicht veröffentlichte.)
 
 ## Hands-on 7 – Erster Scan (wenn der Feed fertig ist)
+
+> **Wozu?** Einmal den ganzen Weg gehen: Ziel anlegen, Aufgabe anlegen, scannen, Bericht öffnen. Damit sind die Begriffe für Tag 7 bekannt.
+> **Was passiert?** In der Oberfläche Ziel und Aufgabe anlegen, den Scan starten und ihn gleichzeitig in den Scanner-Logs und mit `docker stats` beobachten.
+> **Erfolg erkennst du an:** Die Aufgabe steht auf `Done`, und der Bericht enthält Befunde zu Apache und Redis.
 
 Dieser Scan dient dem Kennenlernen. Der „offizielle“ Abschluss-Scan läuft an Tag 7 über Podman.
 

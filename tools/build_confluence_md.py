@@ -58,8 +58,11 @@ MATERIAL = [
     ("material/greenbone/gb-status.sh", "bash"),
     ("material/greenbone/greenbone-feed-update.service", "text"),
     ("material/greenbone/greenbone-feed-update.timer", "text"),
-    ("material/greenbone/greenbone-compose.service", "text"),
-    ("material/greenbone/compose.tls-pq.yaml", "yaml"),
+    ("material/ansible/inventory.ini", "text"),
+    ("material/ansible/ansible.cfg", "text"),
+    ("material/ansible/greenbone-podman.yml", "yaml"),
+    ("material/ansible/templates/compose.tls-pq.yaml.j2", "yaml"),
+    ("material/ansible/templates/greenbone-compose.service.j2", "text"),
     ("material/scripts/container-uebersicht.sh", "bash"),
 ]
 

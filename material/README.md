@@ -16,8 +16,10 @@ scp -r material schulung@192.168.56.20:~/     # VM2, Tag 5
 | `greenbone/gb-status.sh` | 6, 7 | Kurzstatus des Greenbone-Stacks (Docker oder rootless Podman, ohne sudo) |
 | `greenbone/feed-update.sh` | 7 | Feed-Update mit Schutzprüfungen (lädt Scanner gerade? übernimmt gvmd noch?), als Besitzer des Stacks ohne sudo |
 | `greenbone/greenbone-feed-update.service/.timer` | 7 | Bonus: tägliches automatisches Feed-Update um 03:00 (systemd-Benutzerunits, rootless) |
-| `greenbone/greenbone-compose.service` | 6 | Autostart des Stacks als systemd-Benutzerdienst (rootless) |
-| `greenbone/compose.tls-pq.yaml` | 6 | Ergänzung zur offiziellen Compose-Datei: Oberfläche nur mit TLS 1.3 und Post-Quanten-Schlüsselaustausch `X25519MLKEM768` |
+| `ansible/greenbone-podman.yml` | 6 | **Playbook**: richtet VM2 von VM1 aus ein (Admin-Teil mit sudo, Benutzer-Teil rootless) und rollt den Greenbone-Stack mit seinen Eigenschaften als Variablen aus |
+| `ansible/inventory.ini`, `ansible/ansible.cfg` | 6 | Inventar (Gruppe `greenbone` = VM2) und Einstellungen, gelten beim Aufruf in diesem Ordner |
+| `ansible/templates/compose.tls-pq.yaml.j2` | 6 | Vorlage der Ergänzung zur offiziellen Compose-Datei: Oberfläche nur mit TLS 1.3 und Post-Quanten-Schlüsselaustausch `X25519MLKEM768` (Variablen `gb_tls_protocols`, `gb_tls_groups`) |
+| `ansible/templates/greenbone-compose.service.j2` | 6 | Vorlage des Autostarts als systemd-Benutzerdienst (rootless) |
 | `scripts/container-uebersicht.sh` | ab 2 | Überblick über alle Container (Docker, Podman root + Benutzer, Kubernetes) |
 
 ⚠️ `ziel/` nur im isolierten Labornetz betreiben und nach der Schulung entfernen.
@@ -29,4 +31,5 @@ scp -r material schulung@192.168.56.20:~/     # VM2, Tag 5
 - TLS 1.3 mit Post-Quanten-Schlüsselaustausch (`compose.tls-pq.yaml`) auf VM2 rootless: Kryptorichtlinie `DEFAULT:PQ`, `X25519MLKEM768` ausgehandelt, TLS 1.2 und rein klassischer Austausch abgelehnt, Rückfall-Variante (Aufgabe 6.1), Login, Reboot mit Autostart, Feed-Skript mit beiden Compose-Dateien; Browser Chromium 143 und Firefox 144 über den SSH-Tunnel
 - Ziel, Portliste und Aufgabe per GMP angelegt (auch rootless), Befunde ohne Ausnutzung nachgeprüft; **der Scan selbst wurde nicht ausgeführt**
 - nicht getestet: grafische RHEL-Installation (Cloud-Image verwendet), `subscription-manager`, Bedienung der Oberfläche im Browser über Laden und Login hinaus, Safari und Edge
+- Ansible-Playbook (Dez. 2026, ansible-core 2.14 auf Rocky 9 als Steuerknoten, Rocky 9 mit systemd als VM2 in einem Container nachgebaut): Admin-Teil komplett, Benutzer-Teil bis einschließlich Autostart-Dienst, zweiter Lauf `changed=0`, `--check --diff` mit `-e gb_tls_groups=…`, `--tags benutzer` einzeln. **Nicht** im Nachbau testbar: Images ziehen und Stack starten (rootless Podman braucht eine echte VM) – diese Schritte entsprechen den von Hand getesteten Befehlen `gb pull` / `gb up -d`
 - podman-compose 1.5.0: gvmd scheitert an Volume-Rechten – reproduzierbar, siehe Tag 6, Hands-on 3

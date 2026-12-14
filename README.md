@@ -24,7 +24,7 @@ Dazu kann er sicher mit Containern umgehen: Container starten/stoppen, **eine Sh
 | **1** | Tag 1–3 | Grundlagen Linux, Docker, Kubernetes – Hands-on auf eigenem RHEL 9 | eigene Laborumgebung, sicherer Umgang mit Shell, Docker und `kubectl` |
 | **2** | Tag 4 | Greenbone (OpenVAS) als Docker-Stack + eigener Ziel-Container, **Netzwerk & NAT** | laufender Scanner unter Docker, Ziel-Container, NAT verstanden |
 | **3** | Tag 5 | Podman: rootless/rootful, Pods, Kubernetes-YAML, systemd/Quadlet | zweites System mit Podman, Docker-Wissen übertragen |
-| **4** | Tag 6 | Greenbone Community Edition auf Podman | betriebsbereiter Scanner auf Podman, Feed aktuell |
+| **4** | Tag 6 | Greenbone Community Edition auf Podman, Einrichtung als **Ansible-Playbook** | betriebsbereiter Scanner auf Podman, reproduzierbar aus einer Datei, Feed aktuell |
 | **5** | Tag 7 | Scan, Auswertung, Behebung, Re-Scan, Betrieb, Abschlussprüfung | **Ziel der Schulung erreicht** |
 
 ## 3. Tagesübersicht
@@ -35,9 +35,9 @@ Dazu kann er sicher mit Containern umgehen: Container starten/stoppen, **eine Sh
 | 1 | [tag-1-linux-grundlagen.md](tag-1-linux-grundlagen.md) | RHEL 9 installieren, SSH, Shell, Dateien, Rechte, Pakete, Dienste, Netzwerk, Firewall, SELinux |
 | 2 | [tag-2-docker-grundlagen.md](tag-2-docker-grundlagen.md) | Container-Konzept, Docker installieren, Images, Container, **bash im Container**, Volumes, Dockerfile, Compose, **Überblick behalten** |
 | 3 | [tag-3-kubernetes.md](tag-3-kubernetes.md) | Kubernetes-Konzepte, k3s, Pods/Deployments/Services, `kubectl exec`, Skalieren, Self-Healing, Namespaces |
-| 4 | [tag-4-greenbone-docker-netzwerk.md](tag-4-greenbone-docker-netzwerk.md) | **Docker-Netzwerk, NAT, Port-Publishing, Firewall**, Ziel-Container bauen, Greenbone-Stack unter Docker |
+| 4 | [tag-4-greenbone-docker-netzwerk.md](tag-4-greenbone-docker-netzwerk.md) | **Docker-Netzwerk, NAT, Port-Publishing, Firewall**, isoliert testen, Route statt NAT, Ziel-Container bauen, Greenbone-Stack unter Docker |
 | 5 | [tag-5-podman.md](tag-5-podman.md) | Podman installieren, rootless vs. rootful, Pods, `podman kube`, Quadlet, Cockpit |
-| 6 | [tag-6-greenbone-podman.md](tag-6-greenbone-podman.md) | Greenbone CE auf Podman **rootless** (ohne sudo), Feed, Zugriff per SSH-Tunnel, Autostart als Benutzerdienst |
+| 6 | [tag-6-greenbone-podman.md](tag-6-greenbone-podman.md) | **Ansible** (Playbook von VM1 aus), Greenbone CE auf Podman **rootless** (ohne sudo), Feed, Zugriff per SSH-Tunnel, Autostart als Benutzerdienst |
 | 7 | [tag-7-scan-und-abschluss.md](tag-7-scan-und-abschluss.md) | Ziel/Aufgabe anlegen, Scan, Bericht, Befund nachweisen, Patch, Re-Scan, Betrieb, Prüfung |
 
 Begleitmaterial:
@@ -87,6 +87,7 @@ Der TN kann nach der Schulung …
 - Multi-Container-Anwendungen mit Compose betreiben
 - **den Überblick behalten**: Namenskonventionen, Labels, Compose-Projekte, `ps --format`, Filter, `stats`, `system df`, Cockpit
 - Netzwerkmodi (bridge, host, none, eigene Netze) und **NAT (MASQUERADE/DNAT) bei veröffentlichten Ports** erklären und mit `nft`/`iptables` nachweisen
+- einen Dienst in einem isolierten Container-Netz prüfen und ein Container-Netz per **Route** vom Arbeitsplatz erreichen (routed-Modus statt NAT)
 
 **Kubernetes**
 - Pod, Deployment, Service, Namespace erklären; Manifeste anwenden; Pods skalieren; mit `kubectl exec -it` in einen Pod gehen
@@ -94,6 +95,10 @@ Der TN kann nach der Schulung …
 **Podman**
 - Unterschiede zu Docker (daemonlos, rootless, Pods, systemd) erklären, rootless vs. rootful begründet wählen und Greenbone rootless betreiben
 - Container per Quadlet/systemd automatisch starten
+
+**Ansible**
+- erklären, wofür Ansible da ist (Soll-Zustand als Code, agentenlos über SSH, idempotent), ein Playbook lesen, mit `--check --diff` prüfen und ausführen
+- Eigenschaften eines Container-Stacks als Variablen im Playbook ändern statt von Hand auf dem Server
 
 **Greenbone**
 - den Greenbone-Community-Stack aufsetzen, den Feed-Status prüfen, Admin-Passwort setzen
@@ -110,6 +115,7 @@ Der TN kann nach der Schulung …
 
 - **Jeder Tag beginnt mit 15 min Wiederholung** (der TN erklärt dem Trainer den Vortag – nicht umgekehrt) und endet mit Kontrollfragen + Tageslog.
 - **Tageslog:** Der TN führt eine Datei `~/tageslog.md`, in der er jeden neuen Befehl mit einem Satz in eigenen Worten notiert. Das ist am Ende sein persönliches Nachschlagewerk.
+- **Vor jedem Hands-on steht ein Kasten „Wozu? / Was passiert? / Erfolg erkennst du an“.** Ihn zuerst gemeinsam lesen: Der TN soll wissen, wofür er gleich tippt und woran er merkt, dass es geklappt hat. Am Ende des Hands-on die Erfolgszeile vom TN selbst prüfen lassen.
 - „Erst kaputt machen, dann reparieren“: Viele Übungen enthalten absichtlich Fehler (falscher Port, fehlendes Netz, SELinux-Label). Fehlermeldungen lesen ist ein Lernziel.
 - **Lange Wartezeiten einplanen:** Der Greenbone-Feed lädt beim ersten Start 20 Minuten bis mehrere Stunden (je nach Leitung/CPU). Deshalb wird der Stack an Tag 4 und Tag 6 **morgens** gestartet; die Wartezeit wird mit Theorie und Übungen gefüllt.
 - Die Theorieblöcke sind bewusst kurz. Wenn der TN schneller ist, gibt es pro Tag „Bonus“-Aufgaben.

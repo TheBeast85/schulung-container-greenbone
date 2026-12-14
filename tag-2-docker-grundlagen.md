@@ -73,6 +73,10 @@ Docker-Architektur: `docker` (CLI) → spricht über `/run/docker.sock` mit `doc
 
 ## Hands-on 1 – Docker CE installieren
 
+> **Wozu?** Docker ist die Laufzeitumgebung für alle Container bis einschließlich Tag 4.
+> **Was passiert?** Konfliktpakete entfernen, die offizielle Docker-Paketquelle einbinden, Engine und Compose-Plugin installieren, den Dienst starten und `schulung` in die Gruppe `docker` aufnehmen.
+> **Erfolg erkennst du an:** `docker run --rm hello-world` läuft – auch ohne sudo nach erneuter Anmeldung.
+
 ```bash
 # Konfliktpakete entfernen (Podman kommt an Tag 5 auf eine eigene VM)
 sudo dnf remove -y docker docker-client docker-client-latest docker-common docker-latest \
@@ -107,6 +111,10 @@ scp -r material schulung@192.168.56.10:~/
 Ab jetzt liegt alles unter `~/material` (siehe `material/README.md`).
 
 ## Hands-on 2 – Erste Container, Lebenszyklus
+
+> **Wozu?** Ein Container durchläuft Zustände (erstellt, läuft, beendet, gelöscht). Wer sie kennt, versteht später „Exited (0)“ bei den Greenbone-Einmal-Jobs.
+> **Was passiert?** Container starten (vorne und im Hintergrund), Port veröffentlichen, Logs lesen, stoppen, starten, löschen.
+> **Erfolg erkennst du an:** `curl http://localhost:8080` liefert die nginx-Seite, und du kannst jeden Zustand mit `docker ps -a` zeigen.
 
 ```bash
 docker run hello-world                 # Image holen, Container starten, beendet sich
@@ -149,6 +157,10 @@ docker exec web1 ps aux 2>/dev/null || docker exec web1 cat /proc/1/cmdline   # 
 **Aufgabe 2.1:** Starte einen zweiten nginx `web2` auf Host-Port `8081`. Was passiert, wenn du einen dritten Container ebenfalls auf `8081` startest? Lies die Fehlermeldung genau.
 
 ## Hands-on 3 – Shell im Container (Kernkompetenz!)
+
+> **Wozu?** Fast jede Fehlersuche führt in den Container hinein: Was sieht der Dienst, welche Dateien hat er, welche Netzwerkverbindungen?
+> **Was passiert?** Mit `docker exec` in einen laufenden Container, Varianten ohne bash, als anderer Benutzer, Werkzeug-Container daneben hängen, Dateien kopieren.
+> **Erfolg erkennst du an:** Du öffnest in jedem Container eine Shell – auch dort, wo es nur `sh` oder gar keine gibt.
 
 ### 3a – In einen laufenden Container gehen: `docker exec`
 
@@ -230,6 +242,10 @@ docker diff web1                                       # was wurde im Container 
 
 ## Hands-on 4 – Images, Layer, Dockerfile
 
+> **Wozu?** Container entstehen aus Images. Wer Layer und Dockerfile versteht, kann eigene Images bauen (Scan-Ziel an Tag 4) und Images bewerten.
+> **Was passiert?** Images ziehen und untersuchen (`history`, `inspect`), dann ein eigenes Image mit Dockerfile bauen und starten.
+> **Erfolg erkennst du an:** Dein eigenes Image erscheint in `docker images` und liefert deine Seite aus.
+
 ```bash
 docker images
 docker pull nginx:1.27
@@ -276,6 +292,10 @@ docker ps        # Spalte STATUS zeigt (healthy) nach ca. 30 s
 
 ## Hands-on 5 – Volumes, Bind-Mounts, SELinux
 
+> **Wozu?** Container sind wegwerfbar, Daten nicht. Greenbone hält Feed und Datenbank in Volumes; geht das Volume verloren, ist der Feed weg.
+> **Was passiert?** Named Volume und Bind-Mount ausprobieren, einen Container löschen und neu starten, und erleben, wann SELinux einen Bind-Mount blockiert und wie `:z`/`:Z` das löst.
+> **Erfolg erkennst du an:** Daten überleben das Löschen des Containers, und du kannst eine SELinux-Verweigerung erkennen und beheben.
+
 ```bash
 # Named Volume – Docker verwaltet den Speicherort
 docker volume create webdaten
@@ -316,6 +336,10 @@ ls -Z ~/uebung/tag2/html                  # Label wurde auf container_file_t:s0:
 > `:Z` = Label nur für **diesen** Container, `:z` = von **mehreren** Containern teilbar. Niemals `:Z` auf Systemverzeichnisse wie `/home` oder `/etc` anwenden!
 
 ## Hands-on 6 – Docker Compose
+
+> **Wozu?** Greenbone besteht aus über 20 Containern. Das geht nur mit einer Beschreibung in einer Datei statt 20 langer `docker run`-Befehle.
+> **Was passiert?** Eine `compose.yaml` mit Webserver, Redis und Werkzeug-Container lesen, starten, Logs ansehen und wieder abbauen (mit und ohne Volumes).
+> **Erfolg erkennst du an:** `docker compose ps` zeigt alle Dienste `Up`, und `docker compose down` räumt alles in einem Schritt weg.
 
 Viele Container mit vielen Optionen per Hand zu starten ist fehleranfällig. **Compose** beschreibt alles in einer YAML-Datei – Greenbone besteht aus über 20 Diensten und wird genau so betrieben.
 
@@ -372,6 +396,10 @@ docker compose down -v               # auch Volumes löschen
 > **Wichtige Beobachtung:** Innerhalb des Compose-Netzes sprechen Container sich mit **Dienstnamen** und **Container-Ports** an (`cache:6379`, `web:80`). Die Host-Ports (`8090`) sind nur für den Zugriff **von außen**. Das wird an Tag 4 ausführlich behandelt.
 
 ## Hands-on 7 – Den Überblick behalten
+
+> **Wozu?** Ab Tag 4 laufen Dutzende Container gleichzeitig. Ohne Filter und Formate verliert man den Überblick.
+> **Was passiert?** Ausgaben formatieren und filtern (`--format`, `--filter`, Labels), Compose-Projekte auflisten, CPU, RAM und Plattenplatz ansehen.
+> **Erfolg erkennst du an:** Du kannst mit einem Befehl alle beendeten Container oder alle Container eines Projekts zeigen.
 
 Bei 20+ Containern (Greenbone!) braucht man Ordnung:
 

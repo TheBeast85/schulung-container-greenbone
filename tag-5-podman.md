@@ -33,6 +33,10 @@
 
 ## Hands-on 1 – VM2 installieren
 
+> **Wozu?** Podman bekommt eine eigene VM, damit sich Docker und Podman nicht in die Quere kommen. VM1 bleibt als Scan-Ziel unverändert.
+> **Was passiert?** Installation wie an Tag 1 mit Hostname `lab-podman` und IP `192.168.56.20`, dann prüfen, ob VM2 die VM1 und das Ziel erreicht, und das Material kopieren.
+> **Erfolg erkennst du an:** `curl -sI http://192.168.56.10:8080` von VM2 aus zeigt den Apache des Ziels.
+
 Wie Tag 1, Hands-on 1–2, mit diesen Werten:
 
 - Hostname `lab-podman`, Host-Only-IP `192.168.56.20/24`
@@ -66,6 +70,10 @@ Podman:   podman (CLI) ─────────── fork/exec ────�
 Werkzeug-Familie: **Podman** (Container betreiben), **Buildah** (Images bauen), **Skopeo** (Images kopieren/inspizieren ohne Pull).
 
 ## Hands-on 2 – Podman installieren, erste Container, Shell
+
+> **Wozu?** Docker-Wissen übertragen: Fast jeder Befehl heißt gleich, nur ohne Daemon und ohne sudo.
+> **Was passiert?** Podman mit den Container-Werkzeugen installieren, `podman info` lesen und die Befehle von Tag 2 (run, ps, logs, exec) wiederholen. Dazu Kurznamen und Registries.
+> **Erfolg erkennst du an:** nginx läuft als normaler Benutzer, und du öffnest eine Shell im Container wie bei Docker.
 
 ```bash
 sudo dnf -y install container-tools        # podman, buildah, skopeo, crun, netavark, aardvark-dns …
@@ -112,6 +120,10 @@ ps -ef --forest | grep -B1 -A2 conmon                # conmon ist der Elternproz
 ```
 
 ## Hands-on 3 – rootless vs. rootful
+
+> **Wozu?** Der wichtigste Unterschied zu Docker: Jeder Benutzer hat eigene Container. Für Greenbone an Tag 6 ist das die Grundlage, die Falle ist `sudo podman`.
+> **Was passiert?** Container mit und ohne sudo vergleichen, User-Namespaces sichtbar machen (root im Container = `schulung` auf dem Host) und die Grenzen von rootless erleben (Ports unter 1024, Netzwerk über pasta).
+> **Erfolg erkennst du an:** Du kannst zeigen, dass `podman ps` und `sudo podman ps` verschiedene Welten sind und welcher Host-Benutzer hinter root im Container steckt.
 
 ```bash
 podman ps                    # Container von schulung
@@ -169,6 +181,10 @@ sudo nft list ruleset | grep -i -B2 -A5 netavark | head -40         # NAT-Regeln
 
 ## Hands-on 4 – Pods und `podman kube`
 
+> **Wozu?** Die Brücke zu Tag 3: Podman kennt Pods wie Kubernetes und kann Kubernetes-YAML erzeugen und abspielen.
+> **Was passiert?** Einen Pod mit zwei Containern anlegen, die sich über localhost erreichen, daraus YAML erzeugen (`podman kube generate`) und die Dateien von Tag 3 mit `podman kube play` starten.
+> **Erfolg erkennst du an:** Der Helfer-Container erreicht nginx über `localhost`, und eine YAML-Datei von Tag 3 läuft unter Podman.
+
 Ein **Pod** ist wie an Tag 3: mehrere Container teilen sich einen Netz-Namespace. Podman startet dazu einen kleinen **Infra-Container**, der den Namespace hält.
 
 ```bash
@@ -200,6 +216,10 @@ podman kube down ~/material/k8s/02-pod-zwei-container.yaml
 
 ## Hands-on 5 – Volumes und SELinux unter Podman
 
+> **Wozu?** Podman setzt SELinux immer durch. Wer das nicht kennt, sucht bei einem 403 lange an der falschen Stelle.
+> **Was passiert?** Einen Bind-Mount ohne und mit `:Z` testen, die SELinux-Meldung im Audit-Log finden, ein Volume anlegen und als Sicherung exportieren.
+> **Erfolg erkennst du an:** Erst 403, nach `:Z` die eigene Seite; `ls -Z` zeigt den geänderten Kontext.
+
 ```bash
 mkdir -p ~/uebung/tag5/html && echo '<h1>Podman + SELinux</h1>' > ~/uebung/tag5/html/index.html
 podman run -d --name sel1 -p 8085:80 -v ~/uebung/tag5/html:/usr/share/nginx/html docker.io/library/nginx:1.27-alpine
@@ -216,6 +236,10 @@ podman rm -f sel1
 ```
 
 ## Hands-on 6 – Compose mit Podman
+
+> **Wozu?** Greenbone kommt als Compose-Datei. Hier sehen wir zum ersten Mal, wie Compose-Dateien unter Podman laufen.
+> **Was passiert?** EPEL einbinden, `podman-compose` installieren und die Compose-Demo von Tag 2 unverändert starten. Dabei achten wir darauf, was mit `depends_on`, `restart` und Healthchecks passiert.
+> **Erfolg erkennst du an:** `podman compose ps` zeigt die Demo-Dienste, und die Seite antwortet.
 
 ```bash
 # RHEL 9:
@@ -244,6 +268,10 @@ Unterschiede beobachten: Containernamen (`demo_web_1` vs. `demo-web-1` je nach P
 **Aufgabe 6.1:** Was passiert mit `depends_on`, `restart:` und Healthchecks? Lies dazu `podman compose up` aufmerksam mit. (Hinweis: Restart-Policies benötigen bei Podman für den Neustart nach einem Reboot zusätzlich `podman-restart.service` – siehe Tag 6.)
 
 ## Hands-on 7 – Autostart mit Quadlet/systemd, Überblick mit Cockpit
+
+> **Wozu?** Ohne Daemon startet nach einem Reboot niemand die Container. Diese Aufgabe übernimmt systemd, und genau so läuft Greenbone ab Tag 6 im Dauerbetrieb.
+> **Was passiert?** Einen Container als Quadlet-Datei beschreiben, systemd daraus einen Dienst machen lassen, Linger einschalten, neu starten und prüfen. Danach Cockpit als grafischen Überblick.
+> **Erfolg erkennst du an:** Nach dem Reboot läuft `kursweb` ohne Anmeldung, und Cockpit zeigt die Benutzer-Container.
 
 ### Quadlet
 
@@ -298,6 +326,10 @@ sudo firewall-cmd --permanent --add-service=cockpit && sudo firewall-cmd --reloa
 Browser am Arbeitsplatz: **https://192.168.56.20:9090** (Zertifikatswarnung bestätigen), anmelden als `schulung`. Menüpunkt **Podman containers**: Container, Pods, Images, Logs, **Konsole im Container**, CPU/RAM – getrennt nach Benutzer- und System-Containern (rootless/rootful).
 
 ## Abschlussübung Tag 5 (ohne Vorlage)
+
+> **Wozu?** Selbst prüfen, ob die Docker-Befehle wirklich auf Podman übertragen sind – ohne Vorlage, wie im Alltag.
+> **Was passiert?** Das Ziel-Image von Tag 4 mit Podman bauen, rootless starten, hineinschauen, auflisten und aufräumen.
+> **Erfolg erkennst du an:** Alle fünf Schritte gelingen ohne Nachschlagen in den Tag-5-Unterlagen.
 
 1. Baue das Ziel-Image von Tag 4 (`~/material/ziel/web`) mit **Podman** als `localhost/lab-ziel-web:test`.
 2. Starte es **rootless** auf Port 8180.

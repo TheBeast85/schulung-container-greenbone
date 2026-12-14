@@ -1,10 +1,12 @@
 # Tag 6 – Greenbone Community Edition auf Podman
 
-**Schritt 4** · System: VM2 `lab-podman` (Podman **rootless** als Benutzer `schulung`, ohne sudo) · VM1 läuft als Ziel weiter
+**Schritt 4** · System: VM2 `lab-podman` (Podman **rootless** als Benutzer `schulung`, ohne sudo) · VM1 läuft als Ziel weiter und ist heute zusätzlich **Ansible-Steuerknoten**
 
 ## Lernziele
 
 - den Greenbone-Community-Stack mit **rootless Podman** als normaler Benutzer betreiben, ohne sudo
+- erklären, wofür **Ansible** da ist (Infrastruktur als Code, agentenlos über SSH, idempotent) und die Begriffe Inventar, Playbook, Play, Task, Modul, Variable, Template, Handler zuordnen
+- die Einrichtung von VM2 und die Eigenschaften des Greenbone-Stacks (Projektname, TLS-Einstellungen, Autostart) als **Playbook** von VM1 aus ausrollen, mit `--check --diff` vorab prüfen und die Idempotenz nachweisen
 - die einmaligen Admin-Vorbereitungen dafür begründen (Linger, Port 443, Platz in `/home`, Kryptorichtlinie)
 - erklären, warum Post-Quanten-Kryptografie schon heute wichtig ist und wo man sie produktiv einsetzen kann
 - die Greenbone-Oberfläche auf **TLS 1.3 mit hybridem Post-Quanten-Schlüsselaustausch** festlegen und das nachweisen
@@ -22,10 +24,11 @@
 | Zeit | Block |
 |---|---|
 | 09:00 | Wiederholung Tag 5 (rootless vs. rootful, Quadlet) |
-| 09:15 | Theorie: Warum Post-Quanten-Kryptografie? · Hands-on 1: Vorbereitung – Admin-Schritte, Podman-Socket, Compose-Provider, TLS 1.3/PQ |
-| 09:45 | Hands-on 2: Images ziehen, Stack starten (**Feed lädt im Hintergrund**) |
-| 10:30 | Hands-on 3: Fehlerbild „gvmd startet nicht“ – Diagnose (geführt) |
-| 11:15 | Hands-on 4: Überblick: Container, Volumes, Netz, Ressourcen |
+| 09:15 | Theorie: Warum Post-Quanten-Kryptografie? · Theorie: Ansible – Container-Eigenschaften als Code |
+| 09:50 | Hands-on 1: Vorbereitung mit Ansible – Steuerknoten VM1, Playbook lesen, Probelauf, Admin-Teil, Kontrolle auf VM2 |
+| 10:40 | Hands-on 2: Benutzer-Teil des Playbooks – Images ziehen, Stack starten (**Feed lädt im Hintergrund**), Idempotenz |
+| 11:15 | Hands-on 3: Fehlerbild „gvmd startet nicht“ – Diagnose (geführt, bei Zeitnot am Whiteboard) |
+| 11:40 | Hands-on 4: Überblick: Container, Volumes, Netz, Ressourcen |
 | 12:00 | Mittag |
 | 13:00 | Theorie + Hands-on 4b: Wie die Greenbone-Container miteinander reden |
 | 13:45 | Hands-on 5: Netzwerk und NAT unter Podman, Scanner → Ziel |
@@ -111,7 +114,173 @@ Damit ist der wichtigste Teil, der **Schlüsselaustausch**, heute schon quantens
 
 ---
 
-## Hands-on 1 – Vorbereitung
+## Theorie – Ansible: Container-Eigenschaften als Code (20 min)
+
+### Wofür ist Ansible da?
+
+Bis gestern haben wir jede Einstellung **von Hand** gemacht: Paket installieren, Linger, sysctl, Kryptorichtlinie, Compose-Datei kopieren, Alias, Autostart-Dienst. Das funktioniert genau einmal gut. Spätestens beim zweiten Scanner, nach einer Neuinstallation oder wenn ein Kollege übernimmt, fehlt ein Schritt oder er ist anders gemacht. Dazu kommt, dass niemand mehr weiß, warum `ssl_ecdh_curve` auf dieser Maschine anders steht als auf der anderen.
+
+**Ansible** beschreibt den **Soll-Zustand** von Maschinen in Textdateien (YAML) und stellt ihn her. Man spricht von **Infrastruktur als Code**:
+
+- **Wiederholbar:** derselbe Lauf ergibt auf jeder VM dasselbe Ergebnis (neue VM2, zweiter Scanner, nach dem Zurücksetzen eines Snapshots).
+- **Nachvollziehbar:** Die Datei liegt in Git. Wer hat wann `X25519` erlaubt, und warum? Das steht in der Historie.
+- **Idempotent:** Ein zweiter Lauf ändert **nichts**, wenn schon alles stimmt (`changed=0`). Man kann das Playbook also jederzeit gefahrlos erneut ausführen, auch als Prüfung.
+- **Agentenlos:** Auf VM2 muss nichts installiert werden außer dem, was ohnehin da ist: **SSH** und **Python**. Ansible verbindet sich per SSH, kopiert kleine Python-Programme (Module) hinüber, führt sie aus und räumt wieder auf.
+
+Abgrenzung: **Compose** beschreibt den Soll-Zustand der **Container** (welche Images, Volumes, Netze). **Ansible** beschreibt den Soll-Zustand der **Maschine drumherum** (Pakete, Benutzer, Dienste, Dateien) und legt dabei auch die Compose-Dateien ab. Beides zusammen ergibt einen Scanner, den man jederzeit neu aufbauen kann.
+
+### Die Begriffe am Beispiel dieser Schulung
+
+```
+ VM1 lab-docker  = Steuerknoten (control node)            VM2 lab-podman = verwalteter Knoten (managed node)
+ ┌──────────────────────────────────────┐                 ┌──────────────────────────────────────────────────┐
+ │ ~/material/ansible/                  │                 │                                                  │
+ │   inventory.ini   WER?  ──────────────┼── SSH (Port 22) ─►  schulung@192.168.56.20                        │
+ │   greenbone-podman.yml  WAS?         │   + sudo (-K)    │  Play 1 Admin-Teil  (become: true  → root)       │
+ │   templates/*.j2  Vorlagen           │                 │  Play 2 Benutzer-Teil (become: false → schulung) │
+ │   ansible.cfg     Einstellungen      │                 │    ~/greenbone/compose.tls-pq.yaml  ← Template   │
+ └──────────────────────────────────────┘                 │    ~/.config/systemd/user/greenbone-compose…     │
+                                                          └──────────────────────────────────────────────────┘
+```
+
+| Begriff | Bedeutung | in unserem Playbook |
+|---|---|---|
+| **Inventar** | Liste der Maschinen, in Gruppen | `inventory.ini`: Gruppe `[greenbone]` mit `lab-podman` (192.168.56.20), Benutzer `schulung` |
+| **Playbook** | YAML-Datei mit einem oder mehreren Plays | `greenbone-podman.yml` |
+| **Play** | „Auf diesen Maschinen, mit diesen Rechten, diese Tasks“ | Play 1 Admin-Teil mit `become: true` (sudo), Play 2 Benutzer-Teil **ohne** sudo |
+| **Task** | ein Schritt mit Namen | „Linger – Benutzerdienste laufen ohne Anmeldung …“ |
+| **Modul** | das Werkzeug, das ein Task benutzt | `dnf`, `copy`, `template`, `systemd`, `get_url`, `lineinfile`, `command` |
+| **Variable** | ein benannter Wert, an **einer** Stelle geändert | `gb_tls_groups: X25519MLKEM768`, `gb_project`, `gb_autostart` = die **Eigenschaften des Stacks** |
+| **Template** | Datei mit Platzhaltern (Jinja2, `{{ … }}`), Ansible füllt sie aus | `templates/compose.tls-pq.yaml.j2` → `~/greenbone/compose.tls-pq.yaml` |
+| **Handler** | Task, der nur läuft, wenn ein anderer etwas **geändert** hat | „Stack aktualisieren“ (`podman compose up -d`) nach geänderter TLS-Datei |
+| **Fakten** | Was Ansible zu Beginn über die Maschine herausfindet | Home-Verzeichnis, UID, CPU, RAM: `ansible lab-podman -m setup` |
+| **Tags** | Teile eines Playbooks gezielt ausführen | `--tags admin`, `--tags benutzer` |
+
+### Ergebnis eines Laufs lesen
+
+Jeder Task meldet einen Zustand. Diese Farben lernt man schnell zu lesen:
+
+| Meldung | Bedeutung |
+|---|---|
+| `ok` (grün) | Soll-Zustand war schon erfüllt, **nichts geändert** |
+| `changed` (gelb) | Ansible hat etwas geändert |
+| `skipping` (blau) | Bedingung (`when:`) nicht erfüllt, übersprungen |
+| `failed` (rot) | Fehler, der Lauf bricht für diese Maschine ab, die Meldung steht direkt darunter |
+
+Am Ende steht die Zusammenfassung `PLAY RECAP … ok=20 changed=0 failed=0`. **`changed=0` beim zweiten Lauf ist der Beweis für Idempotenz.**
+
+> **Merke – drei Schalter, die man immer braucht:**
+> `--check` = Probelauf, ändert nichts. `--diff` = zeigt bei Dateien die geänderten Zeilen. `-K` = fragt das sudo-Passwort für `become`.
+
+> **Typische Falle bei Handlern:** Ein Handler läuft erst am Ende eines **erfolgreichen** Plays. Bricht der Lauf vorher ab, ist die Datei schon geändert, der Handler aber nie gelaufen. Beim nächsten Lauf ist die Datei „ok“, und der Handler wird nie mehr ausgelöst. Unser Playbook setzt den sysctl-Wert deshalb **zustandsbasiert** (Ist-Wert lesen, bei Abweichung setzen) und lässt den Admin-Teil mit `force_handlers: true` laufen. Im Playbook ist das kommentiert, gemeinsam lesen.
+
+---
+
+## Hands-on 1 – Vorbereitung mit Ansible
+
+> **Wozu?** Die Einrichtung von VM2 soll nicht mehr von Hand passieren, sondern reproduzierbar aus einer Datei. Wer das Playbook hat, kann den Scanner jederzeit identisch neu aufbauen.
+> **Was passiert?** VM1 wird Steuerknoten: Ansible installieren, per SSH-Schlüssel ohne Passwort auf VM2 kommen, die Verbindung testen. Dann lesen wir das Playbook, machen einen Probelauf und führen den Admin-Teil aus. Zum Schluss prüfen wir auf VM2 mit den bekannten Befehlen, ob Ansible wirklich getan hat, was es meldet.
+> **Erfolg erkennst du an:** `ansible greenbone -m ping` antwortet mit `pong`; der Admin-Teil endet mit `failed=0`; ein zweiter Lauf meldet `changed=0`.
+
+### 1a – VM1 wird Steuerknoten
+
+Auf **VM1** als `schulung`:
+
+```bash
+sudo dnf -y install ansible-core                   # RHEL 9: AppStream, Rocky/Alma: ebenfalls im Standard-Repo
+ansible --version | head -1                        # ansible [core 2.14.x]
+
+# Eigener SSH-Schlüssel für VM1 → VM2 (Prinzip wie Tag 1, Hands-on 2, diesmal Linux → Linux)
+ssh-keygen -t ed25519 -N '' -f ~/.ssh/id_ed25519   # -N '': ohne Passphrase, damit Ansible ohne Nachfrage arbeiten kann (Labor!)
+ssh-copy-id schulung@192.168.56.20                 # einmal das Passwort von schulung auf VM2
+ssh schulung@192.168.56.20 hostname                # lab-podman, ohne Passwortabfrage
+
+# Ist das Material aktuell? (Tag 2 per scp kopiert – bei Bedarf erneut vom Arbeitsplatz kopieren)
+cd ~/material/ansible && ls -R
+cat inventory.ini ansible.cfg
+```
+
+Erste Kontakte über das Inventar, noch ohne Playbook (**Ad-hoc-Befehle**):
+
+```bash
+ansible greenbone -m ping                          # lab-podman | SUCCESS => "ping": "pong"   (Python auf VM2 läuft)
+ansible greenbone -a 'id'                          # Befehl auf VM2 als schulung
+ansible greenbone -a 'id' -b -K                    # -b (become) = mit sudo → uid=0(root)
+ansible greenbone -m setup -a 'filter=ansible_memtotal_mb'       # ein Fakt: RAM von VM2
+ansible-inventory --graph                          # @greenbone: lab-podman
+```
+
+> `ping` ist kein ICMP-Ping: Ansible meldet sich per SSH an, startet Python und bekommt `pong` zurück. Scheitert es, liegt es fast immer an SSH (Schlüssel, Host-Key, Benutzer) – dann zuerst `ssh schulung@192.168.56.20` von Hand probieren.
+
+### 1b – Das Playbook lesen: Welcher Handgriff ist welcher Task?
+
+```bash
+less ~/material/ansible/greenbone-podman.yml
+less ~/material/ansible/templates/compose.tls-pq.yaml.j2
+```
+
+Gemeinsam durchgehen und zuordnen (die Handbefehle stehen weiter unten unter „Zum Nachschlagen“):
+
+| Handgriff (bisher) | Task im Playbook | Modul |
+|---|---|---|
+| `dnf config-manager --add-repo …docker-ce.repo` | Paketquelle von Docker | `yum_repository` |
+| `dnf install docker-compose-plugin`, `rpm -q docker-ce` | Compose-Plugin installieren / Docker-Engine darf NICHT installiert sein | `dnf` (`present` / `absent`) |
+| `loginctl enable-linger schulung` | Linger | `command` mit `creates:` (läuft nur, wenn die Datei fehlt) |
+| `echo … > /etc/sysctl.d/90-greenbone-rootless.conf`, `sysctl` | Benutzer dürfen Ports ab 443 öffnen | `copy` + `command` |
+| `df -h /home`, `grep schulung /etc/subuid`, `nproc`, `free` | Freien Platz ermitteln / Genug Platz … ? / UID-Bereich | `command` + `assert` |
+| `update-crypto-policies --set DEFAULT:PQ`, `systemctl restart sshd` | Kryptorichtlinie setzen + Handler „sshd neu starten“ | `command` + `systemd` |
+| `systemctl --user enable --now podman.socket` | Podman-API-Socket des Benutzers | `systemd` mit `scope: user` |
+| `mkdir ~/greenbone`, `curl -o compose.yaml …` | Arbeitsverzeichnis / Offizielle compose.yaml holen | `file`, `get_url` |
+| `cp compose.tls-pq.yaml ~/greenbone/` | Ergänzung **aus den Variablen erzeugen** | `template` |
+| Alias in `~/.bashrc` eintragen | Alias gb | `lineinfile` (genau eine Zeile, keine Dubletten) |
+| `cp greenbone-compose.service …`, `systemctl --user enable` | Autostart-Dienst / Stack starten | `template`, `systemd` |
+
+Die **Eigenschaften des Stacks** stehen als Variablen oben im Benutzer-Teil:
+
+```yaml
+gb_project: greenbone-community-edition        # Präfix aller Container und Volumes
+gb_tls_protocols: "TLSv1.3"                    # → ssl_protocols in compose.tls-pq.yaml
+gb_tls_groups: "X25519MLKEM768"                # → ssl_ecdh_curve in compose.tls-pq.yaml
+gb_autostart: true                             # → systemctl --user enable greenbone-compose
+```
+
+Geändert wird **dort** (oder für einen Lauf mit `-e name=wert`), nicht in den Dateien auf VM2. Die erzeugten Dateien tragen deshalb oben den Hinweis `Ansible managed`.
+
+**Aufgabe 1.1:** Finde im Playbook die beiden Stellen, an denen Ansible bewusst **nichts ändert**, sondern nur liest (`changed_when: false`). Warum ist das für die Idempotenz wichtig?
+
+### 1c – Probelauf und Admin-Teil
+
+```bash
+cd ~/material/ansible
+ansible-playbook greenbone-podman.yml --syntax-check
+ansible-playbook greenbone-podman.yml -K --tags admin --check --diff   # Probelauf: was WÜRDE sich ändern?
+ansible-playbook greenbone-podman.yml -K --tags admin                  # jetzt wirklich (fragt das sudo-Passwort von schulung auf VM2)
+```
+
+Erwartet beim ersten Lauf: mehrere `changed` (Paketquelle, Compose-Plugin, Linger, sysctl, Kryptorichtlinie, Handler „sshd neu starten“), am Ende `failed=0`. Die Prüfung meldet zum Beispiel `"msg": "71 GB frei unter /home, 4 vCPU, 11712 MB RAM"`. Ist zu wenig da, bricht `assert` hier ab, **bevor** Gigabytes an Images gezogen werden.
+
+> Ansible hat gerade sshd auf VM2 neu gestartet, über eine SSH-Verbindung, die dabei bestehen bleibt. Bestehende Sitzungen überleben einen Neustart von sshd, nur neue Verbindungen nutzen die neue Kryptorichtlinie.
+
+### 1d – Vertrauen ist gut, Kontrolle ist besser
+
+Auf **VM2** als `schulung` prüfen, ob der Soll-Zustand wirklich da ist. Das sind genau die Kontrollbefehle, die man auch nach einer Einrichtung von Hand nimmt:
+
+```bash
+rpm -q docker-compose-plugin; rpm -q docker-ce      # Plugin ja, Engine "nicht installiert"
+loginctl show-user schulung -p Linger               # Linger=yes
+sysctl net.ipv4.ip_unprivileged_port_start          # 443
+update-crypto-policies --show                       # DEFAULT:PQ
+ssh -Q kex | grep mlkem                             # mlkem768x25519-sha256
+podman compose version                              # >>>> Executing external compose provider "/usr/libexec/docker/cli-plugins/docker-compose" <<<<
+```
+
+> Ohne den sysctl-Wert bricht `up` später bei nginx ab mit „rootlessport cannot expose privileged port 443“. Die Einstellung erlaubt **allen** Benutzern Ports ab 443. Auf einer Laborkiste ist das in Ordnung, auf einem gemeinsam genutzten Server muss man es abwägen (Alternative: nginx auf 8443 umlegen, siehe Hands-on 6, dann `-e gb_https_port=8443` – der sysctl-Task wird übersprungen).
+
+> **Ein-VM-Variante** (Tag 0, Abschnitt 5): Steuerknoten und verwalteter Knoten sind dieselbe Maschine. Im Inventar dann `lab-podman ansible_connection=local ansible_user=schulung` eintragen, SSH entfällt.
+
+### Zum Nachschlagen: dieselben Schritte von Hand
+
+Das Playbook tut genau das, was hier steht. Diese Befehle helfen beim Verstehen der Tasks und bei der Fehlersuche, wenn ein Task rot wird. Auf VM2 müssen sie **nicht** zusätzlich ausgeführt werden.
 
 **Teil A – einmalig als Administrator (mit sudo).** Das erledigt in der Praxis der Admin der Maschine, danach braucht der Betrieb kein sudo mehr.
 
@@ -167,19 +336,26 @@ mkdir -p ~/greenbone && cd ~/greenbone
 curl -f -L -o compose.yaml https://greenbone.github.io/docs/latest/_static/compose.yaml
 
 # 10. Ergänzung: Oberfläche nur mit TLS 1.3 und Post-Quanten-Schlüsselaustausch
-cp ~/material/greenbone/compose.tls-pq.yaml ~/greenbone/
+# (im Playbook: Task „Ergänzung compose.tls-pq.yaml aus den Variablen erzeugen“, Vorlage ~/material/ansible/templates/compose.tls-pq.yaml.j2)
 less ~/greenbone/compose.tls-pq.yaml
 ```
 
-Alias für diesen Tag (in `~/.bashrc`), mit **beiden** Compose-Dateien:
+Alias für diesen Tag (in `~/.bashrc`, trägt das Playbook ein), mit **beiden** Compose-Dateien:
 
 ```bash
 alias gb='podman compose -p greenbone-community-edition -f ~/greenbone/compose.yaml -f ~/greenbone/compose.tls-pq.yaml'
 ```
 
+Von Hand ziehen und starten (im Playbook: Tasks „Images ziehen“ und „Stack starten“, der zweite über den Autostart-Dienst aus Hands-on 7):
+
+```bash
+gb pull
+gb up -d
+```
+
 ### Was `compose.tls-pq.yaml` macht
 
-Die offizielle `compose.yaml` bleibt unverändert. Die zweite Datei ergänzt sie, Compose führt beide zusammen (wie die `compose.patch.yaml` beim Ziel an Tag 7):
+Ansible erzeugt die Datei aus der Vorlage `templates/compose.tls-pq.yaml.j2` und setzt dabei `gb_tls_protocols` und `gb_tls_groups` ein. Die offizielle `compose.yaml` bleibt unverändert. Die zweite Datei ergänzt sie, Compose führt beide zusammen (wie die `compose.patch.yaml` beim Ziel an Tag 7):
 
 ```
 gvm-config  ──schreibt──►  nginx_config_vol: default.conf, headers.conf
@@ -198,14 +374,34 @@ nginx        ──liest alle *.conf──► HTTPS auf 443 nur mit:
 
 > **Merke:** Ab jetzt **nie** `sudo podman` für Greenbone. Mit sudo landet man in der root-Welt, und dort gibt es diesen Stack nicht („Zwei Schränke“, Tag 5).
 
-## Hands-on 2 – Images ziehen und Stack starten
+## Hands-on 2 – Benutzer-Teil: Images ziehen und Stack starten
 
-**Erst ziehen, dann starten.** Die Feed-Images sind groß (Vulnerability-Tests ~3 GB, SCAP ~1,8 GB, gesamt rund 9 GB). Bricht ein Download ab, wiederholt man nur `pull`.
+> **Wozu?** Jetzt kommt der eigentliche Stack auf VM2, vollständig ohne sudo, und zwar mit genau den Eigenschaften, die im Playbook stehen.
+> **Was passiert?** Der Benutzer-Teil des Playbooks aktiviert den Podman-Socket, legt `~/greenbone` mit beiden Compose-Dateien an, trägt den Alias `gb` ein, installiert den Autostart-Dienst, zieht fehlende Images (rund 9 GB) und startet den Stack über den Dienst. Währenddessen schauen wir auf VM2 zu, wie Images und Container entstehen.
+> **Erfolg erkennst du an:** `PLAY RECAP … failed=0`, `podman ps` zeigt die Dienste aus der Tabelle unten, ein zweiter Lauf meldet `changed=0`.
+
+**Erst ziehen, dann starten.** Die Feed-Images sind groß (Vulnerability-Tests ~3 GB, SCAP ~1,8 GB, gesamt rund 9 GB). Das Playbook zieht deshalb zuerst alle fehlenden Images und startet erst danach. Bricht ein Download ab, startet man das Playbook einfach erneut: Vorhandene Images werden übersprungen.
+
+Auf **VM1**:
 
 ```bash
-gb pull
+cd ~/material/ansible
+ansible-playbook greenbone-podman.yml --tags benutzer --check --diff    # Probelauf, ohne sudo (become: false)
+ansible-playbook greenbone-podman.yml --tags benutzer                   # dauert beim ersten Mal (Downloads)
+```
+
+Gleichzeitig auf **VM2** (zweites Terminal, als `schulung`) zuschauen:
+
+```bash
+source ~/.bashrc; alias gb                         # der Alias, den Ansible eingetragen hat
+watch -n5 "podman images --format '{{.Repository}} {{.Size}}' | sed 's#registry.community.greenbone.net/community/##'"
+```
+
+Wenn das Playbook fertig ist, auf **VM2**:
+
+```bash
+systemctl --user status greenbone-compose.service --no-pager     # active (exited) – hat "up -d" ausgeführt
 podman images --format 'table {{.Repository}}\t{{.Tag}}\t{{.Size}}' | sed 's#registry.community.greenbone.net/community/##'
-gb up -d
 gb ps -a --format 'table {{.Service}}\t{{.Status}}'
 podman ps -a --format 'table {{.Names}}\t{{.Status}}' | sed 's/greenbone-community-edition-//'   # zeigt zusätzlich (healthy)
 ```
@@ -227,7 +423,22 @@ gb logs -f gvmd            # danach: Übernahme von NVTs, SCAP- und CERT-Daten i
 
 > **Healthchecks unter Podman** werden von **systemd-Timern** ausgeführt, je Container mit Healthcheck einer, benannt nach der Container-ID (rootless als Benutzer-Timer: `systemctl --user list-timers --all | grep -E '[0-9a-f]{64}'`). Ohne systemd (z. B. Podman in einem Container) bleiben Container auf „starting“ hängen und abhängige Dienste starten nie.
 
+### Idempotenz und Konfigurationsdrift
+
+Auf **VM1** das Playbook ein zweites Mal komplett laufen lassen:
+
+```bash
+ansible-playbook greenbone-podman.yml -K
+#   PLAY RECAP  lab-podman : ok=… changed=0 … failed=0     ← nichts zu tun, alles im Soll-Zustand
+```
+
+**Aufgabe 2.1 (Drift):** Ändere auf **VM2** von Hand in `~/greenbone/compose.tls-pq.yaml` die Zeile `ssl_ecdh_curve` (z. B. auf `X25519`). Führe auf VM1 `ansible-playbook greenbone-podman.yml --tags benutzer --check --diff` aus. Was zeigt der Diff? Lass das Playbook dann ohne `--check` laufen. Welche Tasks melden `changed`, und warum läuft der Handler „Stack aktualisieren“? Was lernst du daraus über Handänderungen an Maschinen, die Ansible verwaltet?
+
 ## Hands-on 3 – Fehlerbild „gvmd startet nicht“ (geführte Diagnose)
+
+> **Wozu?** Ein echter Fehler, wie er im Betrieb vorkommt. Die Diagnose-Reihenfolge, die du hier übst, passt auf fast jeden Container, der nicht startet.
+> **Was passiert?** Der Trainer startet den Stack absichtlich mit dem anderen Compose-Provider. gvmd stürzt ab, und du verfolgst die Spur von den Logs über den Benutzer im Image bis zu den Rechten am Volume und zur Restart-Policy. Danach zurück zum richtigen Provider.
+> **Erfolg erkennst du an:** Du kannst die Ursache in zwei Sätzen erklären, und nach der Lösung läuft gvmd wieder (`Up`).
 
 Ziel: Fehlersuche an einem echten Fall üben. Der Trainer baut den Fehler nach, indem er den Stack mit dem anderen Provider startet:
 
@@ -279,6 +490,10 @@ sudo dnf -y remove podman-compose            # damit nicht versehentlich der fal
 *(Falls die Zeit knapp ist: Hands-on 3 nur am Whiteboard besprechen und die Diagnosebefehle am laufenden, gesunden Stack zeigen.)*
 
 ## Hands-on 4 – Überblick behalten
+
+> **Wozu?** Rootless liegt alles unter `/home/schulung`, und Greenbone braucht viel RAM und Platz. Wer den Verbrauch kennt, plant VMs richtig und bemerkt Probleme früh.
+> **Was passiert?** Container, Volumes, Ressourcen und Plattenplatz des Stacks auflisten, in Cockpit ansehen und Shells in drei verschiedenen Containern öffnen.
+> **Erfolg erkennst du an:** Du kannst die drei größten RAM-Verbraucher nennen und weißt, wie viel Platz Images und Volumes belegen.
 
 ```bash
 bash ~/material/scripts/container-uebersicht.sh greenbone
@@ -373,6 +588,10 @@ Dazu kommen **zwei Wege nach draußen**: der Browser **herein** zu nginx (`rootl
 
 ## Hands-on 4b – Die Verbindungen nachweisen
 
+> **Wozu?** Die Theorie vom Vormittag am lebenden Stack belegen: Welche Container reden über Sockets, welche übers Netz, welche über gemeinsame Dateien?
+> **Was passiert?** Nur lesend: Socket-Dateien in den Volumes finden, die Namensauflösung im Compose-Netz prüfen, den Scanner-Eintrag in gvmd und die Daten in PostgreSQL und Redis abfragen.
+> **Erfolg erkennst du an:** Du kannst für jeden der drei Wege ein Beispiel am Bildschirm zeigen.
+
 Alles hier ist nur Lesen, am Stack ändert sich nichts. `gb` ist der Alias aus Hands-on 1.
 
 **1. Die Briefkästen: vier Socket-Volumes**
@@ -432,6 +651,10 @@ podman ps --format '{{.Names}}\t{{.Ports}}' | grep -- '->'
 **Aufgabe 4b.3:** Warum kann man gvmd und ospd-openvas in dieser Compose-Datei **nicht** auf zwei verschiedene VMs verteilen, ohne etwas umzubauen?
 
 ## Hands-on 5 – Netzwerk unter rootless Podman
+
+> **Wozu?** Rootless funktioniert das Netz anders als bei Docker an Tag 4. Das beeinflusst, was firewalld sieht und welche Absender-IP das Scan-Ziel bekommt.
+> **Was passiert?** In den Netz-Namespace des Benutzers hineinschauen, die Rolle von pasta und rootlessport sehen, firewalld mit einem rootless veröffentlichten Port testen und prüfen, ob der Scanner das Ziel auf VM1 erreicht.
+> **Erfolg erkennst du an:** Du kannst erklären, warum das Ziel die IP von VM2 sieht und warum ein rootless veröffentlichter Port erst nach der firewalld-Freigabe erreichbar ist.
 
 Rootless darf Podman im Host weder Bridges anlegen noch NAT-Regeln schreiben. Deshalb baut es dem Benutzer einen **eigenen Netz-Namespace** („rootless-netns“). Darin liegen Bridge, veth-Paare, NAT-Regeln und der DNS-Dienst, genau wie bei rootful. Nach außen verbindet **pasta** diesen Namespace mit dem Host, veröffentlichte Ports nimmt **rootlessport** auf dem Host an.
 
@@ -527,6 +750,10 @@ Der Scanner baut für Alive-Tests und Portscans eigene Pakete über **Raw-Socket
 
 ## Hands-on 6 – Zugriff, Passwort, Feed-Status
 
+> **Wozu?** Der Scanner soll vom Arbeitsplatz bedienbar sein, aber nur über einen sicheren Weg und nur mit TLS 1.3 und Post-Quanten-Schlüsselaustausch.
+> **Was passiert?** Admin-Passwort setzen, Oberfläche per SSH-Tunnel öffnen, mit `openssl` nachweisen, dass nur TLS 1.3 und `X25519MLKEM768` angenommen werden, den Rückfall per Playbook-Variable ausprobieren und den Feed-Status prüfen.
+> **Erfolg erkennst du an:** Login im Browser klappt, `openssl s_client` zeigt `X25519MLKEM768`, TLS 1.2 wird abgelehnt, alle Feeds stehen auf „Current“.
+
 ```bash
 gb exec -u gvmd gvmd gvmd --user=admin --new-password='Labor-Greenbone-2026!'
 gb exec -u gvmd gvmd gvmd --get-users
@@ -564,7 +791,15 @@ Im **Browser** am Arbeitsplatz: Entwicklertools (`F12`) → Reiter *Security* bz
 
 > **Falle:** Steht die Kryptorichtlinie der VM noch auf `DEFAULT`, scheitern `curl` und `openssl` auf der VM mit „handshake failure“, die Oberfläche wirkt kaputt. `update-crypto-policies --show` prüfen. Getestet auf Rocky Linux 9.9: mit `DEFAULT` schlägt `curl` fehl, mit `DEFAULT:PQ` antwortet die Oberfläche mit 200.
 
-**Aufgabe 6.1:** Erlaube übergangsweise den klassischen Rückfall (in `compose.tls-pq.yaml`: `ssl_ecdh_curve X25519MLKEM768:X25519;`), starte mit `gb up -d` neu (Compose startet nginx dabei automatisch neu) und prüfe: Was handelt ein moderner Client aus, was ein Client mit `-groups X25519`? Tipp: Ein klassischer Austausch erscheint in der `openssl`-Ausgabe nicht als „Negotiated TLS1.3 group“, sondern als `Peer Temp Key: X25519`. Danach wieder streng stellen. Diskutieren: Wann ist der Rückfall in der Produktion sinnvoll, wann nicht?
+**Aufgabe 6.1:** Erlaube übergangsweise den klassischen Rückfall, und zwar **über das Playbook**, nicht von Hand auf VM2. Auf VM1:
+
+```bash
+ansible-playbook greenbone-podman.yml --tags benutzer --diff -e gb_tls_groups=X25519MLKEM768:X25519
+#   --- before … ssl_ecdh_curve X25519MLKEM768;   +++ after … ssl_ecdh_curve X25519MLKEM768:X25519;
+#   RUNNING HANDLER [Stack aktualisieren]   ← podman compose up -d, nginx-tls-pq und nginx werden neu erzeugt
+```
+
+Dann auf VM2 prüfen: Was handelt ein moderner Client aus, was ein Client mit `-groups X25519`? Tipp: Ein klassischer Austausch erscheint in der `openssl`-Ausgabe nicht als „Negotiated TLS1.3 group“, sondern als `Peer Temp Key: X25519`. Danach wieder streng stellen: das Playbook **ohne** `-e` laufen lassen, die Variable im Playbook gilt wieder. Diskutieren: Wann ist der Rückfall in der Produktion sinnvoll, wann nicht? Und: Soll eine dauerhafte Änderung per `-e` passieren oder als Änderung der Variable im Playbook (mit Git-Commit)?
 
 **Feed-Status prüfen:** *Administration → Feed Status*. Alle vier Feeds (NVT, SCAP, CERT, GVMD_DATA) müssen den Status **Current** haben. Kontrolle auf der Kommandozeile:
 
@@ -590,14 +825,15 @@ services:
 
 ## Hands-on 7 – Autostart, Neustarttest, Sicherung
 
-Podman hat keinen Daemon, der nach einem Reboot Container wieder startet. Rootless übernimmt das ein **systemd-Benutzerdienst**: Er führt beim Booten `podman compose up -d` aus und stellt damit den kompletten Soll-Zustand her (Vorlage `material/greenbone/greenbone-compose.service`). Damit der Dienst ohne Anmeldung startet, braucht es `linger` (Hands-on 1, Schritt 2).
+> **Wozu?** Ein Scanner, der nach einem Stromausfall oder Patch-Neustart nicht von selbst wiederkommt, ist im Betrieb wertlos. Außerdem brauchen wir eine Sicherung der Datenbank mit Zielen, Aufgaben und Berichten.
+> **Was passiert?** Wir prüfen den Autostart-Dienst, den das Playbook angelegt hat, starten VM2 neu und schauen, ob der Stack ohne Anmeldung wieder hochkommt. Danach sichern wir die Datenbank mit `pg_dump` aus dem Container heraus.
+> **Erfolg erkennst du an:** Nach dem Reboot sind alle Container `Up`, `curl -skI https://127.0.0.1/` liefert `200`, und die Dump-Datei liegt in `~`.
+
+Podman hat keinen Daemon, der nach einem Reboot Container wieder startet. Rootless übernimmt das ein **systemd-Benutzerdienst**: Er führt beim Booten `podman compose up -d` aus und stellt damit den kompletten Soll-Zustand her. Das Playbook hat ihn aus der Vorlage `material/ansible/templates/greenbone-compose.service.j2` angelegt und eingeschaltet (Variable `gb_autostart`). Damit der Dienst ohne Anmeldung startet, braucht es `linger` (ebenfalls Playbook, Admin-Teil).
 
 ```bash
-mkdir -p ~/.config/systemd/user
-cp ~/material/greenbone/greenbone-compose.service ~/.config/systemd/user/
-systemctl --user daemon-reload
-systemctl --user enable greenbone-compose.service
-systemctl --user is-enabled podman.socket         # enabled (aus Hands-on 1)
+systemctl --user cat greenbone-compose.service    # die erzeugte Unit, oben "Ansible managed"
+systemctl --user is-enabled greenbone-compose.service podman.socket   # enabled, enabled
 sudo reboot                                       # Neustart selbst braucht sudo
 # nach dem Neustart (ca. 2 Minuten warten), wieder als schulung:
 systemctl --user status greenbone-compose.service --no-pager
@@ -634,6 +870,9 @@ Alternativ ganze Volumes: `podman volume export greenbone-community-edition_psql
 - [BSI TR-02102](https://www.bsi.bund.de/DE/Themen/Unternehmen-und-Organisationen/Standards-und-Zertifizierung/Technische-Richtlinien/TR-nach-Thema-sortiert/tr02102/tr02102_node.html) (DE/EN): Technische Richtlinie zu empfohlenen Verfahren und Schlüssellängen, inkl. TLS und SSH
 - [NIST FIPS 203 (ML-KEM)](https://csrc.nist.gov/pubs/fips/203/final) und [FIPS 204 (ML-DSA)](https://csrc.nist.gov/pubs/fips/204/final) (EN): die Post-Quanten-Standards
 - [EU: Post-Quanten-Kryptografie](https://digital-strategy.ec.europa.eu/de/policies/post-quantum-cryptography) (DE) und [EU-Roadmap zur Umstellung](https://digital-strategy.ec.europa.eu/en/library/coordinated-implementation-roadmap-transition-post-quantum-cryptography) (EN): Zeitplan 2026/2030/2035
+- [Ansible: Getting started](https://docs.ansible.com/ansible/latest/getting_started/index.html) (EN): Steuerknoten, Inventar, erstes Playbook
+- [Ansible: Playbook-Handbuch](https://docs.ansible.com/ansible/latest/playbook_guide/index.html) (EN): Plays, Variablen, Templates, Handler, Tags, `--check`/`--diff`
+- [Module von ansible.builtin](https://docs.ansible.com/ansible/latest/collections/ansible/builtin/index.html) (EN): `dnf`, `copy`, `template`, `systemd`, `get_url`, `lineinfile` mit allen Optionen
 - [nginx: ngx_http_ssl_module](https://nginx.org/en/docs/http/ngx_http_ssl_module.html) (EN): `ssl_protocols`, `ssl_ecdh_curve` und weitere TLS-Einstellungen
 - [OpenSSH: Post-Quantum Cryptography](https://www.openssh.org/pq.html) (EN): warum OpenSSH auf hybriden Schlüsselaustausch setzt
 
@@ -651,9 +890,13 @@ Alternativ ganze Volumes: `podman volume export greenbone-community-edition_psql
 10. Warum soll man rootless keine ganzen Netzbereiche mit einem TCP-Alive-Test scannen?
 11. Was bedeutet „harvest now, decrypt later“, und warum ist der Schlüsselaustausch dringender als die Signaturen?
 12. Was bewirken `ssl_protocols TLSv1.3` und `ssl_ecdh_curve X25519MLKEM768`, und wie weist du beides nach?
+13. Was heißt „idempotent“, und woran erkennst du es im Ergebnis eines Ansible-Laufs?
+14. Warum besteht das Playbook aus zwei Plays mit unterschiedlichem `become`? Was würde passieren, wenn der Benutzer-Teil mit `become: true` liefe?
+15. Du willst übergangsweise `X25519` erlauben. Wo änderst du das, und warum nicht direkt in `~/greenbone/compose.tls-pq.yaml` auf VM2?
 
 ## Tagesabschluss
 
 - Eselsbrücken zu Tag 6 wiederholen (Kapitel [Eselsbrücken](eselsbruecken.md))
+- Playbook-Änderungen des Tages (z. B. Variablen) sichern – in der Praxis als Git-Commit
 - Feed-Status „Current“ für alle Feeds sicherstellen (notfalls bis zum Morgen laufen lassen)
 - Tageslog, **Snapshot `t6-greenbone-podman`**

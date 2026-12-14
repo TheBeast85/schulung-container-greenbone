@@ -1,0 +1,214 @@
+# greenbone-podman.yml – Greenbone Community Edition rootless auf Podman einrichten (Tag 6)
+#
+# Läuft auf VM1 (Steuerknoten) und richtet VM2 (lab-podman) über SSH ein:
+#   cd ~/material/ansible
+#   ansible-playbook greenbone-podman.yml -K               # -K: fragt das sudo-Passwort von schulung auf VM2
+#   ansible-playbook greenbone-podman.yml -K --check --diff  # zweiter Lauf: zeigt nur, was sich ändern WÜRDE
+#
+# Einzelne Variablen für einen Lauf überschreiben (Beispiel Aufgabe 6.1, klassischer Rückfall):
+#   ansible-playbook greenbone-podman.yml -K -e gb_tls_groups=X25519MLKEM768:X25519
+#
+# Aufbau:
+#   Play 1  „Admin-Teil“     become: true   – Pakete, Linger, Port 443, Kryptorichtlinie, Prüfungen
+#   Play 2  „Benutzer-Teil“  become: false  – alles im Home von schulung, ohne sudo: Socket, Compose-Dateien,
+#                                             Autostart-Dienst, Images, Stack starten
+#
+# Nur ansible-core nötig (Module aus ansible.builtin), keine zusätzlichen Collections.
+
+- name: Admin-Teil – einmalige Vorbereitung mit root-Rechten
+  hosts: greenbone
+  become: true
+  tags: admin
+  force_handlers: true                 # sshd auch dann neu starten, wenn eine spätere Aufgabe scheitert
+
+  vars:
+    gb_user: "{{ ansible_user }}"
+    gb_https_port: 443                 # nginx im Greenbone-Stack lauscht im Container und auf dem Host auf 443
+    gb_crypto_policy: "DEFAULT:PQ"     # hybride Post-Quanten-Verfahren systemweit (curl, openssl, sshd)
+    gb_min_free_gb: 60                 # Images + Feed + Datenbank landen rootless unter /home
+
+  tasks:
+    - name: Paketquelle von Docker (nur für das Compose-Plugin, KEINE Docker-Engine)
+      ansible.builtin.yum_repository:
+        name: docker-ce-stable
+        description: Docker CE Stable - $basearch
+        baseurl: https://download.docker.com/linux/rhel/$releasever/$basearch/stable
+        gpgcheck: true
+        gpgkey: https://download.docker.com/linux/rhel/gpg
+        file: docker-ce
+
+    - name: Compose-Plugin installieren
+      ansible.builtin.dnf:
+        name: docker-compose-plugin
+        state: present
+
+    - name: Docker-Engine darf NICHT installiert sein (Konflikt mit Podman)
+      ansible.builtin.dnf:
+        name: docker-ce
+        state: absent
+
+    - name: Linger – Benutzerdienste laufen ohne Anmeldung und nach dem Booten
+      ansible.builtin.command: loginctl enable-linger {{ gb_user }}
+      args:
+        creates: /var/lib/systemd/linger/{{ gb_user }}
+
+    - name: Benutzer dürfen Ports ab {{ gb_https_port }} öffnen – dauerhaft (gilt nach jedem Booten)
+      ansible.builtin.copy:
+        dest: /etc/sysctl.d/90-greenbone-rootless.conf
+        content: "net.ipv4.ip_unprivileged_port_start={{ gb_https_port }}\n"
+        owner: root
+        group: root
+        mode: "0644"
+      when: gb_https_port | int < 1024
+
+    # Bewusst kein Handler: Bricht ein Lauf nach dem Kopieren ab, wäre die Datei beim nächsten Lauf
+    # schon da („ok“), der Handler würde nie ausgelöst und der Wert erst nach einem Neustart gelten.
+    # Darum: Ist-Wert lesen und nur bei Abweichung setzen (zustandsbasiert statt ereignisbasiert).
+    - name: Aktuellen Wert von net.ipv4.ip_unprivileged_port_start lesen
+      ansible.builtin.command: sysctl -n net.ipv4.ip_unprivileged_port_start
+      register: unpriv_port
+      changed_when: false
+      check_mode: false
+
+    - name: … und sofort setzen, ohne Neustart
+      ansible.builtin.command: sysctl -w net.ipv4.ip_unprivileged_port_start={{ gb_https_port }}
+      when: gb_https_port | int < 1024 and unpriv_port.stdout | int > gb_https_port | int
+
+    - name: UID-Bereich für den Benutzer in /etc/subuid und /etc/subgid vorhanden?
+      ansible.builtin.command: grep -q "^{{ gb_user }}:" /etc/subuid /etc/subgid
+      changed_when: false
+      check_mode: false
+
+    - name: Freien Platz unter /home ermitteln (dasselbe df wie von Hand)
+      ansible.builtin.command: df --output=avail -BG /home
+      register: home_free
+      changed_when: false
+      check_mode: false
+
+    - name: Genug Platz unter /home und genug CPU/RAM?
+      vars:
+        free_gb: "{{ home_free.stdout_lines[-1] | trim | regex_replace('G$', '') | int }}"
+      ansible.builtin.assert:
+        that:
+          - free_gb | int >= gb_min_free_gb
+          - ansible_facts.processor_vcpus >= 4
+          - ansible_facts.memtotal_mb >= 7000
+        fail_msg: >-
+          Zu wenig Ressourcen: {{ free_gb }} GB frei unter /home (mind. {{ gb_min_free_gb }}),
+          {{ ansible_facts.processor_vcpus }} vCPU (mind. 4), {{ ansible_facts.memtotal_mb }} MB RAM (mind. 8 GB).
+        success_msg: >-
+          {{ free_gb }} GB frei unter /home, {{ ansible_facts.processor_vcpus }} vCPU, {{ ansible_facts.memtotal_mb }} MB RAM
+
+    - name: Aktuelle Kryptorichtlinie lesen
+      ansible.builtin.command: update-crypto-policies --show
+      register: crypto_policy
+      changed_when: false
+      check_mode: false
+
+    - name: Kryptorichtlinie {{ gb_crypto_policy }} setzen
+      ansible.builtin.command: update-crypto-policies --set {{ gb_crypto_policy }}
+      when: crypto_policy.stdout != gb_crypto_policy
+      notify: sshd neu starten
+
+  handlers:
+    - name: sshd neu starten          # bestehende SSH-Verbindungen (auch die von Ansible) bleiben bestehen
+      ansible.builtin.systemd:
+        name: sshd
+        state: restarted
+
+
+- name: Benutzer-Teil – Greenbone rootless als schulung, ohne sudo
+  hosts: greenbone
+  become: false
+  tags: benutzer
+
+  vars:
+    # ── Die Eigenschaften des Stacks. Hier wird geändert, nicht in den Dateien auf VM2. ──
+    gb_user: "{{ ansible_user }}"
+    gb_project: greenbone-community-edition                  # Compose-Projekt = Präfix aller Container und Volumes
+    gb_dir: "{{ ansible_facts.user_dir }}/greenbone"          # /home/schulung/greenbone
+    gb_compose_url: https://greenbone.github.io/docs/latest/_static/compose.yaml
+    gb_tls_protocols: "TLSv1.3"                              # nur TLS 1.3
+    gb_tls_groups: "X25519MLKEM768"                          # nur hybrider Post-Quanten-Schlüsselaustausch
+    gb_autostart: true                                       # Benutzerdienst beim Booten starten
+    gb_compose: >-
+      podman compose -p {{ gb_project }} -f {{ gb_dir }}/compose.yaml -f {{ gb_dir }}/compose.tls-pq.yaml
+
+  # systemctl --user und podman brauchen das Laufzeitverzeichnis des Benutzers.
+  # default(''): Beim Faktensammeln selbst ist die UID noch unbekannt (z. B. bei --tags benutzer).
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.user_uid | default('') }}"
+
+  tasks:
+    - name: Podman-API-Socket des Benutzers (für den Provider docker-compose)
+      ansible.builtin.systemd:
+        name: podman.socket
+        scope: user
+        enabled: true
+        state: started
+
+    - name: Arbeitsverzeichnis {{ gb_dir }}
+      ansible.builtin.file:
+        path: "{{ gb_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Offizielle compose.yaml holen (nur, wenn sie noch fehlt – Updates von Hand, siehe Tag 7)
+      ansible.builtin.get_url:
+        url: "{{ gb_compose_url }}"
+        dest: "{{ gb_dir }}/compose.yaml"
+        mode: "0644"
+
+    - name: Ergänzung compose.tls-pq.yaml aus den Variablen erzeugen
+      ansible.builtin.template:
+        src: compose.tls-pq.yaml.j2
+        dest: "{{ gb_dir }}/compose.tls-pq.yaml"
+        mode: "0644"
+      notify: Stack aktualisieren
+
+    - name: Alias gb in ~/.bashrc
+      ansible.builtin.lineinfile:
+        path: "{{ ansible_facts.user_dir }}/.bashrc"
+        regexp: "^alias gb="
+        line: "alias gb='{{ gb_compose }}'"
+
+    - name: Verzeichnis für Benutzerdienste
+      ansible.builtin.file:
+        path: "{{ ansible_facts.user_dir }}/.config/systemd/user"
+        state: directory
+        mode: "0755"
+
+    - name: Autostart-Dienst greenbone-compose.service
+      ansible.builtin.template:
+        src: greenbone-compose.service.j2
+        dest: "{{ ansible_facts.user_dir }}/.config/systemd/user/greenbone-compose.service"
+        mode: "0644"
+
+    - name: Images ziehen – nur fehlende (beim ersten Mal ca. 9 GB, dauert)
+      ansible.builtin.shell: |
+        set -o pipefail
+        {{ gb_compose }} config --images | sort -u | while read -r img; do
+          podman image exists "$img" && continue
+          podman pull -q "$img" >/dev/null || exit 1
+          echo "gezogen: $img"
+        done
+      args:
+        executable: /bin/bash
+      register: gb_pull
+      changed_when: "'gezogen:' in gb_pull.stdout"
+      when: not ansible_check_mode     # async geht nicht im Probelauf (--check); ziehen würde ohnehin nichts „prüfen“
+      async: 7200
+      poll: 30
+
+    - name: Stack starten und Autostart einschalten
+      ansible.builtin.systemd:
+        name: greenbone-compose.service
+        scope: user
+        daemon_reload: true
+        enabled: "{{ gb_autostart }}"
+        state: started
+
+  handlers:
+    - name: Stack aktualisieren      # erzeugt nur geänderte Container neu (hier nginx-tls-pq und nginx)
+      ansible.builtin.command: "{{ gb_compose }} up -d"
+      changed_when: true

@@ -85,6 +85,9 @@ Befehle vergisst man, Bilder und Sprüche nicht. Die Sammlung ist nach Kurstagen
 | Netzwerkmodi | **„bridge = eigenes Zimmer mit Tür, host = WG ohne Wände, none = Einzelzelle.“** |
 | `ip_forward = 1` | **„Ohne Weiterleiten ist der Host eine Sackgasse.“** |
 | `ssh -L 8443:127.0.0.1:443 vm` | **„L wie lokal: Mein Port 8443 führt zu 127.0.0.1:443, gesehen von der anderen Seite.“** Die Zieladresse liest die VM, nicht mein Laptop. |
+| `--internal` | **„Labor hinter Glas.“** Drinnen reden alle miteinander, nach draußen gibt es keinen Weg. Der richtige Ort, um etwas isoliert zu testen. |
+| Route statt NAT (`gateway_mode_ipv4=routed`) | **„Wegweiser statt Maske.“** Der Arbeitsplatz bekommt einen Wegweiser (Route) zur VM, die VM leitet weiter, niemand wird maskiert. Durch kommt trotzdem nur, wer eine **veröffentlichte** Tür (`-p 80`) hat. |
+| `route add <netz> mask <maske> <gateway>` | **„Wohin – wie groß – über wen.“** |
 | `tcpdump -ni any port 8080` | **„n = keine Namen, i = welches Interface“**. `any` = alle Karten auf einmal. |
 
 ---
@@ -122,6 +125,12 @@ Befehle vergisst man, Bilder und Sprüche nicht. Die Sammlung ist nach Kurstagen
 | `ssl_protocols TLSv1.3;` + `ssl_ecdh_curve X25519MLKEM768;` | **„Nur noch die neue Tür, nur noch mit dem neuen Schloss.“** TLS 1.3 als einziges Protokoll, der hybride Austausch als einziges Verfahren. |
 | Wer ist von außen erreichbar? | **„Nur nginx hat eine Haustür.“** Alle anderen Container haben keinen veröffentlichten Port. |
 | Exit-Codes 0 / 137 / 143 | **„0 = fertig, 128 + Signal = abgeschossen.“** 137 = 128 + 9 (SIGKILL, **„neun ist tot“**), 143 = 128 + 15 (SIGTERM, **„fünfzehn fragt höflich“**). Exit 0 ist bei Einmal-Containern wie `gpg-data` normal. |
+| Ansible | **„Kochrezept statt Erinnerung.“** Das Playbook ist das Rezept, Ansible der Koch, der es auf jeder VM gleich kocht. |
+| Idempotent | **„Zweimal drücken schadet nicht.“** Der zweite Lauf meldet `changed=0`, wenn schon alles stimmt. |
+| `--check --diff` | **„Erst gucken, dann kochen.“** |
+| `-K` und `become` | **„Groß-K fragt nach dem Schlüssel.“** Das sudo-Passwort für die Tasks mit `become: true`. |
+| Handler | **„Der Handler kommt nur, wenn sich was geändert hat.“** Und nur am Ende eines erfolgreichen Plays. |
+| Template statt Handänderung | **„Wer auf VM2 von Hand ändert, malt auf eine Tafel, die Ansible beim nächsten Lauf wieder abwischt.“** |
 | Feed-Update von Hand | **„Laden, tauschen, Scanner wecken, warten bis er satt ist.“** `pull` → `up -d --no-deps` → `restart ospd-openvas openvasd` → warten auf „Finished loading VTs“. |
 | `currently_syncing` | **„Kein Scan, solange gvmd noch frisst.“** |
 

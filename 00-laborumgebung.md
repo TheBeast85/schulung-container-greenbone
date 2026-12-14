@@ -6,7 +6,7 @@
 
 | VM | Name | vCPU | RAM | Disk | Zweck |
 |---|---|---|---|---|---|
-| VM1 | `lab-docker` | 4 | 8 GB (besser 12) | 80 GB | Tag 1–4: Linux, Docker, k3s, Greenbone unter Docker, **Scan-Ziel** |
+| VM1 | `lab-docker` | 4 | 8 GB (besser 12) | 80 GB | Tag 1–4: Linux, Docker, k3s, Greenbone unter Docker, **Scan-Ziel**; Tag 6: **Ansible-Steuerknoten** für VM2 |
 | VM2 | `lab-podman` | 4 | 8 GB (besser 12) | 80 GB | Tag 5–7: Podman, Greenbone CE auf Podman |
 
 Greenbone Community Edition braucht **mindestens 2 CPU / 4 GB RAM / 20 GB**, empfohlen **4 CPU / 8 GB / 60 GB**. Mit weniger RAM bricht das Laden des Feeds oder ein Scan ab (OOM).
@@ -69,5 +69,7 @@ Snapshot-Plan (vom TN am Ende jedes Tages):
 - [ ] VM1 angelegt (leer, ISO eingelegt), VM2 angelegt
 - [ ] Host-Only-Netz 192.168.56.0/24 vorhanden, Host hat 192.168.56.1
 - [ ] Internetzugang der VMs geprüft (Proxy? Dann Proxy-Konfiguration für dnf **und** Docker/Podman vorbereiten)
+- [ ] VM1 erreicht VM2 per SSH (Port 22 im Labornetz), `ansible-core` ist aus den Standard-Paketquellen installierbar (Tag 6)
+- [ ] Am Arbeitsplatz dürfen TN eine Route setzen (Windows: Administrator-PowerShell, Tag 4, Hands-on 3f)
 - [ ] Zugriff auf `registry.community.greenbone.net`, `docker.io`, `quay.io`, `download.docker.com`, `get.k3s.io` nicht durch Firmen-Proxy/Firewall blockiert
 - [ ] Ordner `material/` dieser Schulung auf einem USB-Stick oder per Git/SCP bereitstellbar

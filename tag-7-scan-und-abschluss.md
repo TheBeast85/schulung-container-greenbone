@@ -31,6 +31,10 @@
 
 ## Vorab-Kontrolle (09:00)
 
+> **Wozu?** Ein Scan dauert. Wer vorher prüft, ob Stack, Feed und Ziel bereit sind, verliert keine Stunde mit einem Scan, der ins Leere läuft.
+> **Was passiert?** Auf VM2 den Zustand des Stacks und den Weg vom Scanner-Container zum Ziel prüfen, auf VM1 die Ziel-Container.
+> **Erfolg erkennst du an:** Alle Greenbone-Dienste laufen, der Feed ist aktuell, und vom Scanner aus sind die Ports 22, 8080 und 6379 auf VM1 offen.
+
 Auf **VM2**:
 
 ```bash
@@ -48,6 +52,10 @@ docker ps --filter label=kurs.rolle=scan-ziel --format 'table {{.Names}}\t{{.Ima
 In der Oberfläche (Tunnel `ssh -L 8443:127.0.0.1:443 schulung@192.168.56.20`, Browser `https://127.0.0.1:8443`): *Administration → Feed Status* zeigt überall **Current**.
 
 ## Hands-on 1 – Portliste, Ziel, Aufgabe
+
+> **Wozu?** Ein Scan ist nur so gut wie seine Einstellungen: Welche Ports, welche Adresse, welcher Alive-Test, welche Scan-Konfiguration.
+> **Was passiert?** Eine eigene kleine Portliste, ein Ziel mit begründeten Einstellungen und eine Aufgabe anlegen.
+> **Erfolg erkennst du an:** Die Aufgabe steht startbereit in der Liste und verweist auf das richtige Ziel und die eigene Portliste.
 
 ### Portliste
 
@@ -85,6 +93,10 @@ Die Standardliste „All IANA assigned TCP“ enthält 8080 und 6379. Zum Üben 
 Speichern.
 
 ## Hands-on 2 – Scan starten und beobachten
+
+> **Wozu?** Hier kommt die Woche zusammen: Container-Logs, Ressourcen und Netzwerk-Mitschnitt zeigen, was ein Scanner wirklich tut.
+> **Was passiert?** Den Scan starten und in drei Fenstern zusehen: Scanner-Logs auf VM2, Ressourcen auf VM2, eingehende Pakete am Ziel auf VM1.
+> **Erfolg erkennst du an:** Am Ziel kommen Pakete mit der Absender-IP von VM2 an, und die Aufgabe erreicht `Done`.
 
 In der Task-Liste auf **Start** (▶) klicken. Status: *Requested → Queued → 1 % … → Done*. Bei der kleinen Portliste dauert das ca. 10–30 Minuten.
 
@@ -125,6 +137,10 @@ Fragen an den TN während des Scans:
 **Wichtig:** Ein Scan ist eine Momentaufnahme. Kein Befund heißt nicht „sicher“, sondern „nichts gefunden mit diesen Tests, Ports und Rechten“.
 
 ## Hands-on 3 – Bericht auswerten
+
+> **Wozu?** Ein Bericht ist erst nützlich, wenn man ihn lesen, Befunde nachprüfen und Fehlalarme erkennen kann.
+> **Was passiert?** Befunde nach Schweregrad sortieren, mit den erwarteten Befunden vergleichen, zwei Befunde ohne Ausnutzung von Hand bestätigen und den Bericht exportieren.
+> **Erfolg erkennst du an:** Du kannst die Apache- und Redis-Befunde mit `curl` bzw. `redis-cli` bestätigen und den Bericht als Datei vorzeigen.
 
 *Scans → Reports* → neuester Bericht → Reiter **Results**, nach Severity sortieren.
 
@@ -168,6 +184,10 @@ Die CVE-Beschreibungen liest der TN in der Oberfläche (*SecInfo → CVEs*, dort
 Oben im Bericht **Download** → Format „PDF“ bzw. „Anonymous XML“/„CSV Results“. Kurz besprechen, wer in der Praxis welches Format braucht (Management: PDF, Ticketsystem: CSV/XML).
 
 ## Hands-on 4 – Patchen, Re-Scan, Delta-Bericht
+
+> **Wozu?** Scannen allein macht nichts sicherer. Der Kreislauf finden, beheben, erneut prüfen ist der eigentliche Zweck.
+> **Was passiert?** Auf VM1 das Ziel mit einer Compose-Ergänzung aktualisieren (neuer Apache, weniger Preisgabe, Redis mit Passwort), erneut scannen und beide Berichte vergleichen.
+> **Erfolg erkennst du an:** Der Delta-Bericht zeigt die Apache- und Redis-Befunde als behoben.
 
 Auf **VM1** wird das Ziel mit einem **Override-Compose-File** aktualisiert (`material/ziel/compose.patch.yaml`):
 
@@ -215,6 +235,10 @@ docker compose -f compose.yaml up -d --build --force-recreate --renew-anon-volum
 Ohne `--renew-anon-volumes` bleibt `ziel-redis` in einer Neustart-Schleife hängen (`docker logs ziel-redis` → „Can't handle RDB format version 12“). Grund: Das Redis-Image legt `/data` als **anonymes Volume** an. Compose übernimmt dieses Volume beim Neuerzeugen des Containers, und Redis 5 kann die Datei, die Redis 7.4 dort geschrieben hat, nicht lesen. Lehre: Auch Volumes, die man nie angelegt hat, überleben einen Container. Bei einem Downgrade müssen sie bewusst verworfen werden.
 
 ## Hands-on 5 – Betrieb
+
+> **Wozu?** Ein Scanner im Dauerbetrieb braucht einen aktuellen Feed, Software-Updates, eine Kommandozeile für Automatisierung und Ordnung.
+> **Was passiert?** Das Feed-Update erst von Hand, dann per Skript und als Bonus täglich per Timer, dazu Stack-Update, GMP über `gvm-tools` und Aufräumen.
+> **Erfolg erkennst du an:** Der Feed-Status zeigt neue Versionen, das Skript läuft ohne Fehler durch, und `gvm-tools` liefert Antworten von gvmd.
 
 ### Feed-Update (der TN führt es selbst durch)
 
@@ -350,6 +374,10 @@ docker image prune                       # VM1
 ```
 
 ## Abschlussprüfung (praktisch, ca. 60 min, TN arbeitet allein)
+
+> **Wozu?** Zeigen, dass du den Scanner ohne Anleitung aufsetzen, prüfen und bedienen kannst.
+> **Was passiert?** VM2 wird auf einen Snapshot zurückgesetzt; du arbeitest die Aufgaben der Tabelle selbstständig ab.
+> **Erfolg erkennst du an:** Jede Aufgabe ist mit einem Befehl oder einer Bildschirmansicht belegt.
 
 Der Trainer setzt VM2 auf den Snapshot `t5-podman` zurück (Podman installiert, kein Greenbone). Wegen der Feed-Ladezeit gibt es alternativ den Snapshot `t6-greenbone-podman`, dann entfallen die Aufgaben 1–3 und werden mündlich erklärt.
 
