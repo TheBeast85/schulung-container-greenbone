@@ -2591,12 +2591,23 @@ sudo FORCE=1 GMP_PASSWORD='Labor-Greenbone-2026!' bash /opt/greenbone/feed-updat
 
 Ohne `GMP_PASSWORD` funktioniert das Skript auch. Es zeigt dann nur keine Versionen an und wartet nicht auf die Übernahme durch gvmd.
 
-#### Teil C – automatisch jede Woche (Bonus)
+#### Teil C – automatisch jeden Tag (Bonus)
 
-Vorlagen: `material/greenbone/greenbone-feed-update.service` und `.timer` (Sonntag 03:00). Die Installationsschritte stehen im Kopf der `.timer`-Datei. Danach:
+Vorlagen: `material/greenbone/greenbone-feed-update.service` und `.timer` (täglich 03:00, `OnCalendar=*-*-* 03:00:00`). Die Installationsschritte stehen im Kopf der `.timer`-Datei. `Persistent=true` sorgt dafür, dass ein verpasster Lauf (VM war um 03:00 aus) direkt nach dem nächsten Start nachgeholt wird.
+
+> **03:00 nach welcher Uhr?** systemd nimmt die Zeitzone der VM. Bei der grafischen Installation ist das meist Europe/Berlin, Cloud-Images stehen dagegen auf UTC (dann liefe der Timer um 04:00 bzw. im Sommer um 05:00 deutscher Zeit). Prüfen und ggf. umstellen:
+>
+> ```bash
+> timedatectl | grep 'Time zone'
+> sudo timedatectl set-timezone Europe/Berlin
+> ```
+
+> **Keine Scans um 03:00 planen.** Gibt es neue Feed-Daten, startet das Skript `ospd-openvas` neu, ein laufender Scan würde dabei abgebrochen. Zeitpläne für Scans daher frühestens ab ca. 04:00 legen.
+
+Danach:
 
 ```bash
-systemctl list-timers greenbone-feed-update.timer
+systemctl list-timers greenbone-feed-update.timer        # NEXT: morgen 03:00
 sudo systemctl start greenbone-feed-update.service     # sofort einmal auslösen
 journalctl -u greenbone-feed-update.service -f          # Protokoll
 ```
@@ -2991,7 +3002,7 @@ scp -r material schulung@192.168.56.20:~/     # VM2, Tag 5
 | `podman/kursweb.container` | 5 | Quadlet-Beispiel (systemd-Autostart) |
 | `greenbone/gb-status.sh` | 6, 7 | Kurzstatus des Greenbone-Stacks (Docker oder Podman) |
 | `greenbone/feed-update.sh` | 7 | Feed-Update mit Schutzprüfungen (lädt Scanner gerade? übernimmt gvmd noch?) |
-| `greenbone/greenbone-feed-update.service/.timer` | 7 | Bonus: wöchentliches automatisches Feed-Update |
+| `greenbone/greenbone-feed-update.service/.timer` | 7 | Bonus: tägliches automatisches Feed-Update um 03:00 |
 | `greenbone/greenbone-compose.service` | 6 | Bonus: Stack als systemd-Dienst |
 | `scripts/container-uebersicht.sh` | ab 2 | Überblick über alle Container (Docker, Podman root + Benutzer, Kubernetes) |
 
@@ -3539,7 +3550,7 @@ TimeoutStartSec=4h
 ## material/greenbone/greenbone-feed-update.timer
 
 ```text
-# Wöchentliches Feed-Update, Sonntag 03:00 (Tag 7, Bonus)
+# Tägliches Feed-Update, jeden Tag um 03:00 (Tag 7, Bonus)
 # Installation:
 #   sudo cp feed-update.sh /opt/greenbone/
 #   sudo cp greenbone-feed-update.service greenbone-feed-update.timer /etc/systemd/system/
@@ -3551,11 +3562,10 @@ TimeoutStartSec=4h
 #   systemctl list-timers greenbone-feed-update.timer
 #   journalctl -u greenbone-feed-update.service      (Protokoll des letzten Laufs)
 [Unit]
-Description=Wöchentliches Greenbone-Feed-Update
+Description=Tägliches Greenbone-Feed-Update (03:00)
 
 [Timer]
-OnCalendar=Sun *-*-* 03:00:00
-RandomizedDelaySec=30min
+OnCalendar=*-*-* 03:00:00
 Persistent=true
 
 [Install]

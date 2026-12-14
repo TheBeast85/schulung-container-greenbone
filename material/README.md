@@ -15,7 +15,7 @@ scp -r material schulung@192.168.56.20:~/     # VM2, Tag 5
 | `podman/kursweb.container` | 5 | Quadlet-Beispiel (systemd-Autostart) |
 | `greenbone/gb-status.sh` | 6, 7 | Kurzstatus des Greenbone-Stacks (Docker oder Podman) |
 | `greenbone/feed-update.sh` | 7 | Feed-Update mit Schutzprüfungen (lädt Scanner gerade? übernimmt gvmd noch?) |
-| `greenbone/greenbone-feed-update.service/.timer` | 7 | Bonus: wöchentliches automatisches Feed-Update |
+| `greenbone/greenbone-feed-update.service/.timer` | 7 | Bonus: tägliches automatisches Feed-Update um 03:00 |
 | `greenbone/greenbone-compose.service` | 6 | Bonus: Stack als systemd-Dienst |
 | `scripts/container-uebersicht.sh` | ab 2 | Überblick über alle Container (Docker, Podman root + Benutzer, Kubernetes) |
 

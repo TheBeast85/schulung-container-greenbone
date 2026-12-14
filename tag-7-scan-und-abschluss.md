@@ -291,12 +291,23 @@ sudo FORCE=1 GMP_PASSWORD='Labor-Greenbone-2026!' bash /opt/greenbone/feed-updat
 
 Ohne `GMP_PASSWORD` funktioniert das Skript auch. Es zeigt dann nur keine Versionen an und wartet nicht auf die Übernahme durch gvmd.
 
-#### Teil C – automatisch jede Woche (Bonus)
+#### Teil C – automatisch jeden Tag (Bonus)
 
-Vorlagen: `material/greenbone/greenbone-feed-update.service` und `.timer` (Sonntag 03:00). Die Installationsschritte stehen im Kopf der `.timer`-Datei. Danach:
+Vorlagen: `material/greenbone/greenbone-feed-update.service` und `.timer` (täglich 03:00, `OnCalendar=*-*-* 03:00:00`). Die Installationsschritte stehen im Kopf der `.timer`-Datei. `Persistent=true` sorgt dafür, dass ein verpasster Lauf (VM war um 03:00 aus) direkt nach dem nächsten Start nachgeholt wird.
+
+> **03:00 nach welcher Uhr?** systemd nimmt die Zeitzone der VM. Bei der grafischen Installation ist das meist Europe/Berlin, Cloud-Images stehen dagegen auf UTC (dann liefe der Timer um 04:00 bzw. im Sommer um 05:00 deutscher Zeit). Prüfen und ggf. umstellen:
+>
+> ```bash
+> timedatectl | grep 'Time zone'
+> sudo timedatectl set-timezone Europe/Berlin
+> ```
+
+> **Keine Scans um 03:00 planen.** Gibt es neue Feed-Daten, startet das Skript `ospd-openvas` neu, ein laufender Scan würde dabei abgebrochen. Zeitpläne für Scans daher frühestens ab ca. 04:00 legen.
+
+Danach:
 
 ```bash
-systemctl list-timers greenbone-feed-update.timer
+systemctl list-timers greenbone-feed-update.timer        # NEXT: morgen 03:00
 sudo systemctl start greenbone-feed-update.service     # sofort einmal auslösen
 journalctl -u greenbone-feed-update.service -f          # Protokoll
 ```
