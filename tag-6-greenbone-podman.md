@@ -9,6 +9,7 @@
 - einen typischen Start-Fehler (Volume-Rechte, Startreihenfolge) an den Logs erkennen und beheben
 - den Stack von außen sicher erreichen (SSH-Tunnel), Admin-Passwort setzen, Feed-Status prüfen
 - Autostart nach Reboot einrichten, Ressourcen und Container im Blick behalten
+- erklären, wie die Greenbone-Container miteinander reden (Unix-Sockets, Netz mit DNS-Namen, gemeinsame Volumes) und es am laufenden Stack nachweisen
 - Netzwerk und NAT unter Podman/netavark nachweisen und mit Docker vergleichen
 - die Erreichbarkeit des Ziels auf VM1 aus dem Scanner-Container heraus prüfen
 
@@ -22,10 +23,10 @@
 | 10:30 | Hands-on 3: Fehlerbild „gvmd startet nicht“ – Diagnose (geführt) |
 | 11:15 | Hands-on 4: Überblick: Container, Volumes, Netz, Ressourcen |
 | 12:00 | Mittag |
-| 13:00 | Hands-on 5: Netzwerk und NAT unter Podman, Scanner → Ziel |
-| 13:45 | Hands-on 6: Zugriff per SSH-Tunnel, Passwort, Feed-Status |
-| 14:30 | Hands-on 7: Autostart, Neustarttest, Sicherung |
-| 15:30 | Puffer: Feed-Wartezeit, Wiederholung, Vorbereitung Tag 7 |
+| 13:00 | Theorie + Hands-on 4b: Wie die Greenbone-Container miteinander reden |
+| 13:45 | Hands-on 5: Netzwerk und NAT unter Podman, Scanner → Ziel |
+| 14:30 | Hands-on 6: Zugriff per SSH-Tunnel, Passwort, Feed-Status |
+| 15:15 | Hands-on 7: Autostart, Neustarttest, Sicherung |
 | 16:00 | Kontrollfragen, **Snapshot `t6-greenbone-podman`** (mit geladenem Feed!) |
 
 ---
@@ -182,6 +183,135 @@ sudo podman system df
 - im `pg-gvm`-Container als Benutzer `postgres` und liste die Datenbanken (`psql -l`)
 - im `redis-server`-Container: Gibt es eine Shell? Welche?
 
+## Theorie – Wie die Greenbone-Container miteinander reden (25 min)
+
+Der Stack besteht aus rund 20 Containern. Jeder macht genau eine Sache, und erst zusammen ergeben sie einen Schwachstellenscanner. Dabei nutzen sie **drei verschiedene Wege**, miteinander zu reden:
+
+| Weg | Bild | Wie es technisch funktioniert | Wer nutzt ihn? |
+|---|---|---|---|
+| **Unix-Socket** in einem gemeinsamen Volume | **Briefkasten** | Ein Dienst legt eine Socket-Datei an (`ls -l` zeigt ein `s` vorne). Das Volume ist in zwei Containern eingehängt, beide sehen **dieselbe Datei**. Wer schreiben darf, kann über diese Datei mit dem Dienst sprechen, ganz ohne IP-Adresse und Port. | gsad → gvmd, gvmd → PostgreSQL, gvmd → ospd-openvas, openvas → redis |
+| **Netz** mit DNS-Namen | **Telefon** | Alle Container hängen im Compose-Netz `greenbone-community-edition_default` (10.89.0.0/24). Der eingebaute DNS-Dienst (Podman: `aardvark-dns`, Docker: `127.0.0.11`) übersetzt Servicenamen wie `gsad` in die aktuelle IP. | nginx → gsad (HTTP, Port 9392), openvas → openvasd (HTTP, Port 80) |
+| **Gemeinsames Volume** mit Dateien | **Schwarzes Brett** | Ein Container schreibt Dateien in ein Volume, ein anderer liest sie. Keine Verbindung, kein Protokoll, nur Dateien. | Feed-Container → gvmd und ospd-openvas, gsa → nginx |
+
+Dazu kommen **zwei Wege nach draußen**, beide über NAT (Tag 4): der Browser **herein** zu nginx (DNAT auf `127.0.0.1:443`, erreichbar per SSH-Tunnel) und der Scanner **hinaus** zum Ziel (MASQUERADE).
+
+### Das Gesamtbild
+
+```
+  Laptop: Browser https://127.0.0.1:8443
+        │  SSH-Tunnel (Tag 4)
+════════╪═══════════════════════  VM2 lab-podman  ══════════════════════════════════════════
+        ▼  127.0.0.1:443 ──DNAT──►
+   ┌─────────┐        Dateien      ┌─────┐
+   │  nginx  │◄─── gsa_data_vol ───│ gsa │   (bringt die Web-Oberfläche als HTML/JS-Dateien mit)
+   └────┬────┘                     └─────┘
+        │ ☎ HTTP  gsad:9392
+        ▼
+   ┌─────────┐
+   │  gsad   │   übersetzt Klicks im Browser in GMP-Befehle
+   └────┬────┘
+        │ ✉ GMP (XML)   /run/gvmd/gvmd.sock                     (Volume gvmd_socket_vol)
+        ▼
+   ┌─────────┐  ✉ SQL  /var/run/postgresql   ┌────────┐
+   │  gvmd   │──────────────────────────────►│ pg-gvm │  Aufgaben, Ziele, Berichte
+   └────┬────┘        (psql_socket_vol)      └────────┘
+        │ ▲ Dateien: scap_data_vol, cert_data_vol, data_objects_vol ◄── Feed-Container
+        │ ✉ OSP (XML)   /run/ospd/ospd-openvas.sock             (Volume ospd_openvas_socket_vol)
+        ▼
+   ┌────────────────────────────────┐  ✉ /run/redis/redis.sock  ┌──────────────┐
+   │ ospd-openvas                   │──────────────────────────►│ redis-server │
+   │   └─ startet den Prozess       │      (redis_socket_vol)   └──────────────┘
+   │      openvas = der Scanner     │
+   └───┬──────────────────────┬─────┘
+       │ ▲ Dateien: vt_data_vol (NVTs) ◄── vulnerability-tests
+       │                      │ ☎ HTTP  openvasd:80   ┌──────────┐
+       │                      └──────────────────────►│ openvasd │◄── notus_data_vol ◄── notus-data
+       │                                              └──────────┘
+       │ Pakete an 192.168.56.10 ──MASQUERADE──►
+═══════╪════════════════════════════════════════════════════════════════════════════════════
+       ▼
+  VM1 lab-docker: sieht als Absender 192.168.56.20
+```
+
+### Ein Scan von Anfang bis Ende
+
+1. Du klickst in der Oberfläche auf **Start**. Der Browser schickt eine HTTPS-Anfrage durch den SSH-Tunnel an `127.0.0.1:443` auf VM2. netavark leitet sie per **DNAT** an den nginx-Container weiter.
+2. **nginx** liefert die Oberfläche selbst als Dateien aus (aus `gsa_data_vol`). Alles unter `/gmp`, `/login` und `/logout` reicht nginx per HTTP an **`gsad:9392`** weiter. Den Namen `gsad` löst der DNS-Dienst des Compose-Netzes auf.
+3. **gsad** übersetzt die Anfrage in einen GMP-Befehl, hier `<start_task task_id="…"/>`, und schreibt ihn in den Socket **`/run/gvmd/gvmd.sock`**.
+4. **gvmd** ist das Gehirn. Er liest Aufgabe, Ziel und Portliste aus **PostgreSQL** (über den Socket in `/var/run/postgresql`) und schickt per **OSP** den Befehl `<start_scan>` an **`/run/ospd/ospd-openvas.sock`**.
+5. **ospd-openvas** startet im **selben Container** den Prozess **`openvas`**, den eigentlichen Scanner. openvas liest die Prüfroutinen (NVTs) als Dateien aus `vt_data_vol` und führt seine Arbeitsdaten („Wissensbasis“) in **redis** über `/run/redis/redis.sock`.
+6. openvas schickt Pakete an das Ziel. Sie verlassen den Container über die Bridge `podman1`, netavark ersetzt per **MASQUERADE** die Container-IP durch die IP von VM2. Darum braucht ospd-openvas die Rechte `NET_RAW` und `NET_ADMIN` (siehe `compose.yaml`).
+7. Für Prüfungen anhand installierter Paketversionen (Notus, nur bei Scans mit Anmeldedaten) fragt openvas per HTTP **`openvasd:80`**.
+8. Die Ergebnisse landen in redis. ospd-openvas sammelt sie ein, gvmd fragt regelmäßig per OSP nach (`<get_scans>`) und speichert sie in PostgreSQL.
+9. Öffnest du den Bericht, läuft der Weg rückwärts: Browser → nginx → gsad → gvmd → PostgreSQL.
+
+### Warum so viele Sockets und so wenige Ports?
+
+- **Kein Port, keine Angriffsfläche:** Ein Unix-Socket ist nur im Dateisystem sichtbar. Von außen und aus dem Compose-Netz kommt niemand heran, der das Volume nicht eingehängt hat.
+- **Dateirechte sind die Zugangskontrolle:** Wer den Socket öffnen darf, regeln Besitzer und Rechte der Datei. Das ist dieselbe Logik wie bei `chmod` an Tag 1.
+- **Schnell:** Kein TCP, keine Prüfsummen, keine Umwege über die Bridge.
+- **Nachteil:** Alle beteiligten Container müssen **auf demselben Host** laufen und das **Volume mit passenden Rechten** teilen. Genau das ging in Hands-on 3 schief: `gvmd_socket_vol` gehörte `root`, gvmd läuft als Benutzer `gvmd` (UID 1001) und konnte dort weder PID-Datei noch Socket anlegen.
+
+**Merke:** In den Containern stehen unterschiedliche Benutzernamen vor derselben Datei (in gvmd `gvmd`, in ospd-openvas `ospd-openvas`). Für den Kernel zählt nur die **Nummer** (UID 1001). Namen kommen aus der `/etc/passwd` des jeweiligen Images.
+
+---
+
+## Hands-on 4b – Die Verbindungen nachweisen
+
+Alles hier ist nur Lesen, am Stack ändert sich nichts. `gb` ist der Alias aus Hands-on 1.
+
+**1. Die Briefkästen: vier Socket-Volumes**
+
+```bash
+sudo podman volume ls --filter name=socket
+gb exec -T gvmd ls -l /run/gvmd /run/ospd            # srw-rw-rw- … gvmd.sock, ospd-openvas.sock
+gb exec -T gvmd ls -la /var/run/postgresql | grep PGSQL   # .s.PGSQL.5432 = Socket von PostgreSQL
+gb exec -T ospd-openvas ls -l /run/redis              # redis.sock
+```
+
+Dieselbe Datei in zwei Containern: Die Inode-Nummer (erste Spalte) ist gleich, die Benutzernamen sind verschieden, die UID ist gleich.
+
+```bash
+gb exec -T gvmd         ls -li /run/ospd/ospd-openvas.sock
+gb exec -T ospd-openvas ls -li /run/ospd/ospd-openvas.sock
+gb exec -T ospd-openvas ls -ln /run/ospd/ospd-openvas.sock   # -n: Nummern statt Namen
+```
+
+**2. Wer spricht mit welchem Socket?**
+
+```bash
+gb exec -T -u gvmd gvmd gvmd --get-scanners 2>/dev/null
+#   08b69003-…  OpenVAS  /run/ospd/ospd-openvas.sock  0  OpenVAS Default   ← so findet gvmd den Scanner
+gb exec -T -u gvmd gvmd psql -d gvmd -Atc 'select count(*) from nvts;'
+#   Anzahl der NVTs, die gvmd kennt. psql spricht über den Socket mit dem Container pg-gvm.
+gb exec -T redis-server redis-cli -s /run/redis/redis.sock ping       # PONG
+gb exec -T redis-server redis-cli -s /run/redis/redis.sock info keyspace
+#   db1, db2 … mit hunderttausenden Schlüsseln: die geladenen VTs. Darum braucht redis so viel RAM.
+```
+
+**3. Die Telefonleitungen: Netz und DNS**
+
+```bash
+gb exec -T nginx grep -A2 '^upstream' /etc/nginx/conf.d/default.conf   # server gsad:9392;
+gb exec -T nginx getent hosts gsad                    # 10.89.0.x  gsad
+gb exec -T nginx grep nameserver /etc/resolv.conf     # Gateway des Netzes = aardvark-dns
+gb exec -T ospd-openvas cat /etc/openvas/openvas.conf # openvasd_server = http://openvasd:80
+gb exec -T ospd-openvas bash -c 'timeout 3 bash -c "</dev/tcp/openvasd/80" && echo "openvasd:80 erreichbar"'
+```
+
+**4. Nur eine Haustür**
+
+```bash
+sudo podman ps --format '{{.Names}}\t{{.Ports}}' | grep -- '->'
+#   …-nginx-1   127.0.0.1:443->443/tcp, 127.0.0.1:9392->9392/tcp     ← nur nginx ist veröffentlicht
+```
+
+**Aufgabe 4b.1:** Zeichne das Gesamtbild aus dem Gedächtnis auf ein Blatt: alle Container mit Pfeilen, an jedem Pfeil Briefkasten ✉, Telefon ☎ oder Brett (Dateien). Vergleiche danach mit der Vorlage.
+
+**Aufgabe 4b.2 (Gedankenexperiment, nicht ausführen):** Was fällt aus, wenn jeweils **einer** dieser Container steht: `nginx`, `gsad`, `gvmd`, `pg-gvm`, `ospd-openvas`, `redis-server`? Laufen bereits gestartete Scans weiter?
+
+**Aufgabe 4b.3:** Warum kann man gvmd und ospd-openvas in dieser Compose-Datei **nicht** auf zwei verschiedene VMs verteilen, ohne etwas umzubauen?
+
 ## Hands-on 5 – Netzwerk und NAT unter Podman
 
 ```bash
@@ -313,6 +443,19 @@ ls -lh ~/gvmd-*.dump
 
 Alternativ ganze Volumes: `sudo podman volume export greenbone-community-edition_psql_data_vol > psql.tar` (nur bei gestopptem Stack konsistent).
 
+## Weiterlesen
+
+Öffentliche Quellen zum Vertiefen (DE = Deutsch, EN = Englisch):
+
+- [Greenbone: Architektur](https://greenbone.github.io/docs/latest/architecture.html) (EN): die Komponenten gvmd, ospd-openvas, openvas, gsad und ihr Zusammenspiel, passend zu „Wie die Greenbone-Container miteinander reden“
+- [Greenbone: Workflows mit Containern](https://greenbone.github.io/docs/latest/22.4/container/workflows.html) (EN): Feed-Update, Passwort, gvm-tools, Upgrade
+- [GMP-Referenz](https://docs.greenbone.net/API/GMP/gmp-22.7.html) (EN): alle Befehle, die gsad und gvm-tools an gvmd schicken
+- [OSP-Referenz](https://docs.greenbone.net/API/OSP/osp-22.4.html) (EN): das Protokoll zwischen gvmd und ospd-openvas
+- [Unix-Domain-Sockets (`unix(7)`)](https://man7.org/linux/man-pages/man7/unix.7.html) (EN): wie Sockets im Dateisystem funktionieren, Rechte inklusive
+- [`podman compose`](https://docs.podman.io/en/latest/markdown/podman-compose.1.html) (EN): wie der Compose-Provider gewählt wird
+- [Compose-Spezifikation](https://compose-spec.io/) (EN): `depends_on`, `condition`, `deploy.restart_policy` im Detail
+- [systemd.timer](https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html) (EN): `OnCalendar`, `Persistent`, für den Feed-Timer an Tag 7
+
 ## Kontrollfragen Tag 6
 
 1. Was passiert technisch, wenn du `sudo podman compose up -d` aufrufst? Welche Rolle spielt `podman.socket`?
@@ -322,8 +465,10 @@ Alternativ ganze Volumes: `sudo podman volume export greenbone-community-edition
 5. Welche Absender-IP sieht das Ziel bei einem Scan von VM2 aus, und warum?
 6. Wie sorgst du dafür, dass der Stack nach einem Reboot wieder läuft?
 7. Warum macht man den Snapshot heute erst **nach** dem Laden des Feeds?
+8. Nenne die drei Wege, auf denen die Greenbone-Container miteinander reden, mit je einem Beispiel. Warum hat nur nginx einen veröffentlichten Port?
 
 ## Tagesabschluss
 
+- Eselsbrücken zu Tag 6 wiederholen (Kapitel [Eselsbrücken](eselsbruecken.md))
 - Feed-Status „Current“ für alle Feeds sicherstellen (notfalls bis zum Morgen laufen lassen)
 - Tageslog, **Snapshot `t6-greenbone-podman`**

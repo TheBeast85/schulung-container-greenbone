@@ -117,6 +117,21 @@ podman rm -f ziel-test ; podman rmi localhost/lab-ziel-web:test
 
 **Aufgabe 4.1:** Typisch (im Test): redis-server ~400 MB, gvmd und pg-gvm je ~200 MB im Leerlauf, während der Feed-Übernahme und bei Scans deutlich mehr. Daher 8 GB als Untergrenze.
 
+**Aufgabe 4b.2 (was fällt aus, wenn ein Container steht?):**
+
+| Container steht | Folge |
+|---|---|
+| `nginx` | Oberfläche nicht erreichbar. gvmd, Scanner und laufende Scans arbeiten weiter, `gvm-tools` funktioniert (spricht direkt mit dem gvmd-Socket). |
+| `gsad` | Oberfläche lädt noch (nginx liefert die Dateien), Login und alle Daten schlagen fehl. Scans laufen weiter. |
+| `gvmd` | Nichts geht mehr über Oberfläche und `gvm-tools`, Zeitpläne starten nicht. Der Scanner arbeitet zunächst weiter, aber niemand holt die Ergebnisse ab; der Bericht ist danach oft unvollständig. |
+| `pg-gvm` | gvmd kann nichts lesen und schreiben, Oberfläche zeigt Fehler. Dank Restart-Policy starten beide neu, sobald PostgreSQL wieder da ist. |
+| `ospd-openvas` | Oberfläche und Berichte funktionieren, aber laufende Scans brechen ab und neue lassen sich nicht starten (Scanner nicht erreichbar). |
+| `redis-server` | Der Scanner verliert seine Wissensbasis: laufende Scans brechen ab, ospd-openvas kann keine VTs laden. |
+
+**Aufgabe 4b.3:** Sie reden über Unix-Sockets in gemeinsamen Volumes. Ein Volume liegt im Dateisystem **eines** Hosts, eine andere VM sieht den Socket nicht. Für eine Verteilung müsste ospd-openvas per TCP (OSP über TLS) erreichbar gemacht und in gvmd als Scanner mit Host und Port eingetragen werden.
+
+**Kontrollfrage 8:** Unix-Socket in einem gemeinsamen Volume (gsad → gvmd über `/run/gvmd/gvmd.sock`), Netz mit DNS-Namen (nginx → `gsad:9392`), gemeinsame Dateien im Volume (Feed-Container → `vt_data_vol` → ospd-openvas). Nur nginx braucht einen Port, weil nur die Oberfläche von außen erreichbar sein muss. Alles andere läuft intern, und was nicht veröffentlicht ist, kann von außen nicht angegriffen werden.
+
 ## Tag 6 und Tag 7
 
 Siehe die Erwartungswerte direkt in den Tagesdateien (Abschnitte „Erwartetes Ergebnis“) sowie die Musterlösung der Abschlussprüfung in `tag-7-scan-und-abschluss.md`, Anhang.

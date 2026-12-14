@@ -304,6 +304,18 @@ Browser am Arbeitsplatz: **https://192.168.56.20:9090** (Zertifikatswarnung best
 4. Zeige alle deine Container mit Name, Image und Ports in einer Tabelle.
 5. Räume alles wieder auf.
 
+## Weiterlesen
+
+Öffentliche Quellen zum Vertiefen (DE = Deutsch, EN = Englisch):
+
+- [Podman-Dokumentation](https://docs.podman.io/en/latest/) (EN): offizielle Referenz aller Befehle
+- [Rocky Linux Docs: Podman](https://docs.rockylinux.org/guides/containers/podman_guide/) (EN): Einstieg auf einem RHEL-kompatiblen System
+- [Rootless-Tutorial](https://github.com/podman-container-tools/podman/blob/main/docs/tutorials/rootless_tutorial.md) (EN): Benutzer-Namespaces, `subuid`, Grenzen von rootless
+- [Quadlet (`podman-systemd.unit`)](https://docs.podman.io/en/latest/markdown/podman-systemd.unit.5.html) (EN): alle Schlüssel für `.container`-, `.pod`- und `.volume`-Dateien
+- [`podman kube play`](https://docs.podman.io/en/latest/markdown/podman-kube-play.1.html) (EN): welche Kubernetes-Felder Podman versteht
+- [`registries.conf`](https://github.com/containers/image/blob/main/docs/containers-registries.conf.5.md) (EN): Kurznamen, Aliase, Suchreihenfolge der Registries
+- [netavark](https://github.com/containers/netavark) und [aardvark-dns](https://github.com/containers/aardvark-dns) (EN): Netz und DNS von Podman
+
 ## Kontrollfragen Tag 5
 
 1. Nenne drei Unterschiede zwischen Podman und Docker.
@@ -314,5 +326,7 @@ Browser am Arbeitsplatz: **https://192.168.56.20:9090** (Zertifikatswarnung best
 6. Warum betreiben wir den Greenbone-Scanner rootful?
 
 ## Tagesabschluss
+
+- Eselsbrücken zu Tag 5 wiederholen (Kapitel [Eselsbrücken](eselsbruecken.md))
 
 `systemctl --user stop kursweb`, Übungscontainer löschen, Tageslog, Snapshot `t5-podman`.

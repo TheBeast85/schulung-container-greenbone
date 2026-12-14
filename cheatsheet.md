@@ -103,8 +103,8 @@ SSH-Tunnel zur Greenbone-Oberfläche (nginx lauscht auf 127.0.0.1:443, Port 9392
 # Alias (Docker)
 alias gb='docker compose -p greenbone-community-edition -f ~/greenbone-docker/compose.yaml'
 # Alias (Podman, rootful)
-alias gb='sudo docker compose -p greenbone-community-edition -f /opt/greenbone/compose.yaml'
-#   (docker-compose-Plugin spricht über DOCKER_HOST mit dem Podman-Socket, siehe Tag 6)
+alias gb='sudo podman compose -p greenbone-community-edition -f /opt/greenbone/compose.yaml'
+#   (ruft das docker-compose-Plugin auf, das über podman.socket mit Podman spricht, siehe Tag 6)
 
 gb pull                     # Images/Feed holen
 gb up -d                    # starten
@@ -141,3 +141,5 @@ Weboberfläche: **Administration → Feed Status** (alles „Current“?) · **C
 4. `exec -it … sh` – von innen nachsehen (`/dev/tcp`, `cat`, `env`)
 5. Host: `ss -tlnp`, `nft list ruleset`, `firewall-cmd --list-all`, `ausearch -m avc`, `journalctl`
 6. Ressourcen: `stats`, `free -h`, `df -h` (OOM? Platte voll?)
+
+**Merkhilfen** zu den wichtigsten Befehlen: Kapitel [Eselsbrücken](eselsbruecken.md).

@@ -425,6 +425,19 @@ bash ~/material/scripts/container-uebersicht.sh
 
 ---
 
+## Weiterlesen
+
+Öffentliche Quellen zum Vertiefen (DE = Deutsch, EN = Englisch):
+
+- [Docker: Was ist ein Container?](https://docs.docker.com/get-started/docker-concepts/the-basics/what-is-a-container/) (EN): Einstieg der offiziellen Docker-Lernreihe
+- [Docker Engine auf RHEL installieren](https://docs.docker.com/engine/install/rhel/) (EN): die Quelle unserer Installationsschritte
+- [`docker run` im Detail](https://docs.docker.com/engine/containers/run/) (EN): alle Optionen für Ports, Volumes, Neustart, Ressourcen
+- [Dockerfile-Referenz](https://docs.docker.com/reference/dockerfile/) (EN) und [Best Practices für Dockerfiles](https://docs.docker.com/build/building/best-practices/) (EN): Schichten, Cache, kleine und sichere Images
+- [Volumes](https://docs.docker.com/engine/storage/volumes/) (EN) und [Bind-Mounts](https://docs.docker.com/engine/storage/bind-mounts/) (EN), inkl. SELinux-Optionen `:z`/`:Z`
+- [Docker Compose](https://docs.docker.com/compose/) (EN): Einstieg und Referenz, Grundlage für Tag 4 und 6
+- [Docker-CLI-Referenz](https://docs.docker.com/reference/cli/docker/) (EN): jeder Befehl mit allen Optionen
+- [Open Container Initiative](https://opencontainers.org/) (EN): der Standard, dank dem Docker- und Podman-Images austauschbar sind
+
 ## Kontrollfragen Tag 2
 
 1. Was ist der Unterschied zwischen Image und Container?
@@ -437,6 +450,8 @@ bash ~/material/scripts/container-uebersicht.sh
 8. Warum ist die Gruppe `docker` sicherheitskritisch?
 
 ## Tagesabschluss
+
+- Eselsbrücken zu Tag 2 wiederholen (Kapitel [Eselsbrücken](eselsbruecken.md))
 
 ```bash
 docker compose -p demo down

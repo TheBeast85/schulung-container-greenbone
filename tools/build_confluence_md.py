@@ -36,6 +36,7 @@ CHAPTERS = [
     ("tag-6-greenbone-podman.md", None),
     ("tag-7-scan-und-abschluss.md", None),
     ("cheatsheet.md", None),
+    ("eselsbruecken.md", None),
     ("loesungen.md", None),
 ]
 

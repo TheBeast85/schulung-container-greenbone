@@ -12,8 +12,9 @@
 8. Tag 6 – Greenbone Community Edition auf Podman
 9. Tag 7 – Schwachstellenscan, Auswertung, Behebung, Betrieb und Abschluss
 10. Spickzettel – Linux · Docker · Podman · Kubernetes · Greenbone
-11. Lösungen (für den Trainer)
-12. Anhang: Begleitmaterial
+11. Eselsbrücken – Befehle, die hängen bleiben
+12. Lösungen (für den Trainer)
+13. Anhang: Begleitmaterial
 
 # Überblick
 
@@ -60,6 +61,7 @@ Dazu kann er sicher mit Containern umgehen: Container starten/stoppen, **eine Sh
 Begleitmaterial:
 
 - „Spickzettel – Linux · Docker · Podman · Kubernetes · Greenbone“ – Docker ↔ Podman ↔ kubectl, Linux-Grundbefehle, „Überblick behalten“
+- „Eselsbrücken – Befehle, die hängen bleiben“ – Merksprüche zu den wichtigsten Befehlen, nach Tagen geordnet
 - „Lösungen (für den Trainer)“ – Lösungen zu Kontrollfragen und Übungen (nur für den Trainer)
 - [material/](https://github.com/TheBeast85/schulung-container-greenbone/tree/main/material) – Dockerfiles, Compose-Dateien, Kubernetes-Manifeste, Hilfsskripte
 
@@ -472,6 +474,19 @@ sudo ausearch -m avc -ts recent    # SELinux-Verweigerungen anzeigen
 
 ---
 
+## Weiterlesen
+
+Öffentliche Quellen zum Vertiefen (DE = Deutsch, EN = Englisch):
+
+- [The Linux Command Line](https://linuxcommand.org/tlcl.php) (EN, kostenloses Buch von William Shotts): Shell, Dateien, Rechte, Prozesse von Grund auf, ideal zum Nacharbeiten
+- [ubuntuusers: Einführung in die Shell](https://wiki.ubuntuusers.de/Shell/Einf%C3%BChrung/) (DE): Grundbefehle verständlich erklärt, gilt fast vollständig auch für RHEL
+- [ubuntuusers: Rechte](https://wiki.ubuntuusers.de/Rechte/) (DE): Benutzer, Gruppen, `chmod` und die Zahlenschreibweise
+- [ubuntuusers: SSH](https://wiki.ubuntuusers.de/SSH/) (DE): Schlüssel, Konfiguration, Tunnel
+- [Rocky Linux Docs: Learning SELinux](https://docs.rockylinux.org/guides/security/learning_selinux/) (EN): Labels, Booleans, Fehlersuche; Rocky ist binärkompatibel zu RHEL
+- [Rocky Linux Docs: firewalld für Einsteiger](https://docs.rockylinux.org/guides/security/firewalld-beginners/) (EN): Zonen, Dienste, Ports, `--permanent`
+- [firewalld-Dokumentation](https://firewalld.org/documentation/) (EN): offizielle Referenz
+- [systemd.service](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html) (EN): Aufbau von Dienst-Dateien, Referenz für Tag 6 und 7
+
 ## Kontrollfragen Tag 1
 
 1. Was ist der Unterschied zwischen `>` und `>>`?
@@ -484,6 +499,7 @@ sudo ausearch -m avc -ts recent    # SELinux-Verweigerungen anzeigen
 
 ## Tagesabschluss
 
+- Eselsbrücken zu Tag 1 wiederholen (Kapitel „Eselsbrücken – Befehle, die hängen bleiben“)
 - Tageslog `~/tageslog.md` mit allen neuen Befehlen ergänzen
 - VM herunterfahren (`sudo poweroff`), **Snapshot `t1-basis`**
 
@@ -914,6 +930,19 @@ bash ~/material/scripts/container-uebersicht.sh
 
 ---
 
+## Weiterlesen
+
+Öffentliche Quellen zum Vertiefen (DE = Deutsch, EN = Englisch):
+
+- [Docker: Was ist ein Container?](https://docs.docker.com/get-started/docker-concepts/the-basics/what-is-a-container/) (EN): Einstieg der offiziellen Docker-Lernreihe
+- [Docker Engine auf RHEL installieren](https://docs.docker.com/engine/install/rhel/) (EN): die Quelle unserer Installationsschritte
+- [`docker run` im Detail](https://docs.docker.com/engine/containers/run/) (EN): alle Optionen für Ports, Volumes, Neustart, Ressourcen
+- [Dockerfile-Referenz](https://docs.docker.com/reference/dockerfile/) (EN) und [Best Practices für Dockerfiles](https://docs.docker.com/build/building/best-practices/) (EN): Schichten, Cache, kleine und sichere Images
+- [Volumes](https://docs.docker.com/engine/storage/volumes/) (EN) und [Bind-Mounts](https://docs.docker.com/engine/storage/bind-mounts/) (EN), inkl. SELinux-Optionen `:z`/`:Z`
+- [Docker Compose](https://docs.docker.com/compose/) (EN): Einstieg und Referenz, Grundlage für Tag 4 und 6
+- [Docker-CLI-Referenz](https://docs.docker.com/reference/cli/docker/) (EN): jeder Befehl mit allen Optionen
+- [Open Container Initiative](https://opencontainers.org/) (EN): der Standard, dank dem Docker- und Podman-Images austauschbar sind
+
 ## Kontrollfragen Tag 2
 
 1. Was ist der Unterschied zwischen Image und Container?
@@ -926,6 +955,8 @@ bash ~/material/scripts/container-uebersicht.sh
 8. Warum ist die Gruppe `docker` sicherheitskritisch?
 
 ## Tagesabschluss
+
+- Eselsbrücken zu Tag 2 wiederholen (Kapitel „Eselsbrücken – Befehle, die hängen bleiben“)
 
 ```bash
 docker compose -p demo down
@@ -1243,6 +1274,18 @@ sudo systemctl restart docker          # Docker legt seine Regeln neu an
 docker run --rm hello-world            # Docker funktioniert noch
 ```
 
+## Weiterlesen
+
+Öffentliche Quellen zum Vertiefen (DE = Deutsch, EN = Englisch):
+
+- [Kubernetes: Überblick](https://kubernetes.io/de/docs/concepts/overview/) (DE): Was Kubernetes ist und was nicht
+- [Kubernetes-Grundlagen, interaktives Tutorial](https://kubernetes.io/de/docs/tutorials/kubernetes-basics/) (DE): Deployment, Service, Skalieren Schritt für Schritt
+- [Konzepte](https://kubernetes.io/docs/concepts/) (EN): Pods, Workloads, Services, Speicher im Detail
+- [Service](https://kubernetes.io/docs/concepts/services-networking/service/) (EN): ClusterIP, NodePort, LoadBalancer, DNS-Namen
+- [Pods debuggen](https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/) (EN): offizielle Fehlersuche zu Pending, CrashLoopBackOff und Co.
+- [kubectl Quick Reference](https://kubernetes.io/docs/reference/kubectl/quick-reference/) (EN): der offizielle Spickzettel
+- [k3s-Dokumentation](https://docs.k3s.io/) (EN): Installation, Netz, Deinstallation unserer Kubernetes-Variante
+
 ## Kontrollfragen Tag 3
 
 1. Was ist der Unterschied zwischen einem Pod und einem Container?
@@ -1254,6 +1297,8 @@ docker run --rm hello-world            # Docker funktioniert noch
 7. Nenne zwei Befehle, mit denen du herausfindest, warum ein Pod nicht startet.
 
 ## Tagesabschluss
+
+- Eselsbrücken zu Tag 3 wiederholen (Kapitel „Eselsbrücken – Befehle, die hängen bleiben“)
 
 Tageslog ergänzen, Snapshot `t3-k8s`.
 
@@ -1511,6 +1556,8 @@ Vom Arbeitsplatz aus:
 
 ### Den Überblick über ~25 Container behalten
 
+> Wie diese Container zusammenarbeiten (Unix-Sockets, Netz, gemeinsame Volumes), behandeln wir ausführlich an Tag 6. Heute reicht: **Nur nginx hat einen veröffentlichten Port**, alle anderen reden intern miteinander.
+
 ```bash
 gb ps --format 'table {{.Service}}\t{{.Status}}'
 docker ps --filter label=com.docker.compose.project=greenbone-community-edition --format 'table {{.Names}}\t{{.Status}}' | sort
@@ -1633,6 +1680,19 @@ Falls der Feed noch nicht fertig ist: Ziel und Aufgabe trotzdem anlegen, Scan am
 
 ---
 
+## Weiterlesen
+
+Öffentliche Quellen zum Vertiefen (DE = Deutsch, EN = Englisch):
+
+- [Docker: Netzwerk-Überblick](https://docs.docker.com/engine/network/) (EN): Netzwerkmodi, veröffentlichte Ports, DNS
+- [Bridge-Netzwerke](https://docs.docker.com/engine/network/drivers/bridge/) (EN): Standard- vs. eigenes Netz, Container-DNS
+- [Docker, Paketfilter und Firewalls](https://docs.docker.com/engine/network/packet-filtering-firewalls/) (EN): NAT-Regeln, `DOCKER-USER`, warum firewalld umgangen wird
+- [nftables-Wiki](https://wiki.nftables.org/wiki-nftables/index.php/Main_Page) (EN): Tabellen, Ketten, NAT im Linux-Kernel
+- [Greenbone Community Containers](https://greenbone.github.io/docs/latest/22.4/container/index.html) (EN): offizielle Anleitung, Quelle unserer `compose.yaml`
+- [Greenbone: Fehlerbehebung Container](https://greenbone.github.io/docs/latest/22.4/container/troubleshooting.html) (EN): bekannte Probleme und Lösungen
+- [Apache httpd: Sicherheitslücken in 2.4](https://httpd.apache.org/security/vulnerabilities_24.html) (EN): offizielle Liste, u. a. zur Version 2.4.49 unseres Ziels
+- [Docker Engine Security](https://docs.docker.com/engine/security/) (EN): Namespaces, Capabilities, Angriffsfläche des Daemons
+
 ## Kontrollfragen Tag 4
 
 1. Was ist der Unterschied zwischen MASQUERADE und DNAT? Wann wird was bei Docker verwendet?
@@ -1645,6 +1705,7 @@ Falls der Feed noch nicht fertig ist: Ziel und Aufgabe trotzdem anlegen, Scan am
 
 ## Tagesabschluss
 
+- Eselsbrücken zu Tag 4 wiederholen (Kapitel „Eselsbrücken – Befehle, die hängen bleiben“)
 - Ziel-Container **laufen lassen** (`restart: unless-stopped` → sie starten auch nach einem Neustart wieder)
 - Greenbone-Stack unter Docker stoppen, um RAM zu sparen: `gb stop` (Daten bleiben in den Volumes)
 - Tageslog, Snapshot `t4-greenbone-docker`
@@ -1955,6 +2016,18 @@ Browser am Arbeitsplatz: **https://192.168.56.20:9090** (Zertifikatswarnung best
 4. Zeige alle deine Container mit Name, Image und Ports in einer Tabelle.
 5. Räume alles wieder auf.
 
+## Weiterlesen
+
+Öffentliche Quellen zum Vertiefen (DE = Deutsch, EN = Englisch):
+
+- [Podman-Dokumentation](https://docs.podman.io/en/latest/) (EN): offizielle Referenz aller Befehle
+- [Rocky Linux Docs: Podman](https://docs.rockylinux.org/guides/containers/podman_guide/) (EN): Einstieg auf einem RHEL-kompatiblen System
+- [Rootless-Tutorial](https://github.com/podman-container-tools/podman/blob/main/docs/tutorials/rootless_tutorial.md) (EN): Benutzer-Namespaces, `subuid`, Grenzen von rootless
+- [Quadlet (`podman-systemd.unit`)](https://docs.podman.io/en/latest/markdown/podman-systemd.unit.5.html) (EN): alle Schlüssel für `.container`-, `.pod`- und `.volume`-Dateien
+- [`podman kube play`](https://docs.podman.io/en/latest/markdown/podman-kube-play.1.html) (EN): welche Kubernetes-Felder Podman versteht
+- [`registries.conf`](https://github.com/containers/image/blob/main/docs/containers-registries.conf.5.md) (EN): Kurznamen, Aliase, Suchreihenfolge der Registries
+- [netavark](https://github.com/containers/netavark) und [aardvark-dns](https://github.com/containers/aardvark-dns) (EN): Netz und DNS von Podman
+
 ## Kontrollfragen Tag 5
 
 1. Nenne drei Unterschiede zwischen Podman und Docker.
@@ -1965,6 +2038,8 @@ Browser am Arbeitsplatz: **https://192.168.56.20:9090** (Zertifikatswarnung best
 6. Warum betreiben wir den Greenbone-Scanner rootful?
 
 ## Tagesabschluss
+
+- Eselsbrücken zu Tag 5 wiederholen (Kapitel „Eselsbrücken – Befehle, die hängen bleiben“)
 
 `systemctl --user stop kursweb`, Übungscontainer löschen, Tageslog, Snapshot `t5-podman`.
 
@@ -1979,6 +2054,7 @@ Browser am Arbeitsplatz: **https://192.168.56.20:9090** (Zertifikatswarnung best
 - einen typischen Start-Fehler (Volume-Rechte, Startreihenfolge) an den Logs erkennen und beheben
 - den Stack von außen sicher erreichen (SSH-Tunnel), Admin-Passwort setzen, Feed-Status prüfen
 - Autostart nach Reboot einrichten, Ressourcen und Container im Blick behalten
+- erklären, wie die Greenbone-Container miteinander reden (Unix-Sockets, Netz mit DNS-Namen, gemeinsame Volumes) und es am laufenden Stack nachweisen
 - Netzwerk und NAT unter Podman/netavark nachweisen und mit Docker vergleichen
 - die Erreichbarkeit des Ziels auf VM1 aus dem Scanner-Container heraus prüfen
 
@@ -1992,10 +2068,10 @@ Browser am Arbeitsplatz: **https://192.168.56.20:9090** (Zertifikatswarnung best
 | 10:30 | Hands-on 3: Fehlerbild „gvmd startet nicht“ – Diagnose (geführt) |
 | 11:15 | Hands-on 4: Überblick: Container, Volumes, Netz, Ressourcen |
 | 12:00 | Mittag |
-| 13:00 | Hands-on 5: Netzwerk und NAT unter Podman, Scanner → Ziel |
-| 13:45 | Hands-on 6: Zugriff per SSH-Tunnel, Passwort, Feed-Status |
-| 14:30 | Hands-on 7: Autostart, Neustarttest, Sicherung |
-| 15:30 | Puffer: Feed-Wartezeit, Wiederholung, Vorbereitung Tag 7 |
+| 13:00 | Theorie + Hands-on 4b: Wie die Greenbone-Container miteinander reden |
+| 13:45 | Hands-on 5: Netzwerk und NAT unter Podman, Scanner → Ziel |
+| 14:30 | Hands-on 6: Zugriff per SSH-Tunnel, Passwort, Feed-Status |
+| 15:15 | Hands-on 7: Autostart, Neustarttest, Sicherung |
 | 16:00 | Kontrollfragen, **Snapshot `t6-greenbone-podman`** (mit geladenem Feed!) |
 
 ---
@@ -2152,6 +2228,135 @@ sudo podman system df
 - im `pg-gvm`-Container als Benutzer `postgres` und liste die Datenbanken (`psql -l`)
 - im `redis-server`-Container: Gibt es eine Shell? Welche?
 
+## Theorie – Wie die Greenbone-Container miteinander reden (25 min)
+
+Der Stack besteht aus rund 20 Containern. Jeder macht genau eine Sache, und erst zusammen ergeben sie einen Schwachstellenscanner. Dabei nutzen sie **drei verschiedene Wege**, miteinander zu reden:
+
+| Weg | Bild | Wie es technisch funktioniert | Wer nutzt ihn? |
+|---|---|---|---|
+| **Unix-Socket** in einem gemeinsamen Volume | **Briefkasten** | Ein Dienst legt eine Socket-Datei an (`ls -l` zeigt ein `s` vorne). Das Volume ist in zwei Containern eingehängt, beide sehen **dieselbe Datei**. Wer schreiben darf, kann über diese Datei mit dem Dienst sprechen, ganz ohne IP-Adresse und Port. | gsad → gvmd, gvmd → PostgreSQL, gvmd → ospd-openvas, openvas → redis |
+| **Netz** mit DNS-Namen | **Telefon** | Alle Container hängen im Compose-Netz `greenbone-community-edition_default` (10.89.0.0/24). Der eingebaute DNS-Dienst (Podman: `aardvark-dns`, Docker: `127.0.0.11`) übersetzt Servicenamen wie `gsad` in die aktuelle IP. | nginx → gsad (HTTP, Port 9392), openvas → openvasd (HTTP, Port 80) |
+| **Gemeinsames Volume** mit Dateien | **Schwarzes Brett** | Ein Container schreibt Dateien in ein Volume, ein anderer liest sie. Keine Verbindung, kein Protokoll, nur Dateien. | Feed-Container → gvmd und ospd-openvas, gsa → nginx |
+
+Dazu kommen **zwei Wege nach draußen**, beide über NAT (Tag 4): der Browser **herein** zu nginx (DNAT auf `127.0.0.1:443`, erreichbar per SSH-Tunnel) und der Scanner **hinaus** zum Ziel (MASQUERADE).
+
+### Das Gesamtbild
+
+```text
+  Laptop: Browser https://127.0.0.1:8443
+        │  SSH-Tunnel (Tag 4)
+════════╪═══════════════════════  VM2 lab-podman  ══════════════════════════════════════════
+        ▼  127.0.0.1:443 ──DNAT──►
+   ┌─────────┐        Dateien      ┌─────┐
+   │  nginx  │◄─── gsa_data_vol ───│ gsa │   (bringt die Web-Oberfläche als HTML/JS-Dateien mit)
+   └────┬────┘                     └─────┘
+        │ ☎ HTTP  gsad:9392
+        ▼
+   ┌─────────┐
+   │  gsad   │   übersetzt Klicks im Browser in GMP-Befehle
+   └────┬────┘
+        │ ✉ GMP (XML)   /run/gvmd/gvmd.sock                     (Volume gvmd_socket_vol)
+        ▼
+   ┌─────────┐  ✉ SQL  /var/run/postgresql   ┌────────┐
+   │  gvmd   │──────────────────────────────►│ pg-gvm │  Aufgaben, Ziele, Berichte
+   └────┬────┘        (psql_socket_vol)      └────────┘
+        │ ▲ Dateien: scap_data_vol, cert_data_vol, data_objects_vol ◄── Feed-Container
+        │ ✉ OSP (XML)   /run/ospd/ospd-openvas.sock             (Volume ospd_openvas_socket_vol)
+        ▼
+   ┌────────────────────────────────┐  ✉ /run/redis/redis.sock  ┌──────────────┐
+   │ ospd-openvas                   │──────────────────────────►│ redis-server │
+   │   └─ startet den Prozess       │      (redis_socket_vol)   └──────────────┘
+   │      openvas = der Scanner     │
+   └───┬──────────────────────┬─────┘
+       │ ▲ Dateien: vt_data_vol (NVTs) ◄── vulnerability-tests
+       │                      │ ☎ HTTP  openvasd:80   ┌──────────┐
+       │                      └──────────────────────►│ openvasd │◄── notus_data_vol ◄── notus-data
+       │                                              └──────────┘
+       │ Pakete an 192.168.56.10 ──MASQUERADE──►
+═══════╪════════════════════════════════════════════════════════════════════════════════════
+       ▼
+  VM1 lab-docker: sieht als Absender 192.168.56.20
+```
+
+### Ein Scan von Anfang bis Ende
+
+1. Du klickst in der Oberfläche auf **Start**. Der Browser schickt eine HTTPS-Anfrage durch den SSH-Tunnel an `127.0.0.1:443` auf VM2. netavark leitet sie per **DNAT** an den nginx-Container weiter.
+2. **nginx** liefert die Oberfläche selbst als Dateien aus (aus `gsa_data_vol`). Alles unter `/gmp`, `/login` und `/logout` reicht nginx per HTTP an **`gsad:9392`** weiter. Den Namen `gsad` löst der DNS-Dienst des Compose-Netzes auf.
+3. **gsad** übersetzt die Anfrage in einen GMP-Befehl, hier `<start_task task_id="…"/>`, und schreibt ihn in den Socket **`/run/gvmd/gvmd.sock`**.
+4. **gvmd** ist das Gehirn. Er liest Aufgabe, Ziel und Portliste aus **PostgreSQL** (über den Socket in `/var/run/postgresql`) und schickt per **OSP** den Befehl `<start_scan>` an **`/run/ospd/ospd-openvas.sock`**.
+5. **ospd-openvas** startet im **selben Container** den Prozess **`openvas`**, den eigentlichen Scanner. openvas liest die Prüfroutinen (NVTs) als Dateien aus `vt_data_vol` und führt seine Arbeitsdaten („Wissensbasis“) in **redis** über `/run/redis/redis.sock`.
+6. openvas schickt Pakete an das Ziel. Sie verlassen den Container über die Bridge `podman1`, netavark ersetzt per **MASQUERADE** die Container-IP durch die IP von VM2. Darum braucht ospd-openvas die Rechte `NET_RAW` und `NET_ADMIN` (siehe `compose.yaml`).
+7. Für Prüfungen anhand installierter Paketversionen (Notus, nur bei Scans mit Anmeldedaten) fragt openvas per HTTP **`openvasd:80`**.
+8. Die Ergebnisse landen in redis. ospd-openvas sammelt sie ein, gvmd fragt regelmäßig per OSP nach (`<get_scans>`) und speichert sie in PostgreSQL.
+9. Öffnest du den Bericht, läuft der Weg rückwärts: Browser → nginx → gsad → gvmd → PostgreSQL.
+
+### Warum so viele Sockets und so wenige Ports?
+
+- **Kein Port, keine Angriffsfläche:** Ein Unix-Socket ist nur im Dateisystem sichtbar. Von außen und aus dem Compose-Netz kommt niemand heran, der das Volume nicht eingehängt hat.
+- **Dateirechte sind die Zugangskontrolle:** Wer den Socket öffnen darf, regeln Besitzer und Rechte der Datei. Das ist dieselbe Logik wie bei `chmod` an Tag 1.
+- **Schnell:** Kein TCP, keine Prüfsummen, keine Umwege über die Bridge.
+- **Nachteil:** Alle beteiligten Container müssen **auf demselben Host** laufen und das **Volume mit passenden Rechten** teilen. Genau das ging in Hands-on 3 schief: `gvmd_socket_vol` gehörte `root`, gvmd läuft als Benutzer `gvmd` (UID 1001) und konnte dort weder PID-Datei noch Socket anlegen.
+
+**Merke:** In den Containern stehen unterschiedliche Benutzernamen vor derselben Datei (in gvmd `gvmd`, in ospd-openvas `ospd-openvas`). Für den Kernel zählt nur die **Nummer** (UID 1001). Namen kommen aus der `/etc/passwd` des jeweiligen Images.
+
+---
+
+## Hands-on 4b – Die Verbindungen nachweisen
+
+Alles hier ist nur Lesen, am Stack ändert sich nichts. `gb` ist der Alias aus Hands-on 1.
+
+**1. Die Briefkästen: vier Socket-Volumes**
+
+```bash
+sudo podman volume ls --filter name=socket
+gb exec -T gvmd ls -l /run/gvmd /run/ospd            # srw-rw-rw- … gvmd.sock, ospd-openvas.sock
+gb exec -T gvmd ls -la /var/run/postgresql | grep PGSQL   # .s.PGSQL.5432 = Socket von PostgreSQL
+gb exec -T ospd-openvas ls -l /run/redis              # redis.sock
+```
+
+Dieselbe Datei in zwei Containern: Die Inode-Nummer (erste Spalte) ist gleich, die Benutzernamen sind verschieden, die UID ist gleich.
+
+```bash
+gb exec -T gvmd         ls -li /run/ospd/ospd-openvas.sock
+gb exec -T ospd-openvas ls -li /run/ospd/ospd-openvas.sock
+gb exec -T ospd-openvas ls -ln /run/ospd/ospd-openvas.sock   # -n: Nummern statt Namen
+```
+
+**2. Wer spricht mit welchem Socket?**
+
+```bash
+gb exec -T -u gvmd gvmd gvmd --get-scanners 2>/dev/null
+#   08b69003-…  OpenVAS  /run/ospd/ospd-openvas.sock  0  OpenVAS Default   ← so findet gvmd den Scanner
+gb exec -T -u gvmd gvmd psql -d gvmd -Atc 'select count(*) from nvts;'
+#   Anzahl der NVTs, die gvmd kennt. psql spricht über den Socket mit dem Container pg-gvm.
+gb exec -T redis-server redis-cli -s /run/redis/redis.sock ping       # PONG
+gb exec -T redis-server redis-cli -s /run/redis/redis.sock info keyspace
+#   db1, db2 … mit hunderttausenden Schlüsseln: die geladenen VTs. Darum braucht redis so viel RAM.
+```
+
+**3. Die Telefonleitungen: Netz und DNS**
+
+```bash
+gb exec -T nginx grep -A2 '^upstream' /etc/nginx/conf.d/default.conf   # server gsad:9392;
+gb exec -T nginx getent hosts gsad                    # 10.89.0.x  gsad
+gb exec -T nginx grep nameserver /etc/resolv.conf     # Gateway des Netzes = aardvark-dns
+gb exec -T ospd-openvas cat /etc/openvas/openvas.conf # openvasd_server = http://openvasd:80
+gb exec -T ospd-openvas bash -c 'timeout 3 bash -c "</dev/tcp/openvasd/80" && echo "openvasd:80 erreichbar"'
+```
+
+**4. Nur eine Haustür**
+
+```bash
+sudo podman ps --format '{{.Names}}\t{{.Ports}}' | grep -- '->'
+#   …-nginx-1   127.0.0.1:443->443/tcp, 127.0.0.1:9392->9392/tcp     ← nur nginx ist veröffentlicht
+```
+
+**Aufgabe 4b.1:** Zeichne das Gesamtbild aus dem Gedächtnis auf ein Blatt: alle Container mit Pfeilen, an jedem Pfeil Briefkasten ✉, Telefon ☎ oder Brett (Dateien). Vergleiche danach mit der Vorlage.
+
+**Aufgabe 4b.2 (Gedankenexperiment, nicht ausführen):** Was fällt aus, wenn jeweils **einer** dieser Container steht: `nginx`, `gsad`, `gvmd`, `pg-gvm`, `ospd-openvas`, `redis-server`? Laufen bereits gestartete Scans weiter?
+
+**Aufgabe 4b.3:** Warum kann man gvmd und ospd-openvas in dieser Compose-Datei **nicht** auf zwei verschiedene VMs verteilen, ohne etwas umzubauen?
+
 ## Hands-on 5 – Netzwerk und NAT unter Podman
 
 ```bash
@@ -2283,6 +2488,19 @@ ls -lh ~/gvmd-*.dump
 
 Alternativ ganze Volumes: `sudo podman volume export greenbone-community-edition_psql_data_vol > psql.tar` (nur bei gestopptem Stack konsistent).
 
+## Weiterlesen
+
+Öffentliche Quellen zum Vertiefen (DE = Deutsch, EN = Englisch):
+
+- [Greenbone: Architektur](https://greenbone.github.io/docs/latest/architecture.html) (EN): die Komponenten gvmd, ospd-openvas, openvas, gsad und ihr Zusammenspiel, passend zu „Wie die Greenbone-Container miteinander reden“
+- [Greenbone: Workflows mit Containern](https://greenbone.github.io/docs/latest/22.4/container/workflows.html) (EN): Feed-Update, Passwort, gvm-tools, Upgrade
+- [GMP-Referenz](https://docs.greenbone.net/API/GMP/gmp-22.7.html) (EN): alle Befehle, die gsad und gvm-tools an gvmd schicken
+- [OSP-Referenz](https://docs.greenbone.net/API/OSP/osp-22.4.html) (EN): das Protokoll zwischen gvmd und ospd-openvas
+- [Unix-Domain-Sockets (`unix(7)`)](https://man7.org/linux/man-pages/man7/unix.7.html) (EN): wie Sockets im Dateisystem funktionieren, Rechte inklusive
+- [`podman compose`](https://docs.podman.io/en/latest/markdown/podman-compose.1.html) (EN): wie der Compose-Provider gewählt wird
+- [Compose-Spezifikation](https://compose-spec.io/) (EN): `depends_on`, `condition`, `deploy.restart_policy` im Detail
+- [systemd.timer](https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html) (EN): `OnCalendar`, `Persistent`, für den Feed-Timer an Tag 7
+
 ## Kontrollfragen Tag 6
 
 1. Was passiert technisch, wenn du `sudo podman compose up -d` aufrufst? Welche Rolle spielt `podman.socket`?
@@ -2292,9 +2510,11 @@ Alternativ ganze Volumes: `sudo podman volume export greenbone-community-edition
 5. Welche Absender-IP sieht das Ziel bei einem Scan von VM2 aus, und warum?
 6. Wie sorgst du dafür, dass der Stack nach einem Reboot wieder läuft?
 7. Warum macht man den Snapshot heute erst **nach** dem Laden des Feeds?
+8. Nenne die drei Wege, auf denen die Greenbone-Container miteinander reden, mit je einem Beispiel. Warum hat nur nginx einen veröffentlichten Port?
 
 ## Tagesabschluss
 
+- Eselsbrücken zu Tag 6 wiederholen (Kapitel „Eselsbrücken – Befehle, die hängen bleiben“)
 - Feed-Status „Current“ für alle Feeds sicherstellen (notfalls bis zum Morgen laufen lassen)
 - Tageslog, **Snapshot `t6-greenbone-podman`**
 
@@ -2691,6 +2911,18 @@ Der Trainer setzt VM2 auf den Snapshot `t5-podman` zurück (Podman installiert, 
 10. VM1: `docker ps -a --format 'table …'` · VM2: `podman ps -a …` und `sudo podman ps -a …` bzw. `container-uebersicht.sh`
 11. `sudo GMP_PASSWORD='…' bash /opt/greenbone/feed-update.sh` (ggf. `FORCE=1`) oder Teil A von Hand. Erklärung: Feed = Container-Images; pull → Daten-Container neu erzeugen (kopieren in Volumes) → ospd-openvas lädt VTs neu → gvmd übernimmt selbst; nicht während „Loading VTs“ neu starten
 
+## Weiterlesen
+
+Öffentliche Quellen zum Vertiefen (DE = Deutsch, EN = Englisch):
+
+- [Greenbone-Handbuch](https://docs.greenbone.net/GSM-Manual/gos-22.04/en/) (EN): Scan-Konfigurationen, Berichte, Übersteuerungen, Zeitpläne. Geschrieben für die kommerzielle Appliance, die Oberfläche ist aber dieselbe
+- [gvm-tools](https://greenbone.github.io/gvm-tools/) (EN): `gvm-cli`, `gvm-script`, Automatisierung über GMP
+- [CVSS (FIRST)](https://www.first.org/cvss/) (EN): wie die Schweregrade berechnet werden
+- [CVE-Programm](https://www.cve.org/) (EN) und [NVD-Eintrag zu CVE-2021-41773](https://nvd.nist.gov/vuln/detail/CVE-2021-41773) (EN): Aufbau eines Schwachstelleneintrags am Beispiel unseres Ziels
+- [Redis: Sicherheit](https://redis.io/docs/latest/operate/oss_and_stack/management/security/) (EN): `protected-mode`, Passwort, warum Redis nicht ins offene Netz gehört
+- [BSI IT-Grundschutz](https://www.bsi.bund.de/DE/Themen/Unternehmen-und-Organisationen/Standards-und-Zertifizierung/IT-Grundschutz/it-grundschutz_node.html) (DE): Rahmen für Schwachstellen- und Patchmanagement im Unternehmen
+- [CIS Docker Benchmark](https://www.cisecurity.org/benchmark/docker) (EN): Härtungsempfehlungen für Container-Hosts, Anschluss für die Zeit nach dem Kurs
+
 ## Feedback und Ausblick (15:30)
 
 - Tageslog als persönliches Handbuch durchgehen. Was fehlt noch?
@@ -2819,8 +3051,8 @@ SSH-Tunnel zur Greenbone-Oberfläche (nginx lauscht auf 127.0.0.1:443, Port 9392
 # Alias (Docker)
 alias gb='docker compose -p greenbone-community-edition -f ~/greenbone-docker/compose.yaml'
 # Alias (Podman, rootful)
-alias gb='sudo docker compose -p greenbone-community-edition -f /opt/greenbone/compose.yaml'
-#   (docker-compose-Plugin spricht über DOCKER_HOST mit dem Podman-Socket, siehe Tag 6)
+alias gb='sudo podman compose -p greenbone-community-edition -f /opt/greenbone/compose.yaml'
+#   (ruft das docker-compose-Plugin auf, das über podman.socket mit Podman spricht, siehe Tag 6)
 
 gb pull                     # Images/Feed holen
 gb up -d                    # starten
@@ -2857,6 +3089,140 @@ Weboberfläche: **Administration → Feed Status** (alles „Current“?) · **C
 4. `exec -it … sh` – von innen nachsehen (`/dev/tcp`, `cat`, `env`)
 5. Host: `ss -tlnp`, `nft list ruleset`, `firewall-cmd --list-all`, `ausearch -m avc`, `journalctl`
 6. Ressourcen: `stats`, `free -h`, `df -h` (OOM? Platte voll?)
+
+**Merkhilfen** zu den wichtigsten Befehlen: Kapitel „Eselsbrücken – Befehle, die hängen bleiben“.
+
+# Eselsbrücken – Befehle, die hängen bleiben
+
+Befehle vergisst man, Bilder und Sprüche nicht. Die Sammlung ist nach Kurstagen geordnet. **Tipp für den Trainer:** Jeden Morgen in der Wiederholung die Eselsbrücken vom Vortag laut abfragen, nur den Spruch nennen und den TN den Befehl tippen lassen.
+
+---
+
+## Das Grundmuster: Wer gehört zu wem?
+
+| Eselsbrücke | Bedeutung |
+|---|---|
+| **„Podman spricht Docker, nur ohne Chef.“** | Fast jeder `docker`-Befehl funktioniert mit `podman` statt `docker`. Es gibt nur keinen Daemon (Chef) im Hintergrund, jeder Container ist ein normaler Prozess. |
+| **„Docker sortiert nach Schubladen, kubectl nach Tätigkeiten.“** | Docker: erst das Objekt, dann das Verb (`docker container ls`, `docker image ls`, `docker volume ls`, `docker network ls`). kubectl: erst das Verb, dann das Objekt (`kubectl get pods`, `kubectl delete svc web`). |
+| **„Jede Schublade hat ein `ls`.“** | `container ls`, `image ls`, `volume ls`, `network ls`: Wer nicht weiß, was da ist, fragt mit `ls`. |
+| **„Erst Logs, dann raten.“** | Bei jedem Problem zuerst `logs` lesen. Die Antwort steht fast immer dort. |
+
+---
+
+## Tag 1 – Linux
+
+| Befehl | Eselsbrücke |
+|---|---|
+| `ls -la` | **„Lange Liste, alle Dateien“**: `-l` lang, `-a` all, auch versteckte Dateien mit Punkt vorne. |
+| `cd -` | **„Zurück-Taste der Fernbedienung“**: springt ins vorherige Verzeichnis. |
+| `tail -f datei` | **„f wie folgen“**: zeigt neue Zeilen live an. Beenden mit `Strg+C`. |
+| `grep -ri text /pfad` | **„grep -ri = greif rein“**: `-r` rekursiv in alle Unterordner, `-i` Groß-/Kleinschreibung ignorieren. |
+| `chmod 640 datei` | **„Lesen 4, Schreiben 2, Ausführen 1 – jede Stufe halbiert“**. Die drei Ziffern gelten für **„Ich – meine Gruppe – der Rest der Welt“** (user, group, other). 640 heißt: Ich lese und schreibe, meine Gruppe liest, die Welt darf nichts. 7 = 4+2+1 = alles. |
+| `ss -tulpn` | **„Welche Tulpen blühen auf meinem Server?“**: **t**cp, **u**dp, **l**istening, **p**rozess, **n**umerisch. Zeigt, welcher Dienst auf welchem Port lauscht. |
+| `systemctl enable --now dienst` | **„enable merkt sich’s, --now macht’s sofort“**: `enable` = beim nächsten Boot starten, `--now` = zusätzlich jetzt starten. |
+| `journalctl -u dienst -f` | **„u wie Unit, f wie folgen“**. Und `journalctl -p err -b` = **„Probleme seit dem Boot“**. |
+| `firewall-cmd --permanent …` + `--reload` | **„Permanent schreibt ins Buch, Reload liest es vor.“** Ohne `--permanent` ist die Regel nach dem Reload weg, mit `--permanent` gilt sie erst nach dem Reload. |
+| `getenforce` | **„Enforcing = Polizei greift ein, Permissive = Polizei schreibt nur auf.“** |
+| `ls -Z`, `ausearch -m avc` | **„Z wie Zugangsetikett“**: zeigt das SELinux-Label. **AVC** ist der **„Strafzettel“** von SELinux: Dort steht, was verboten wurde. |
+| `dnf provides '*/semanage'` | **„Wer liefert’s?“**: findet das Paket, in dem ein Programm steckt. |
+
+---
+
+## Tag 2 – Docker
+
+| Befehl | Eselsbrücke |
+|---|---|
+| Image vs. Container | **„Image = Backform, Container = Kuchen.“** Aus einer Form backt man beliebig viele Kuchen. Wer einen Kuchen isst (`docker rm`), dem bleibt die Form. |
+| `docker run -d --rm -it …` | **„d wie davon“** (im Hintergrund), **„rm = räum mich hinterher weg“**, **„-it = ich will tippen“** (**i**nteraktiv + **T**erminal). |
+| `-p 8080:80`, `-v /daten:/data` | **„Links ist draußen, rechts ist drinnen.“** Gilt bei Ports und Volumes gleich: erst der Host, dann der Container. |
+| `docker run` vs. `docker exec` | **„run baut ein neues Haus, exec klingelt bei einem bewohnten.“** |
+| `docker exec -it name bash` | **„Klingeln und reingehen“**. Gibt es keine `bash`, dann **„sh geht (fast) immer“**. |
+| `docker ps -a` | **„a wie alle, auch die Gestorbenen“**: ohne `-a` sieht man nur laufende Container. |
+| `docker logs -f --tail 50 name` | **„Die letzten 50, dann live weiter“**. |
+| `docker inspect -f '{{.State.Status}}' name` | **„Doppelte Klammern = Schnurrbart“** ({{ }}, Go-Templates heißen auch „Mustache“). Mit dem Schnurrbart holt man **ein Feld** aus dem JSON. |
+| Dockerfile-Reihenfolge | **„Was sich selten ändert, kommt nach oben.“** Dann bleibt der Build-Cache gültig und der Build ist schnell. |
+| Volume vs. Bind-Mount | **„Volume = Docker verwaltet den Keller. Bind-Mount = ich verleihe meinen eigenen Ordner.“** |
+| `:Z` und `:z` | **„Großes Z = ganz meins, kleines z = zusammen.“** `:Z` setzt ein privates SELinux-Label für **einen** Container, `:z` ein geteiltes für **mehrere**. |
+| `docker compose up -d` / `down` / `down -v` | **„up = hoch, down = runter, -v = vernichtet die Daten.“** `down -v` löscht auch die Volumes, bei Greenbone also Datenbank und Feed. |
+| `docker system prune` | **„prune = Rosen schneiden“**: Was tot ist, fliegt raus. Vorher mit `docker system df` nachsehen, was betroffen ist. |
+
+---
+
+## Tag 3 – Kubernetes
+
+| Befehl | Eselsbrücke |
+|---|---|
+| `get` → `describe` → `logs` → `exec` | **„Gucken, Durchleuchten, Lauschen, Eintreten“ (G-D-L-E)**: Gibt es den Pod? Warum ist er so? Was sagt er? Rein da! |
+| `kubectl exec -it pod -- sh` | **„Der Doppelstrich ist die Grenze: links redet kubectl, rechts der Container.“** |
+| Pod, Deployment, Service | **„Pod = Wohnung, Deployment = Hausverwaltung, Service = Klingelschild.“** Die Hausverwaltung sorgt dafür, dass immer genug Wohnungen vermietet sind. Das Klingelschild bleibt gleich, auch wenn die Mieter wechseln. |
+| ClusterIP / NodePort | **„ClusterIP = Hausflur, nur von drinnen erreichbar. NodePort = Tür nach draußen an jedem Knoten, Nummer 30000–32767.“** |
+| `CrashLoopBackOff` | **„Steht auf, fällt hin, wartet jedes Mal länger.“** Ursache im Log des Vorgängers: `kubectl logs pod --previous`. |
+| `ImagePullBackOff` | **„Das Paket kommt nicht an.“** Image-Name, Tag oder Registry falsch. |
+| `Pending` | **„Wartet auf einen Platz.“** Kein Knoten passt (Ressourcen, Volume, Regeln). Steht in `describe` unter *Events*. |
+| `web.default.svc.cluster.local` | **„Adresse von klein nach groß wie ein Brief rückwärts“**: Service → Namespace → `svc` → Cluster. |
+| `kubectl apply -f datei.yaml` | **„apply = mach es so.“** Man beschreibt den Soll-Zustand, Kubernetes sorgt dafür. Zweimal anwenden schadet nicht. |
+| `-o wide` | **„wide = mehr Spalten“** (IP, Knoten). |
+
+---
+
+## Tag 4 – Netzwerk und NAT
+
+| Thema | Eselsbrücke |
+|---|---|
+| SNAT / MASQUERADE vs. DNAT | **„S wie Sender, D wie Destination.“** SNAT ändert den Absender (Verkehr geht raus), DNAT ändert das Ziel (Verkehr kommt rein). |
+| MASQUERADE | **„Maske auf: Der Container geht mit dem Gesicht des Hosts nach draußen.“** Deshalb sieht das Ziel die IP der VM, nie die Container-IP. |
+| Veröffentlichte Ports und firewalld | **„Docker hat einen Generalschlüssel für die Firewall.“** `-p` öffnet den Port an firewalld vorbei. Abhilfe: an `127.0.0.1` binden. |
+| `-p 127.0.0.1:443:443` | **„Wer darf klopfen : an welche Tür : wohin drinnen.“** `127.0.0.1` vorne = nur der Host selbst darf klopfen. |
+| `localhost` im Container | **„localhost ist immer da, wo ich gerade stehe.“** Im Container ist `127.0.0.1` der Container selbst, nicht der Host. |
+| Container-DNS `127.0.0.11` | **„Die Elf ist die Auskunft.“** Docker beantwortet Namen anderer Container. Das klappt nur in **eigenen** Netzen: **„Im Standardnetz kennt keiner keinen.“** |
+| Netzwerkmodi | **„bridge = eigenes Zimmer mit Tür, host = WG ohne Wände, none = Einzelzelle.“** |
+| `ip_forward = 1` | **„Ohne Weiterleiten ist der Host eine Sackgasse.“** |
+| `ssh -L 8443:127.0.0.1:443 vm` | **„L wie lokal: Mein Port 8443 führt zu 127.0.0.1:443, gesehen von der anderen Seite.“** Die Zieladresse liest die VM, nicht mein Laptop. |
+| `tcpdump -ni any port 8080` | **„n = keine Namen, i = welches Interface“**. `any` = alle Karten auf einmal. |
+
+---
+
+## Tag 5 – Podman
+
+| Thema | Eselsbrücke |
+|---|---|
+| rootless vs. rootful | **„Zwei Schränke: meiner und der von root.“** `podman ps` und `sudo podman ps` zeigen völlig verschiedene Container. Wer etwas nicht findet, sucht oft im falschen Schrank. |
+| Pod | **„Pod = Erbsenschote.“** Die Erbsen (Container) teilen sich Netz und `localhost`. Der Infra-Container ist die Schote selbst. |
+| `podman kube generate` / `play` / `down` | **„generate = Foto machen, play = Foto abspielen, down = Foto wegräumen.“** |
+| Quadlet | **„`.container`-Datei rein, `daemon-reload`, starten.“** Pfad: `~/.config/containers/systemd/` (rootless) bzw. `/etc/containers/systemd/` (rootful): **„containers im Pfad, systemd am Ende“**. |
+| `loginctl enable-linger` | **„linger = verweilen“**: Meine Dienste laufen weiter, auch wenn ich abgemeldet bin. |
+| Kurznamen | **„Podman rät nicht gern.“** Immer den vollen Namen schreiben: `docker.io/library/nginx:1.27`. |
+| `:Z` unter Podman | Gleich wie bei Docker, nur **standardmäßig scharf**: Podman nutzt SELinux immer, Docker CE erst nach `"selinux-enabled": true`. |
+
+---
+
+## Tag 6 – Greenbone auf Podman
+
+| Thema | Eselsbrücke |
+|---|---|
+| `podman.socket` + `docker-compose` | **„docker-compose glaubt, mit Docker zu telefonieren. Am Apparat ist aber Podman.“** |
+| `gb` | **„gb = die Greenbone-Fernbedienung.“** Ein Alias für den langen `podman compose -p … -f …`-Befehl. |
+| Diagnose „Container startet nicht“ | **„Laute Bienen rufen Regen“**: **L**ogs → **B**enutzer im Image → **R**echte am Volume → **R**estart-Policy. |
+| Wie die Container reden | **„Briefkasten, Telefon, schwarzes Brett“**: Unix-Socket in einem gemeinsamen Volume, Netz mit DNS-Namen, gemeinsame Dateien im Volume. Ausführlich in Tag 6, Abschnitt „Wie die Greenbone-Container miteinander reden“. |
+| Wer ist von außen erreichbar? | **„Nur nginx hat eine Haustür.“** Alle anderen Container haben keinen veröffentlichten Port. |
+| Exit-Codes 0 / 137 / 143 | **„0 = fertig, 128 + Signal = abgeschossen.“** 137 = 128 + 9 (SIGKILL, **„neun ist tot“**), 143 = 128 + 15 (SIGTERM, **„fünfzehn fragt höflich“**). Exit 0 ist bei Einmal-Containern wie `gpg-data` normal. |
+| Feed-Update von Hand | **„Laden, tauschen, Scanner wecken, warten bis er satt ist.“** `pull` → `up -d --no-deps` → `restart ospd-openvas openvasd` → warten auf „Finished loading VTs“. |
+| `currently_syncing` | **„Kein Scan, solange gvmd noch frisst.“** |
+
+---
+
+## Tag 7 – Scan und Betrieb
+
+| Thema | Eselsbrücke |
+|---|---|
+| Reihenfolge in der Oberfläche | **„Wo, wer, wie, los.“** Portliste (wo klopfen) → Ziel (wer) → Aufgabe mit Scan-Konfiguration (wie) → Start (los). |
+| Schweregrad (CVSS) | **„Ab 7 brennt’s, ab 4 qualmt’s.“** Hoch ≥ 7,0, Mittel 4,0–6,9, Niedrig < 4,0. |
+| QoD (Quality of Detection) | **„Ein Versionsbanner ist ein Indiz, kein Geständnis.“** Die QoD sagt, wie sicher der Scanner ist. |
+| Befunde nachprüfen | **„Nachweisen, nicht einbrechen.“** Banner lesen (`curl -sI`), `redis-cli ping`, aber nie eine Lücke ausnutzen. |
+| Nach dem Patch | **„Ein Patch ohne Re-Scan ist nur eine Behauptung.“** |
+| `gb run --rm --no-deps gvm-tools …` | **„--no-deps = fass die anderen nicht an.“** Sonst startet Compose abhängige Container neu. |
+| Feed-Timer | **„Feed um drei, Scan ab vier.“** Der Timer läuft um 03:00, Scan-Zeitpläne frühestens ab 04:00. |
+| `down -v` | **„Wer `-v` tippt, fängt von vorne an.“** Datenbank, Berichte und Feed sind weg. |
 
 # Lösungen (für den Trainer)
 
@@ -2976,6 +3342,21 @@ podman rm -f ziel-test ; podman rmi localhost/lab-ziel-web:test
 **Aufgabe 5.1 (firewalld und Podman):** Ja, dieselbe Falle wie bei Docker. Ein rootful Container mit `-p 8099:80` ist von VM1 aus erreichbar (HTTP 200), obwohl `firewall-cmd --list-ports` leer ist. netavark schreibt eigene DNAT-Regeln (`NETAVARK-HOSTPORT-DNAT` in der Tabelle `ip nat`), die vor der Zonenprüfung von firewalld greifen. Abhilfe wie bei Docker: an `127.0.0.1` oder eine bestimmte IP binden.
 
 **Aufgabe 4.1:** Typisch (im Test): redis-server ~400 MB, gvmd und pg-gvm je ~200 MB im Leerlauf, während der Feed-Übernahme und bei Scans deutlich mehr. Daher 8 GB als Untergrenze.
+
+**Aufgabe 4b.2 (was fällt aus, wenn ein Container steht?):**
+
+| Container steht | Folge |
+|---|---|
+| `nginx` | Oberfläche nicht erreichbar. gvmd, Scanner und laufende Scans arbeiten weiter, `gvm-tools` funktioniert (spricht direkt mit dem gvmd-Socket). |
+| `gsad` | Oberfläche lädt noch (nginx liefert die Dateien), Login und alle Daten schlagen fehl. Scans laufen weiter. |
+| `gvmd` | Nichts geht mehr über Oberfläche und `gvm-tools`, Zeitpläne starten nicht. Der Scanner arbeitet zunächst weiter, aber niemand holt die Ergebnisse ab; der Bericht ist danach oft unvollständig. |
+| `pg-gvm` | gvmd kann nichts lesen und schreiben, Oberfläche zeigt Fehler. Dank Restart-Policy starten beide neu, sobald PostgreSQL wieder da ist. |
+| `ospd-openvas` | Oberfläche und Berichte funktionieren, aber laufende Scans brechen ab und neue lassen sich nicht starten (Scanner nicht erreichbar). |
+| `redis-server` | Der Scanner verliert seine Wissensbasis: laufende Scans brechen ab, ospd-openvas kann keine VTs laden. |
+
+**Aufgabe 4b.3:** Sie reden über Unix-Sockets in gemeinsamen Volumes. Ein Volume liegt im Dateisystem **eines** Hosts, eine andere VM sieht den Socket nicht. Für eine Verteilung müsste ospd-openvas per TCP (OSP über TLS) erreichbar gemacht und in gvmd als Scanner mit Host und Port eingetragen werden.
+
+**Kontrollfrage 8:** Unix-Socket in einem gemeinsamen Volume (gsad → gvmd über `/run/gvmd/gvmd.sock`), Netz mit DNS-Namen (nginx → `gsad:9392`), gemeinsame Dateien im Volume (Feed-Container → `vt_data_vol` → ospd-openvas). Nur nginx braucht einen Port, weil nur die Oberfläche von außen erreichbar sein muss. Alles andere läuft intern, und was nicht veröffentlicht ist, kann von außen nicht angegriffen werden.
 
 ## Tag 6 und Tag 7
 

@@ -261,6 +261,19 @@ sudo ausearch -m avc -ts recent    # SELinux-Verweigerungen anzeigen
 
 ---
 
+## Weiterlesen
+
+Öffentliche Quellen zum Vertiefen (DE = Deutsch, EN = Englisch):
+
+- [The Linux Command Line](https://linuxcommand.org/tlcl.php) (EN, kostenloses Buch von William Shotts): Shell, Dateien, Rechte, Prozesse von Grund auf, ideal zum Nacharbeiten
+- [ubuntuusers: Einführung in die Shell](https://wiki.ubuntuusers.de/Shell/Einf%C3%BChrung/) (DE): Grundbefehle verständlich erklärt, gilt fast vollständig auch für RHEL
+- [ubuntuusers: Rechte](https://wiki.ubuntuusers.de/Rechte/) (DE): Benutzer, Gruppen, `chmod` und die Zahlenschreibweise
+- [ubuntuusers: SSH](https://wiki.ubuntuusers.de/SSH/) (DE): Schlüssel, Konfiguration, Tunnel
+- [Rocky Linux Docs: Learning SELinux](https://docs.rockylinux.org/guides/security/learning_selinux/) (EN): Labels, Booleans, Fehlersuche; Rocky ist binärkompatibel zu RHEL
+- [Rocky Linux Docs: firewalld für Einsteiger](https://docs.rockylinux.org/guides/security/firewalld-beginners/) (EN): Zonen, Dienste, Ports, `--permanent`
+- [firewalld-Dokumentation](https://firewalld.org/documentation/) (EN): offizielle Referenz
+- [systemd.service](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html) (EN): Aufbau von Dienst-Dateien, Referenz für Tag 6 und 7
+
 ## Kontrollfragen Tag 1
 
 1. Was ist der Unterschied zwischen `>` und `>>`?
@@ -273,5 +286,6 @@ sudo ausearch -m avc -ts recent    # SELinux-Verweigerungen anzeigen
 
 ## Tagesabschluss
 
+- Eselsbrücken zu Tag 1 wiederholen (Kapitel [Eselsbrücken](eselsbruecken.md))
 - Tageslog `~/tageslog.md` mit allen neuen Befehlen ergänzen
 - VM herunterfahren (`sudo poweroff`), **Snapshot `t1-basis`**

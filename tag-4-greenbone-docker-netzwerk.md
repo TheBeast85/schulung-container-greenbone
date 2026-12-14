@@ -252,6 +252,8 @@ Vom Arbeitsplatz aus:
 
 ### Den Überblick über ~25 Container behalten
 
+> Wie diese Container zusammenarbeiten (Unix-Sockets, Netz, gemeinsame Volumes), behandeln wir ausführlich an Tag 6. Heute reicht: **Nur nginx hat einen veröffentlichten Port**, alle anderen reden intern miteinander.
+
 ```bash
 gb ps --format 'table {{.Service}}\t{{.Status}}'
 docker ps --filter label=com.docker.compose.project=greenbone-community-edition --format 'table {{.Names}}\t{{.Status}}' | sort
@@ -374,6 +376,19 @@ Falls der Feed noch nicht fertig ist: Ziel und Aufgabe trotzdem anlegen, Scan am
 
 ---
 
+## Weiterlesen
+
+Öffentliche Quellen zum Vertiefen (DE = Deutsch, EN = Englisch):
+
+- [Docker: Netzwerk-Überblick](https://docs.docker.com/engine/network/) (EN): Netzwerkmodi, veröffentlichte Ports, DNS
+- [Bridge-Netzwerke](https://docs.docker.com/engine/network/drivers/bridge/) (EN): Standard- vs. eigenes Netz, Container-DNS
+- [Docker, Paketfilter und Firewalls](https://docs.docker.com/engine/network/packet-filtering-firewalls/) (EN): NAT-Regeln, `DOCKER-USER`, warum firewalld umgangen wird
+- [nftables-Wiki](https://wiki.nftables.org/wiki-nftables/index.php/Main_Page) (EN): Tabellen, Ketten, NAT im Linux-Kernel
+- [Greenbone Community Containers](https://greenbone.github.io/docs/latest/22.4/container/index.html) (EN): offizielle Anleitung, Quelle unserer `compose.yaml`
+- [Greenbone: Fehlerbehebung Container](https://greenbone.github.io/docs/latest/22.4/container/troubleshooting.html) (EN): bekannte Probleme und Lösungen
+- [Apache httpd: Sicherheitslücken in 2.4](https://httpd.apache.org/security/vulnerabilities_24.html) (EN): offizielle Liste, u. a. zur Version 2.4.49 unseres Ziels
+- [Docker Engine Security](https://docs.docker.com/engine/security/) (EN): Namespaces, Capabilities, Angriffsfläche des Daemons
+
 ## Kontrollfragen Tag 4
 
 1. Was ist der Unterschied zwischen MASQUERADE und DNAT? Wann wird was bei Docker verwendet?
@@ -386,6 +401,7 @@ Falls der Feed noch nicht fertig ist: Ziel und Aufgabe trotzdem anlegen, Scan am
 
 ## Tagesabschluss
 
+- Eselsbrücken zu Tag 4 wiederholen (Kapitel [Eselsbrücken](eselsbruecken.md))
 - Ziel-Container **laufen lassen** (`restart: unless-stopped` → sie starten auch nach einem Neustart wieder)
 - Greenbone-Stack unter Docker stoppen, um RAM zu sparen: `gb stop` (Daten bleiben in den Volumes)
 - Tageslog, Snapshot `t4-greenbone-docker`

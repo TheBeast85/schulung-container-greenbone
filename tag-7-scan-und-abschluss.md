@@ -391,6 +391,18 @@ Der Trainer setzt VM2 auf den Snapshot `t5-podman` zurück (Podman installiert, 
 10. VM1: `docker ps -a --format 'table …'` · VM2: `podman ps -a …` und `sudo podman ps -a …` bzw. `container-uebersicht.sh`
 11. `sudo GMP_PASSWORD='…' bash /opt/greenbone/feed-update.sh` (ggf. `FORCE=1`) oder Teil A von Hand. Erklärung: Feed = Container-Images; pull → Daten-Container neu erzeugen (kopieren in Volumes) → ospd-openvas lädt VTs neu → gvmd übernimmt selbst; nicht während „Loading VTs“ neu starten
 
+## Weiterlesen
+
+Öffentliche Quellen zum Vertiefen (DE = Deutsch, EN = Englisch):
+
+- [Greenbone-Handbuch](https://docs.greenbone.net/GSM-Manual/gos-22.04/en/) (EN): Scan-Konfigurationen, Berichte, Übersteuerungen, Zeitpläne. Geschrieben für die kommerzielle Appliance, die Oberfläche ist aber dieselbe
+- [gvm-tools](https://greenbone.github.io/gvm-tools/) (EN): `gvm-cli`, `gvm-script`, Automatisierung über GMP
+- [CVSS (FIRST)](https://www.first.org/cvss/) (EN): wie die Schweregrade berechnet werden
+- [CVE-Programm](https://www.cve.org/) (EN) und [NVD-Eintrag zu CVE-2021-41773](https://nvd.nist.gov/vuln/detail/CVE-2021-41773) (EN): Aufbau eines Schwachstelleneintrags am Beispiel unseres Ziels
+- [Redis: Sicherheit](https://redis.io/docs/latest/operate/oss_and_stack/management/security/) (EN): `protected-mode`, Passwort, warum Redis nicht ins offene Netz gehört
+- [BSI IT-Grundschutz](https://www.bsi.bund.de/DE/Themen/Unternehmen-und-Organisationen/Standards-und-Zertifizierung/IT-Grundschutz/it-grundschutz_node.html) (DE): Rahmen für Schwachstellen- und Patchmanagement im Unternehmen
+- [CIS Docker Benchmark](https://www.cisecurity.org/benchmark/docker) (EN): Härtungsempfehlungen für Container-Hosts, Anschluss für die Zeit nach dem Kurs
+
 ## Feedback und Ausblick (15:30)
 
 - Tageslog als persönliches Handbuch durchgehen. Was fehlt noch?

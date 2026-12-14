@@ -43,6 +43,7 @@ Dazu kann er sicher mit Containern umgehen: Container starten/stoppen, **eine Sh
 Begleitmaterial:
 
 - [cheatsheet.md](cheatsheet.md) – Docker ↔ Podman ↔ kubectl, Linux-Grundbefehle, „Überblick behalten“
+- [eselsbruecken.md](eselsbruecken.md) – Merksprüche zu den wichtigsten Befehlen, nach Tagen geordnet
 - [loesungen.md](loesungen.md) – Lösungen zu Kontrollfragen und Übungen (nur für den Trainer)
 - [material/](material/) – Dockerfiles, Compose-Dateien, Kubernetes-Manifeste, Hilfsskripte
 

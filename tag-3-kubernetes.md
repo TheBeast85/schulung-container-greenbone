@@ -307,6 +307,18 @@ sudo systemctl restart docker          # Docker legt seine Regeln neu an
 docker run --rm hello-world            # Docker funktioniert noch
 ```
 
+## Weiterlesen
+
+Öffentliche Quellen zum Vertiefen (DE = Deutsch, EN = Englisch):
+
+- [Kubernetes: Überblick](https://kubernetes.io/de/docs/concepts/overview/) (DE): Was Kubernetes ist und was nicht
+- [Kubernetes-Grundlagen, interaktives Tutorial](https://kubernetes.io/de/docs/tutorials/kubernetes-basics/) (DE): Deployment, Service, Skalieren Schritt für Schritt
+- [Konzepte](https://kubernetes.io/docs/concepts/) (EN): Pods, Workloads, Services, Speicher im Detail
+- [Service](https://kubernetes.io/docs/concepts/services-networking/service/) (EN): ClusterIP, NodePort, LoadBalancer, DNS-Namen
+- [Pods debuggen](https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/) (EN): offizielle Fehlersuche zu Pending, CrashLoopBackOff und Co.
+- [kubectl Quick Reference](https://kubernetes.io/docs/reference/kubectl/quick-reference/) (EN): der offizielle Spickzettel
+- [k3s-Dokumentation](https://docs.k3s.io/) (EN): Installation, Netz, Deinstallation unserer Kubernetes-Variante
+
 ## Kontrollfragen Tag 3
 
 1. Was ist der Unterschied zwischen einem Pod und einem Container?
@@ -318,5 +330,7 @@ docker run --rm hello-world            # Docker funktioniert noch
 7. Nenne zwei Befehle, mit denen du herausfindest, warum ein Pod nicht startet.
 
 ## Tagesabschluss
+
+- Eselsbrücken zu Tag 3 wiederholen (Kapitel [Eselsbrücken](eselsbruecken.md))
 
 Tageslog ergänzen, Snapshot `t3-k8s`.
