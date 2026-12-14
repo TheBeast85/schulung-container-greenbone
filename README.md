@@ -1,8 +1,8 @@
 # Schulung: Container mit Docker, Kubernetes und Podman – bis zum eigenen Greenbone-Schwachstellenscanner
 
 **Dauer:** 7 Tage à ca. 7 Stunden (09:00–16:30, Mittag 12:00–13:00, je zwei kurze Pausen)
-**Format:** 1 Teilnehmer (TN) + Trainer, ca. 25 % Theorie / 75 % Hands-on
-**Zielgruppe:** technisch versiert, sehr wenig Linux-Erfahrung, keine Vorkenntnisse zu Containern
+**Format:** 1 Teilnehmer (TN) ca. 25 % Theorie / 75 % Hands-on
+**Zielgruppe:** technisch versiert, wenig Linux-Erfahrung, keine Vorkenntnisse zu Containern
 
 ---
 
