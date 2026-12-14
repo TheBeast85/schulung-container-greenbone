@@ -26,6 +26,7 @@ scp -r material schulung@192.168.56.20:~/     # VM2, Tag 5
 - Tag 1–4 auf VM1: Docker CE 29.10, k3s v1.37, Greenbone-Compose unter Docker, Ziel-Container, NAT-Nachweise, SSH-Tunnel zur Oberfläche
 - Tag 5 auf VM2: Podman 5.8 (rootless/rootful, Pods, Quadlet inkl. Reboot, Cockpit)
 - Tag 6–7 auf VM2: Greenbone (gvmd 26.46) **rootless als Benutzer ohne sudo** mit `docker-compose-plugin` 5.8 über den `podman.socket` des Benutzers; SSH-Tunnel mit Login; Autostart als Benutzerdienst inkl. Reboot; Feed-Update von Hand, per Skript und per Benutzer-Timer; firewalld-Verhalten; Erreichbarkeit des Ziels und Raw-Socket-Proben (ICMP, SYN) aus dem Scanner-Container
+- TLS 1.3 mit Post-Quanten-Schlüsselaustausch (`compose.tls-pq.yaml`) auf VM2 rootless: Kryptorichtlinie `DEFAULT:PQ`, `X25519MLKEM768` ausgehandelt, TLS 1.2 und rein klassischer Austausch abgelehnt, Rückfall-Variante (Aufgabe 6.1), Login, Reboot mit Autostart, Feed-Skript mit beiden Compose-Dateien; Browser Chromium 143 und Firefox 144 über den SSH-Tunnel
 - Ziel, Portliste und Aufgabe per GMP angelegt (auch rootless), Befunde ohne Ausnutzung nachgeprüft; **der Scan selbst wurde nicht ausgeführt**
-- nicht getestet: grafische RHEL-Installation (Cloud-Image verwendet), `subscription-manager`, Bedienung der Oberfläche im Browser über die Login-Prüfung hinaus
+- nicht getestet: grafische RHEL-Installation (Cloud-Image verwendet), `subscription-manager`, Bedienung der Oberfläche im Browser über Laden und Login hinaus, Safari und Edge
 - podman-compose 1.5.0: gvmd scheitert an Volume-Rechten – reproduzierbar, siehe Tag 6, Hands-on 3

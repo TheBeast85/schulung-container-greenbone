@@ -560,9 +560,11 @@ openssl s_client -connect 127.0.0.1:443 -groups X25519 </dev/null 2>&1 | grep -o
 
 Im **Browser** am Arbeitsplatz: Entwicklertools (`F12`) → Reiter *Security* bzw. *Privacy and security* (Chrome/Edge) zeigt unter *Connection* das Protokoll `TLS 1.3` und den Schlüsselaustausch `X25519MLKEM768`. Lädt die Seite gar nicht („ERR_SSL_VERSION_OR_CIPHER_MISMATCH“ o. ä.), ist der Browser zu alt.
 
+> **Getestet (Dez. 2026)** auf VM2 über den SSH-Tunnel: Chromium 143 und Firefox 144 laden die Oberfläche (Chromium meldet `TLS 1.3`, `X25519MLKEM768`), Login funktioniert. Ohne ML-KEM scheitern dagegen ein `curl` mit OpenSSL 3.0 (z. B. Debian 12) und die WebKit-Engine unter Linux mit einem Handshake-Fehler. Genau das ist gewollt, und genau das muss man vor dem strengen Schalten in der Produktion prüfen. Auch Werkzeuge wie `curl` unter Windows oder ältere Skripte und Monitoring-Agenten gehören auf diese Liste.
+
 > **Falle:** Steht die Kryptorichtlinie der VM noch auf `DEFAULT`, scheitern `curl` und `openssl` auf der VM mit „handshake failure“, die Oberfläche wirkt kaputt. `update-crypto-policies --show` prüfen. Getestet auf Rocky Linux 9.9: mit `DEFAULT` schlägt `curl` fehl, mit `DEFAULT:PQ` antwortet die Oberfläche mit 200.
 
-**Aufgabe 6.1:** Erlaube übergangsweise den klassischen Rückfall (in `compose.tls-pq.yaml`: `ssl_ecdh_curve X25519MLKEM768:X25519;`), starte mit `gb up -d` neu und prüfe: Was handelt ein moderner Client aus, was ein Client mit `-groups X25519`? Danach wieder streng stellen. Diskutieren: Wann ist der Rückfall in der Produktion sinnvoll, wann nicht?
+**Aufgabe 6.1:** Erlaube übergangsweise den klassischen Rückfall (in `compose.tls-pq.yaml`: `ssl_ecdh_curve X25519MLKEM768:X25519;`), starte mit `gb up -d` neu (Compose startet nginx dabei automatisch neu) und prüfe: Was handelt ein moderner Client aus, was ein Client mit `-groups X25519`? Tipp: Ein klassischer Austausch erscheint in der `openssl`-Ausgabe nicht als „Negotiated TLS1.3 group“, sondern als `Peer Temp Key: X25519`. Danach wieder streng stellen. Diskutieren: Wann ist der Rückfall in der Produktion sinnvoll, wann nicht?
 
 **Feed-Status prüfen:** *Administration → Feed Status*. Alle vier Feeds (NVT, SCAP, CERT, GVMD_DATA) müssen den Status **Current** haben. Kontrolle auf der Kommandozeile:
 

@@ -2642,9 +2642,11 @@ openssl s_client -connect 127.0.0.1:443 -groups X25519 </dev/null 2>&1 | grep -o
 
 Im **Browser** am Arbeitsplatz: Entwicklertools (`F12`) → Reiter *Security* bzw. *Privacy and security* (Chrome/Edge) zeigt unter *Connection* das Protokoll `TLS 1.3` und den Schlüsselaustausch `X25519MLKEM768`. Lädt die Seite gar nicht („ERR_SSL_VERSION_OR_CIPHER_MISMATCH“ o. ä.), ist der Browser zu alt.
 
+> **Getestet (Dez. 2026)** auf VM2 über den SSH-Tunnel: Chromium 143 und Firefox 144 laden die Oberfläche (Chromium meldet `TLS 1.3`, `X25519MLKEM768`), Login funktioniert. Ohne ML-KEM scheitern dagegen ein `curl` mit OpenSSL 3.0 (z. B. Debian 12) und die WebKit-Engine unter Linux mit einem Handshake-Fehler. Genau das ist gewollt, und genau das muss man vor dem strengen Schalten in der Produktion prüfen. Auch Werkzeuge wie `curl` unter Windows oder ältere Skripte und Monitoring-Agenten gehören auf diese Liste.
+
 > **Falle:** Steht die Kryptorichtlinie der VM noch auf `DEFAULT`, scheitern `curl` und `openssl` auf der VM mit „handshake failure“, die Oberfläche wirkt kaputt. `update-crypto-policies --show` prüfen. Getestet auf Rocky Linux 9.9: mit `DEFAULT` schlägt `curl` fehl, mit `DEFAULT:PQ` antwortet die Oberfläche mit 200.
 
-**Aufgabe 6.1:** Erlaube übergangsweise den klassischen Rückfall (in `compose.tls-pq.yaml`: `ssl_ecdh_curve X25519MLKEM768:X25519;`), starte mit `gb up -d` neu und prüfe: Was handelt ein moderner Client aus, was ein Client mit `-groups X25519`? Danach wieder streng stellen. Diskutieren: Wann ist der Rückfall in der Produktion sinnvoll, wann nicht?
+**Aufgabe 6.1:** Erlaube übergangsweise den klassischen Rückfall (in `compose.tls-pq.yaml`: `ssl_ecdh_curve X25519MLKEM768:X25519;`), starte mit `gb up -d` neu (Compose startet nginx dabei automatisch neu) und prüfe: Was handelt ein moderner Client aus, was ein Client mit `-groups X25519`? Tipp: Ein klassischer Austausch erscheint in der `openssl`-Ausgabe nicht als „Negotiated TLS1.3 group“, sondern als `Peer Temp Key: X25519`. Danach wieder streng stellen. Diskutieren: Wann ist der Rückfall in der Produktion sinnvoll, wann nicht?
 
 **Feed-Status prüfen:** *Administration → Feed Status*. Alle vier Feeds (NVT, SCAP, CERT, GVMD_DATA) müssen den Status **Current** haben. Kontrolle auf der Kommandozeile:
 
@@ -3615,7 +3617,7 @@ podman rm -f ziel-test ; podman rmi localhost/lab-ziel-web:test
 
 **Kontrollfrage 10:** Die Raw-Pakete des Scanners laufen über pasta. Pasta beantwortet einen SYN an eine nicht vergebene IP mit RST, der Scanner hält den Host deshalb für erreichbar. Bei einem Netzbereich entstehen so Phantom-Hosts; ICMP Ping verhält sich korrekt.
 
-**Aufgabe 6.1 (Rückfall):** Mit `X25519MLKEM768:X25519` handelt ein moderner Client weiterhin `X25519MLKEM768` aus (der Server bevorzugt das erste Verfahren der Liste), ein Client mit `-groups X25519` kommt jetzt klassisch durch. Sinnvoll in der Produktion während der Umstellung, wenn unbekannte oder alte Clients zugreifen und man messen will, wie viele schon hybrid können. Nicht sinnvoll, wenn alle Clients bekannt und aktuell sind oder die Daten lange vertraulich bleiben müssen: dann streng.
+**Aufgabe 6.1 (Rückfall):** Mit `X25519MLKEM768:X25519` handelt ein moderner Client weiterhin `X25519MLKEM768` aus (der Server bevorzugt das erste Verfahren der Liste), ein Client mit `-groups X25519` kommt jetzt klassisch durch (`openssl s_client -connect 127.0.0.1:443 -groups X25519 </dev/null 2>&1 | grep 'Peer Temp Key'` → `Peer Temp Key: X25519, 253 bits`; streng: `alert handshake failure`). Sinnvoll in der Produktion während der Umstellung, wenn unbekannte oder alte Clients zugreifen und man messen will, wie viele schon hybrid können. Nicht sinnvoll, wenn alle Clients bekannt und aktuell sind oder die Daten lange vertraulich bleiben müssen: dann streng.
 
 **Kontrollfrage 11:** Angreifer schneiden verschlüsselten Verkehr heute mit und entschlüsseln ihn, sobald ein Quantencomputer verfügbar ist. Dafür reicht es, den Schlüsselaustausch nachträglich zu brechen. Eine Signatur dagegen müsste im Moment des Verbindungsaufbaus gefälscht werden, das geht nachträglich nicht. Deshalb zuerst den Schlüsselaustausch umstellen (hybrid), Signaturen und Zertifikate folgen, sobald die PKI so weit ist.
 
@@ -3657,8 +3659,9 @@ scp -r material schulung@192.168.56.20:~/     # VM2, Tag 5
 - Tag 1–4 auf VM1: Docker CE 29.10, k3s v1.37, Greenbone-Compose unter Docker, Ziel-Container, NAT-Nachweise, SSH-Tunnel zur Oberfläche
 - Tag 5 auf VM2: Podman 5.8 (rootless/rootful, Pods, Quadlet inkl. Reboot, Cockpit)
 - Tag 6–7 auf VM2: Greenbone (gvmd 26.46) **rootless als Benutzer ohne sudo** mit `docker-compose-plugin` 5.8 über den `podman.socket` des Benutzers; SSH-Tunnel mit Login; Autostart als Benutzerdienst inkl. Reboot; Feed-Update von Hand, per Skript und per Benutzer-Timer; firewalld-Verhalten; Erreichbarkeit des Ziels und Raw-Socket-Proben (ICMP, SYN) aus dem Scanner-Container
+- TLS 1.3 mit Post-Quanten-Schlüsselaustausch (`compose.tls-pq.yaml`) auf VM2 rootless: Kryptorichtlinie `DEFAULT:PQ`, `X25519MLKEM768` ausgehandelt, TLS 1.2 und rein klassischer Austausch abgelehnt, Rückfall-Variante (Aufgabe 6.1), Login, Reboot mit Autostart, Feed-Skript mit beiden Compose-Dateien; Browser Chromium 143 und Firefox 144 über den SSH-Tunnel
 - Ziel, Portliste und Aufgabe per GMP angelegt (auch rootless), Befunde ohne Ausnutzung nachgeprüft; **der Scan selbst wurde nicht ausgeführt**
-- nicht getestet: grafische RHEL-Installation (Cloud-Image verwendet), `subscription-manager`, Bedienung der Oberfläche im Browser über die Login-Prüfung hinaus
+- nicht getestet: grafische RHEL-Installation (Cloud-Image verwendet), `subscription-manager`, Bedienung der Oberfläche im Browser über Laden und Login hinaus, Safari und Edge
 - podman-compose 1.5.0: gvmd scheitert an Volume-Rechten – reproduzierbar, siehe Tag 6, Hands-on 3
 
 ## material/ziel/compose.yaml
