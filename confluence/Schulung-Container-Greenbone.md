@@ -3633,11 +3633,11 @@ docker image prune                       # VM1
 > **Was passiert?** VM2 wird auf einen Snapshot zurückgesetzt; du arbeitest die Aufgaben der Tabelle selbstständig ab.
 > **Erfolg erkennst du an:** Jede Aufgabe ist mit einem Befehl oder einer Bildschirmansicht belegt.
 
-Der Trainer setzt VM2 auf den Snapshot `t5-podman` zurück (Podman installiert, kein Greenbone). Wegen der Feed-Ladezeit gibt es alternativ den Snapshot `t6-greenbone-podman`, dann entfallen die Aufgaben 1–3 und werden mündlich erklärt.
+Der Trainer setzt VM2 auf den Snapshot `t5-podman` zurück (Podman installiert, kein Greenbone, keine Admin-Vorbereitung aus Tag 6). VM1 bleibt, wie sie ist, ansible-core und der SSH-Schlüssel aus Tag 6 sind dort also vorhanden. Auf VM2 fehlt dagegen der Eintrag in `~/.ssh/authorized_keys`, den Ansible braucht. Wegen der Feed-Ladezeit gibt es alternativ den Snapshot `t6-greenbone-podman`, dann entfallen die Aufgaben 1–3 und werden mündlich erklärt.
 
 | Nr. | Aufgabe | Punkte |
 |---|---|---|
-| 1 | Als Benutzer `schulung` (ohne sudo) die Greenbone-Compose-Datei nach `~/greenbone` holen, Podman-Socket des Benutzers und Compose-Provider prüfen, Stack starten | 10 |
+| 1 | Von **VM1** aus mit dem Playbook `~/material/ansible/greenbone-podman.yml` VM2 einrichten und den Stack starten: SSH-Zugang für Ansible herstellen (`ansible greenbone -m ping`), Probelauf mit `--check --diff`, Playbook ausführen, mit einem zweiten Lauf die Idempotenz belegen (`changed=0`). Danach auf **VM2** als `schulung` ohne sudo zeigen, dass Linger, Port 443, `DEFAULT:PQ`, Podman-Socket und Compose-Provider stimmen | 10 |
 | 2 | Zeigen, welche Container laufen, welche sauber beendet sind und welche ein Problem haben (eine Ausgabe, gefiltert) | 10 |
 | 3 | Admin-Passwort auf einen selbst gewählten Wert setzen | 5 |
 | 4 | Eine Shell im `ospd-openvas`-Container öffnen und nachweisen, dass Port 8080 auf VM1 erreichbar ist | 10 |
@@ -3660,10 +3660,11 @@ Der Trainer setzt VM2 auf den Snapshot `t5-podman` zurück (Podman installiert, 
 6. Wir betreiben Greenbone rootless. Was gewinnt man, und wo liegen die Grenzen?
 7. Wie hältst du den Feed aktuell, und was ist dabei die Falle? Warum gibt es dafür keinen Knopf in der Oberfläche?
 8. Wann würdest du Kubernetes statt Podman/Compose einsetzen?
+9. Warum richten wir VM2 mit einem Playbook ein und nicht mit einer Liste von Befehlen? Was passiert mit einer Änderung, die jemand von Hand auf VM2 macht?
 
 ### Musterlösung (Trainer)
 
-1. `mkdir -p ~/greenbone && cd ~/greenbone && curl -f -L -o compose.yaml https://greenbone.github.io/docs/latest/_static/compose.yaml` · `systemctl --user enable --now podman.socket` · `podman compose version` (Provider docker-compose) · `cp ~/material/greenbone/compose.tls-pq.yaml ~/greenbone/`, Alias `gb` mit beiden `-f` · `gb pull && gb up -d` (Voraussetzungen Linger, Port 443 und `DEFAULT:PQ` hat der Admin an Tag 6 eingerichtet)
+1. Auf VM1: `ssh-copy-id schulung@192.168.56.20` (der Schlüssel fehlt nach dem Zurücksetzen von VM2) · `cd ~/material/ansible && ansible greenbone -m ping` → `pong` · `ansible-playbook greenbone-podman.yml -K --check --diff` · `ansible-playbook greenbone-podman.yml -K` → `failed=0` (dauert wegen der Images) · erneut `ansible-playbook greenbone-podman.yml -K` → `changed=0`. Auf VM2: `loginctl show-user schulung -p Linger` (yes) · `sysctl net.ipv4.ip_unprivileged_port_start` (443) · `update-crypto-policies --show` (DEFAULT:PQ) · `systemctl --user is-active podman.socket greenbone-compose.service` · `podman compose version` (Provider `/usr/libexec/docker/cli-plugins/docker-compose`). Volle Punkte nur mit Probelauf und Idempotenznachweis. Scheitert der Lauf, zählt auch, wenn der TN den roten Task liest und die Ursache benennt (z. B. `UNREACHABLE` = SSH, `assert` = zu wenig Platz).
 2. `podman ps -a --filter label=com.docker.compose.project=greenbone-community-edition --format 'table {{.Names}}\t{{.Status}}'`, Exit 0 = Einmal-Job, Exit ≠ 0 / unhealthy = Problem, oder `container-uebersicht.sh greenbone`
 3. `gb exec -u gvmd gvmd gvmd --user=admin --new-password='…'`
 4. `podman exec -it <ospd-openvas> bash` → `timeout 3 bash -c '</dev/tcp/192.168.56.10/8080' && echo offen`
