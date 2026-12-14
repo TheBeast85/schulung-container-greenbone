@@ -111,6 +111,12 @@ podman rm -f ziel-test ; podman rmi localhost/lab-ziel-web:test
 5. Quadlet-Datei `.container` in `~/.config/containers/systemd/` bzw. `/etc/containers/systemd/`, `systemctl daemon-reload`, `[Install] WantedBy=…`, bei Benutzerdiensten `loginctl enable-linger`.
 6. Der Scanner braucht Raw-Sockets/Capabilities und Port 443. Netzwerkverhalten und Ergebnisse sind über eine echte Bridge mit NAT verlässlicher als über die pasta-Schicht im Benutzerraum.
 
+## Tag 6
+
+**Aufgabe 5.1 (firewalld und Podman):** Ja, dieselbe Falle wie bei Docker. Ein rootful Container mit `-p 8099:80` ist von VM1 aus erreichbar (HTTP 200), obwohl `firewall-cmd --list-ports` leer ist. netavark schreibt eigene DNAT-Regeln (`NETAVARK-HOSTPORT-DNAT` in der Tabelle `ip nat`), die vor der Zonenprüfung von firewalld greifen. Abhilfe wie bei Docker: an `127.0.0.1` oder eine bestimmte IP binden.
+
+**Aufgabe 4.1:** Typisch (im Test): redis-server ~400 MB, gvmd und pg-gvm je ~200 MB im Leerlauf, während der Feed-Übernahme und bei Scans deutlich mehr. Daher 8 GB als Untergrenze.
+
 ## Tag 6 und Tag 7
 
 Siehe die Erwartungswerte direkt in den Tagesdateien (Abschnitte „Erwartetes Ergebnis“) sowie die Musterlösung der Abschlussprüfung in `tag-7-scan-und-abschluss.md`, Anhang.

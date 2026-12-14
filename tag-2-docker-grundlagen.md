@@ -221,7 +221,7 @@ docker run -it --rm --entrypoint sh nginx:1.27   # Entrypoint überschreiben
 docker cp web1:/etc/nginx/nginx.conf ./nginx.conf      # Container → Host
 docker cp ./nginx.conf web1:/tmp/                      # Host → Container
 docker inspect web1 | less                             # alles (JSON)
-docker inspect -f '{{.NetworkSettings.IPAddress}}' web1
+docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' web1   # IP im Standardnetz
 docker inspect -f '{{.State.Status}} {{.RestartCount}}' web1
 docker diff web1                                       # was wurde im Container verändert?
 ```
@@ -289,18 +289,31 @@ docker volume ls ; docker volume inspect webdaten   # Mountpoint unter /var/lib/
 # Bind-Mount – ein Host-Verzeichnis
 mkdir -p ~/uebung/tag2/html && echo "<h1>Vom Host</h1>" > ~/uebung/tag2/html/index.html
 docker run -d --name web-bind -p 8085:80 -v ~/uebung/tag2/html:/usr/share/nginx/html nginx:1.27
-curl localhost:8085                       # 403 Forbidden! Warum?
-docker logs web-bind | tail -3            # Permission denied
-sudo ausearch -m avc -ts recent | tail -5 # SELinux verweigert container_t den Zugriff
+curl localhost:8085                       # funktioniert – obwohl SELinux "Enforcing" ist?!
+docker info | grep -A3 'Security Options' # nur "seccomp": Docker CE nutzt SELinux standardmäßig NICHT
+docker rm -f web-bind
+```
+
+**Docker CE auf RHEL lässt SELinux für Container standardmäßig aus.** Container sind dann nur durch Namespaces und seccomp geschützt. Wir schalten es ein, so wie es bei Podman (Tag 5) immer der Fall ist:
+
+```bash
+echo '{ "selinux-enabled": true }' | sudo tee /etc/docker/daemon.json
+sudo systemctl restart docker             # Achtung: stoppt laufende Container ohne Restart-Policy
+docker info | grep -A4 'Security Options' # jetzt auch "selinux"
+
+docker run -d --name web-bind -p 8085:80 -v ~/uebung/tag2/html:/usr/share/nginx/html nginx:1.27
+curl -s -o /dev/null -w '%{http_code}\n' localhost:8085      # 403 Forbidden! Warum?
+docker logs web-bind 2>&1 | grep -i denied                   # … index.html is forbidden (13: Permission denied)
+ls -Z ~/uebung/tag2/html                                     # user_home_t – das darf ein Container (container_t) nicht lesen
 docker rm -f web-bind
 docker run -d --name web-bind -p 8085:80 -v ~/uebung/tag2/html:/usr/share/nginx/html:Z nginx:1.27
 curl localhost:8085                       # jetzt geht es
-ls -Z ~/uebung/tag2/html                  # Label wurde auf container_file_t geändert
+ls -Z ~/uebung/tag2/html                  # Label wurde auf container_file_t:s0:c…,c… geändert
 ```
 
-> `:Z` = Label nur für **diesen** Container, `:z` = von **mehreren** Containern teilbar. Niemals `:Z` auf Systemverzeichnisse wie `/home` oder `/etc` anwenden!
+> Hinweis zur Fehlersuche: Diese Verweigerung erscheint **nicht** in `sudo ausearch -m avc` (die Richtlinie unterdrückt solche Meldungen). Typisches Bild bei SELinux-Problemen mit Containern: „Permission denied“ im Container-Log, obwohl die normalen Dateirechte (`ls -l`) passen → Label mit `ls -Z` prüfen.
 
-**Hinweis:** Docker CE auf RHEL hat SELinux-Unterstützung je nach Version/Konfiguration aktiv oder nicht (`docker info | grep -i selinux`, Schalter `"selinux-enabled": true` in `/etc/docker/daemon.json`). Falls der 403 nicht auftritt, Effekt erklären und an Tag 5 mit Podman wiederholen – dort ist SELinux immer aktiv.
+> `:Z` = Label nur für **diesen** Container, `:z` = von **mehreren** Containern teilbar. Niemals `:Z` auf Systemverzeichnisse wie `/home` oder `/etc` anwenden!
 
 ## Hands-on 6 – Docker Compose
 

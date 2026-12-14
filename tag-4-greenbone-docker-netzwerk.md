@@ -124,7 +124,7 @@ bridge link 2>/dev/null || ip link show master docker0
 docker run -d --name a1 docker.io/library/alpine:3.20 sleep infinity
 docker run -d --name a2 docker.io/library/alpine:3.20 sleep infinity
 docker exec a1 ping -c1 a2                  # bad address 'a2'
-docker exec a1 ping -c1 $(docker inspect -f '{{.NetworkSettings.IPAddress}}' a2)   # per IP geht es
+docker exec a1 ping -c1 $(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' a2)   # per IP geht es
 
 # Eigenes Netz: DNS funktioniert
 docker network create labnetz
@@ -136,10 +136,10 @@ docker exec a1 ip addr                      # zwei Schnittstellen: eth0 (bridge)
 docker exec a1 ip route
 
 # host-Netz
-docker run --rm --network host docker.io/library/alpine:3.20 ip -br addr   # die Schnittstellen der VM!
+docker run --rm --network host docker.io/library/alpine:3.20 ip addr   # die Schnittstellen der VM!
 
 # none
-docker run --rm --network none docker.io/library/alpine:3.20 ip -br addr   # nur lo
+docker run --rm --network none docker.io/library/alpine:3.20 ip addr   # nur lo
 ```
 
 **Aufgabe 2.1:** Zeichne für `a1` auf: welche Schnittstellen, welche IPs, welches Gateway, welcher DNS-Server.
@@ -179,7 +179,7 @@ docker run -d --name web-nat -p 8080:80 docker.io/library/nginx:1.27-alpine
 sudo iptables -t nat -L DOCKER -n -v
 #  DNAT  tcp  --  0.0.0.0/0  0.0.0.0/0  tcp dpt:8080 to:172.17.0.x:80
 docker port web-nat
-ss -tlnp | grep 8080                        # docker-proxy (für Zugriffe über localhost)
+sudo ss -tlnp | grep 8080                   # docker-proxy (für Zugriffe über localhost)
 ```
 
 Vom Arbeitsplatz im Browser: `http://192.168.56.10:8080` → erreichbar.
@@ -329,7 +329,7 @@ docker exec -it $SCANNER bash
 
 | Variante | Ergebnis | Begründung |
 |---|---|---|
-| A: `172.30.0.10:80` | **zu** | Docker isoliert verschiedene Bridge-Netze voneinander (Isolationsregeln in den FORWARD-Ketten) |
+| A: `172.30.0.10:80` | **zu** | Docker isoliert verschiedene Bridge-Netze voneinander (DROP-Regeln je Bridge in der Kette `DOCKER`) |
 | B: `127.0.0.1:8080` | **zu** | localhost ist der Scanner-Container selbst |
 | C: `192.168.56.10:8080` | **offen** | Weg über die Host-IP und das DNAT des veröffentlichten Ports |
 
@@ -344,7 +344,11 @@ docker network disconnect zielnetz $SCANNER
 Nachweis der Isolationsregeln:
 
 ```bash
-sudo iptables -L DOCKER-ISOLATION-STAGE-1 -n -v 2>/dev/null || sudo nft list ruleset | grep -i -A3 isolation
+sudo iptables -S DOCKER | grep DROP
+#   -A DOCKER ! -i br-dcd8c17410ac -o br-dcd8c17410ac -j DROP
+#   = in eine Bridge darf nur Verkehr, der aus DERSELBEN Bridge kommt (Docker ≥ 28;
+#     ältere Versionen nutzten dafür die Ketten DOCKER-ISOLATION-STAGE-1/-2)
+docker network inspect zielnetz -f '{{.Id}}' | cut -c1-12      # die ersten 12 Zeichen = br-<id>
 ```
 
 **Diskussion:** Was ist für einen realistischen Scan besser – über die Host-IP (C) oder direkt im Container-Netz (D)? (C entspricht dem, was ein Angreifer aus dem Netz sieht: nur veröffentlichte Ports. D sieht alle Ports des Containers, auch nicht veröffentlichte.)

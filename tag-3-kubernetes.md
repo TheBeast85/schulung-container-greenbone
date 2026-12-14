@@ -233,7 +233,7 @@ kubectl apply -f 04-service.yaml
 kubectl get svc,endpoints
 kubectl exec -it werkzeug -- sh
   wget -qO- http://web-intern              # DNS-Name des Service
-  nslookup web-intern                      # → 10.43.x.x (Service-IP, virtuell)
+  nslookup web-intern.default.svc.cluster.local   # → 10.43.x.x (Service-IP, virtuell); voller Name = <service>.<namespace>.svc.cluster.local
   for i in 1 2 3 4 5 6; do wget -qO- http://web-intern/hostname.txt 2>/dev/null; done
   exit
 curl http://192.168.56.10:30080              # NodePort von außen bzw. vom Arbeitsplatz im Browser
@@ -256,7 +256,8 @@ done
 | NodePort | Node-IP:30000–32767 | von außen, per **DNAT** auf einen Pod |
 
 ```bash
-sudo nft list ruleset | grep -i -m5 30080      # auch Kubernetes arbeitet mit NAT-Regeln
+sudo nft list ruleset 2>/dev/null | grep -m3 30080   # auch Kubernetes arbeitet mit NAT-Regeln (KUBE-EXT-…)
+# Warnungen wie "XT target MASQUERADE not found" sind harmlos: nft kann einzelne iptables-Regeln nur nicht anzeigen
 ```
 
 ## Hands-on 5 – Namespaces, ConfigMap, Secret, Überblick

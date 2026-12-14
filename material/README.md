@@ -21,7 +21,9 @@ scp -r material schulung@192.168.56.20:~/     # VM2, Tag 5
 
 ⚠️ `ziel/` nur im isolierten Labornetz betreiben und nach der Schulung entfernen.
 
-**Getestet (Dez. 2026):**
-- Ziel-Container und Patch-Override mit Docker 29 / Compose 5
-- Greenbone-Compose (gvmd 26.46.0) auf Rocky Linux 9.9 mit Podman 5.8.2, rootful, Provider `docker-compose-plugin` 5.8.1 über `podman.socket`: Stack startet vollständig, VTs geladen, GMP erreichbar
-- podman-compose 1.5.0: Fehler beim Start von gvmd (Volume-Rechte), siehe Tag 6, Hands-on 3
+**Getestet (Dez. 2026)** – alle sieben Tage auf zwei VMs mit **Rocky Linux 9.9** (binärkompatibel zu RHEL 9, 4 vCPU / 12 GB / 80 GB, SELinux Enforcing, firewalld aktiv), Labornetz 192.168.56.0/24:
+- Tag 1–4 auf VM1: Docker CE 29.10, k3s v1.37, Greenbone-Compose unter Docker, Ziel-Container, NAT-Nachweise, SSH-Tunnel zur Oberfläche
+- Tag 5–7 auf VM2: Podman 5.8 (rootless/rootful, Pods, Quadlet inkl. Reboot, Cockpit), Greenbone (gvmd 26.46) mit `docker-compose-plugin` 5.8 über `podman.socket`, Autostart per `greenbone-compose.service` inkl. Reboot, Feed-Update von Hand, per Skript und per Timer
+- Ziel, Portliste und Aufgabe per GMP angelegt; **der Scan selbst wurde nicht ausgeführt**
+- nicht getestet: grafische RHEL-Installation (Cloud-Image verwendet), `subscription-manager`, Bedienung der Oberfläche im Browser über die Login-Prüfung hinaus
+- podman-compose 1.5.0: gvmd scheitert an Volume-Rechten – reproduzierbar, siehe Tag 6, Hands-on 3

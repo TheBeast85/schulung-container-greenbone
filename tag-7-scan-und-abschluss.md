@@ -209,8 +209,10 @@ Auf **VM2** in Greenbone:
 **Aufgabe 4.2 (Rückweg):** Setze das Ziel wieder auf den verwundbaren Stand zurück (für spätere Übungen):
 
 ```bash
-docker compose -f compose.yaml up -d --build --force-recreate
+docker compose -f compose.yaml up -d --build --force-recreate --renew-anon-volumes
 ```
+
+Ohne `--renew-anon-volumes` bleibt `ziel-redis` in einer Neustart-Schleife hängen (`docker logs ziel-redis` → „Can't handle RDB format version 12“). Grund: Das Redis-Image legt `/data` als **anonymes Volume** an. Compose übernimmt dieses Volume beim Neuerzeugen des Containers, und Redis 5 kann die Datei, die Redis 7.4 dort geschrieben hat, nicht lesen. Lehre: Auch Volumes, die man nie angelegt hat, überleben einen Container. Bei einem Downgrade müssen sie bewusst verworfen werden.
 
 ## Hands-on 5 – Betrieb
 

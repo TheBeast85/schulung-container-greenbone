@@ -1,7 +1,8 @@
 # Tag 7: "Patch" für das Scan-Ziel – als Override über compose.yaml legen:
 #   docker compose -f compose.yaml -f compose.patch.yaml up -d --build
-# Zurück zum verwundbaren Stand:
-#   docker compose -f compose.yaml up -d --build --force-recreate
+# Zurück zum verwundbaren Stand (--renew-anon-volumes: Redis 5 kann die Daten von Redis 7.4
+# im anonymen /data-Volume nicht lesen und startet sonst nicht):
+#   docker compose -f compose.yaml up -d --build --force-recreate --renew-anon-volumes
 services:
   web:
     build:

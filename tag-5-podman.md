@@ -93,7 +93,10 @@ podman stop web1 ; podman rm web1
 ### Kurznamen und Registries
 
 ```bash
-podman pull nginx                           # Frage: welche Registry? (interaktiv) oder Fehler
+podman pull nginx                           # klappt: für bekannte Namen gibt es Aliase …
+grep -h -A1 '# nginx' /etc/containers/registries.conf.d/*   # … "nginx" = "docker.io/library/nginx"
+podman pull nicolaka/netshoot               # ohne Alias: Podman fragt interaktiv nach der Registry
+                                            # (in Skripten ohne Terminal: "short-name resolution enforced but cannot prompt without a TTY")
 cat /etc/containers/registries.conf | grep -v '^#' | grep -v '^$'
 ls /etc/containers/registries.conf.d/       # Aliase für bekannte Kurznamen
 ```
@@ -143,11 +146,11 @@ Netzwerk-Vergleich:
 
 ```bash
 # rootless: pasta – der Container übernimmt die Adressen des Hosts, kein podman0-Bridge im Host
-podman run --rm docker.io/library/alpine:3.20 ip -br addr
+podman run --rm docker.io/library/alpine:3.20 ip addr
 podman network ls
 
 # rootful: Bridge podman0 + NAT wie bei Docker
-sudo podman run --rm docker.io/library/alpine:3.20 ip -br addr      # 10.88.0.x
+sudo podman run --rm docker.io/library/alpine:3.20 ip addr      # 10.88.0.x
 sudo podman network ls ; sudo podman network inspect podman
 ip -br addr | grep podman0                                          # existiert nur, solange ein rootful Container läuft
 sudo nft list ruleset | grep -i -B2 -A5 netavark | head -40         # NAT-Regeln von netavark
@@ -172,7 +175,7 @@ podman pod create --name webpod -p 8088:80
 podman run -d --pod webpod --name webpod-nginx docker.io/library/nginx:1.27-alpine
 podman run -d --pod webpod --name webpod-helfer docker.io/library/alpine:3.20 sleep infinity
 podman pod ps
-podman ps --pod                                     # Spalte POD NAME
+podman ps --pod                                     # Spalte POD NAME (plus "<id>-infra" = Infra-Container)
 podman exec -it webpod-helfer sh -c 'wget -qO- http://localhost | head -3'   # über localhost!
 curl localhost:8088
 ```
@@ -182,7 +185,7 @@ Von Podman nach Kubernetes – und zurück:
 ```bash
 podman kube generate webpod > webpod.yaml
 less webpod.yaml                                   # gültiges Kubernetes-Manifest (vgl. Tag 3)
-podman pod rm -f webpod
+podman pod rm -f webpod                            # Warnung "StopSignal SIGTERM failed … SIGKILL" ist bei sleep-Containern normal
 podman kube play webpod.yaml                       # aus YAML wieder starten
 podman pod ps
 podman kube down webpod.yaml
@@ -214,8 +217,11 @@ podman rm -f sel1
 ## Hands-on 6 – Compose mit Podman
 
 ```bash
+# RHEL 9:
 sudo subscription-manager repos --enable codeready-builder-for-rhel-9-$(arch)-rpms
 sudo dnf -y install https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm
+# Rocky Linux 9 / AlmaLinux 9 stattdessen:
+#   sudo dnf -y install epel-release && sudo crb enable
 sudo dnf -y install podman-compose
 podman compose version          # "podman compose" ruft den installierten Provider auf
 ```

@@ -18,8 +18,8 @@
 # Überblick
 
 **Dauer:** 7 Tage à ca. 7 Stunden (09:00–16:30, Mittag 12:00–13:00, je zwei kurze Pausen)
-**Format:** 1 Teilnehmer (TN) + Trainer, ca. 25 % Theorie / 75 % Hands-on
-**Zielgruppe:** technisch versiert, sehr wenig Linux-Erfahrung, keine Vorkenntnisse zu Containern
+**Format:** 1 Teilnehmer (TN) ca. 25 % Theorie / 75 % Hands-on
+**Zielgruppe:** technisch versiert, wenig Linux-Erfahrung, keine Vorkenntnisse zu Containern
 
 ---
 
@@ -710,7 +710,7 @@ docker run -it --rm --entrypoint sh nginx:1.27   # Entrypoint überschreiben
 docker cp web1:/etc/nginx/nginx.conf ./nginx.conf      # Container → Host
 docker cp ./nginx.conf web1:/tmp/                      # Host → Container
 docker inspect web1 | less                             # alles (JSON)
-docker inspect -f '{{.NetworkSettings.IPAddress}}' web1
+docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' web1   # IP im Standardnetz
 docker inspect -f '{{.State.Status}} {{.RestartCount}}' web1
 docker diff web1                                       # was wurde im Container verändert?
 ```
@@ -778,18 +778,31 @@ docker volume ls ; docker volume inspect webdaten   # Mountpoint unter /var/lib/
 # Bind-Mount – ein Host-Verzeichnis
 mkdir -p ~/uebung/tag2/html && echo "<h1>Vom Host</h1>" > ~/uebung/tag2/html/index.html
 docker run -d --name web-bind -p 8085:80 -v ~/uebung/tag2/html:/usr/share/nginx/html nginx:1.27
-curl localhost:8085                       # 403 Forbidden! Warum?
-docker logs web-bind | tail -3            # Permission denied
-sudo ausearch -m avc -ts recent | tail -5 # SELinux verweigert container_t den Zugriff
+curl localhost:8085                       # funktioniert – obwohl SELinux "Enforcing" ist?!
+docker info | grep -A3 'Security Options' # nur "seccomp": Docker CE nutzt SELinux standardmäßig NICHT
+docker rm -f web-bind
+```
+
+**Docker CE auf RHEL lässt SELinux für Container standardmäßig aus.** Container sind dann nur durch Namespaces und seccomp geschützt. Wir schalten es ein, so wie es bei Podman (Tag 5) immer der Fall ist:
+
+```bash
+echo '{ "selinux-enabled": true }' | sudo tee /etc/docker/daemon.json
+sudo systemctl restart docker             # Achtung: stoppt laufende Container ohne Restart-Policy
+docker info | grep -A4 'Security Options' # jetzt auch "selinux"
+
+docker run -d --name web-bind -p 8085:80 -v ~/uebung/tag2/html:/usr/share/nginx/html nginx:1.27
+curl -s -o /dev/null -w '%{http_code}\n' localhost:8085      # 403 Forbidden! Warum?
+docker logs web-bind 2>&1 | grep -i denied                   # … index.html is forbidden (13: Permission denied)
+ls -Z ~/uebung/tag2/html                                     # user_home_t – das darf ein Container (container_t) nicht lesen
 docker rm -f web-bind
 docker run -d --name web-bind -p 8085:80 -v ~/uebung/tag2/html:/usr/share/nginx/html:Z nginx:1.27
 curl localhost:8085                       # jetzt geht es
-ls -Z ~/uebung/tag2/html                  # Label wurde auf container_file_t geändert
+ls -Z ~/uebung/tag2/html                  # Label wurde auf container_file_t:s0:c…,c… geändert
 ```
 
-> `:Z` = Label nur für **diesen** Container, `:z` = von **mehreren** Containern teilbar. Niemals `:Z` auf Systemverzeichnisse wie `/home` oder `/etc` anwenden!
+> Hinweis zur Fehlersuche: Diese Verweigerung erscheint **nicht** in `sudo ausearch -m avc` (die Richtlinie unterdrückt solche Meldungen). Typisches Bild bei SELinux-Problemen mit Containern: „Permission denied“ im Container-Log, obwohl die normalen Dateirechte (`ls -l`) passen → Label mit `ls -Z` prüfen.
 
-**Hinweis:** Docker CE auf RHEL hat SELinux-Unterstützung je nach Version/Konfiguration aktiv oder nicht (`docker info | grep -i selinux`, Schalter `"selinux-enabled": true` in `/etc/docker/daemon.json`). Falls der 403 nicht auftritt, Effekt erklären und an Tag 5 mit Podman wiederholen – dort ist SELinux immer aktiv.
+> `:Z` = Label nur für **diesen** Container, `:z` = von **mehreren** Containern teilbar. Niemals `:Z` auf Systemverzeichnisse wie `/home` oder `/etc` anwenden!
 
 ## Hands-on 6 – Docker Compose
 
@@ -1156,7 +1169,7 @@ kubectl apply -f 04-service.yaml
 kubectl get svc,endpoints
 kubectl exec -it werkzeug -- sh
   wget -qO- http://web-intern              # DNS-Name des Service
-  nslookup web-intern                      # → 10.43.x.x (Service-IP, virtuell)
+  nslookup web-intern.default.svc.cluster.local   # → 10.43.x.x (Service-IP, virtuell); voller Name = <service>.<namespace>.svc.cluster.local
   for i in 1 2 3 4 5 6; do wget -qO- http://web-intern/hostname.txt 2>/dev/null; done
   exit
 curl http://192.168.56.10:30080              # NodePort von außen bzw. vom Arbeitsplatz im Browser
@@ -1179,7 +1192,8 @@ done
 | NodePort | Node-IP:30000–32767 | von außen, per **DNAT** auf einen Pod |
 
 ```bash
-sudo nft list ruleset | grep -i -m5 30080      # auch Kubernetes arbeitet mit NAT-Regeln
+sudo nft list ruleset 2>/dev/null | grep -m3 30080   # auch Kubernetes arbeitet mit NAT-Regeln (KUBE-EXT-…)
+# Warnungen wie "XT target MASQUERADE not found" sind harmlos: nft kann einzelne iptables-Regeln nur nicht anzeigen
 ```
 
 ## Hands-on 5 – Namespaces, ConfigMap, Secret, Überblick
@@ -1369,7 +1383,7 @@ bridge link 2>/dev/null || ip link show master docker0
 docker run -d --name a1 docker.io/library/alpine:3.20 sleep infinity
 docker run -d --name a2 docker.io/library/alpine:3.20 sleep infinity
 docker exec a1 ping -c1 a2                  # bad address 'a2'
-docker exec a1 ping -c1 $(docker inspect -f '{{.NetworkSettings.IPAddress}}' a2)   # per IP geht es
+docker exec a1 ping -c1 $(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' a2)   # per IP geht es
 
 # Eigenes Netz: DNS funktioniert
 docker network create labnetz
@@ -1381,10 +1395,10 @@ docker exec a1 ip addr                      # zwei Schnittstellen: eth0 (bridge)
 docker exec a1 ip route
 
 # host-Netz
-docker run --rm --network host docker.io/library/alpine:3.20 ip -br addr   # die Schnittstellen der VM!
+docker run --rm --network host docker.io/library/alpine:3.20 ip addr   # die Schnittstellen der VM!
 
 # none
-docker run --rm --network none docker.io/library/alpine:3.20 ip -br addr   # nur lo
+docker run --rm --network none docker.io/library/alpine:3.20 ip addr   # nur lo
 ```
 
 **Aufgabe 2.1:** Zeichne für `a1` auf: welche Schnittstellen, welche IPs, welches Gateway, welcher DNS-Server.
@@ -1424,7 +1438,7 @@ docker run -d --name web-nat -p 8080:80 docker.io/library/nginx:1.27-alpine
 sudo iptables -t nat -L DOCKER -n -v
 #  DNAT  tcp  --  0.0.0.0/0  0.0.0.0/0  tcp dpt:8080 to:172.17.0.x:80
 docker port web-nat
-ss -tlnp | grep 8080                        # docker-proxy (für Zugriffe über localhost)
+sudo ss -tlnp | grep 8080                   # docker-proxy (für Zugriffe über localhost)
 ```
 
 Vom Arbeitsplatz im Browser: `http://192.168.56.10:8080` → erreichbar.
@@ -1574,7 +1588,7 @@ docker exec -it $SCANNER bash
 
 | Variante | Ergebnis | Begründung |
 |---|---|---|
-| A: `172.30.0.10:80` | **zu** | Docker isoliert verschiedene Bridge-Netze voneinander (Isolationsregeln in den FORWARD-Ketten) |
+| A: `172.30.0.10:80` | **zu** | Docker isoliert verschiedene Bridge-Netze voneinander (DROP-Regeln je Bridge in der Kette `DOCKER`) |
 | B: `127.0.0.1:8080` | **zu** | localhost ist der Scanner-Container selbst |
 | C: `192.168.56.10:8080` | **offen** | Weg über die Host-IP und das DNAT des veröffentlichten Ports |
 
@@ -1589,7 +1603,11 @@ docker network disconnect zielnetz $SCANNER
 Nachweis der Isolationsregeln:
 
 ```bash
-sudo iptables -L DOCKER-ISOLATION-STAGE-1 -n -v 2>/dev/null || sudo nft list ruleset | grep -i -A3 isolation
+sudo iptables -S DOCKER | grep DROP
+#   -A DOCKER ! -i br-dcd8c17410ac -o br-dcd8c17410ac -j DROP
+#   = in eine Bridge darf nur Verkehr, der aus DERSELBEN Bridge kommt (Docker ≥ 28;
+#     ältere Versionen nutzten dafür die Ketten DOCKER-ISOLATION-STAGE-1/-2)
+docker network inspect zielnetz -f '{{.Id}}' | cut -c1-12      # die ersten 12 Zeichen = br-<id>
 ```
 
 **Diskussion:** Was ist für einen realistischen Scan besser – über die Host-IP (C) oder direkt im Container-Netz (D)? (C entspricht dem, was ein Angreifer aus dem Netz sieht: nur veröffentlichte Ports. D sieht alle Ports des Containers, auch nicht veröffentlichte.)
@@ -1726,7 +1744,10 @@ podman stop web1 ; podman rm web1
 ### Kurznamen und Registries
 
 ```bash
-podman pull nginx                           # Frage: welche Registry? (interaktiv) oder Fehler
+podman pull nginx                           # klappt: für bekannte Namen gibt es Aliase …
+grep -h -A1 '# nginx' /etc/containers/registries.conf.d/*   # … "nginx" = "docker.io/library/nginx"
+podman pull nicolaka/netshoot               # ohne Alias: Podman fragt interaktiv nach der Registry
+                                            # (in Skripten ohne Terminal: "short-name resolution enforced but cannot prompt without a TTY")
 cat /etc/containers/registries.conf | grep -v '^#' | grep -v '^$'
 ls /etc/containers/registries.conf.d/       # Aliase für bekannte Kurznamen
 ```
@@ -1776,11 +1797,11 @@ Netzwerk-Vergleich:
 
 ```bash
 # rootless: pasta – der Container übernimmt die Adressen des Hosts, kein podman0-Bridge im Host
-podman run --rm docker.io/library/alpine:3.20 ip -br addr
+podman run --rm docker.io/library/alpine:3.20 ip addr
 podman network ls
 
 # rootful: Bridge podman0 + NAT wie bei Docker
-sudo podman run --rm docker.io/library/alpine:3.20 ip -br addr      # 10.88.0.x
+sudo podman run --rm docker.io/library/alpine:3.20 ip addr      # 10.88.0.x
 sudo podman network ls ; sudo podman network inspect podman
 ip -br addr | grep podman0                                          # existiert nur, solange ein rootful Container läuft
 sudo nft list ruleset | grep -i -B2 -A5 netavark | head -40         # NAT-Regeln von netavark
@@ -1805,7 +1826,7 @@ podman pod create --name webpod -p 8088:80
 podman run -d --pod webpod --name webpod-nginx docker.io/library/nginx:1.27-alpine
 podman run -d --pod webpod --name webpod-helfer docker.io/library/alpine:3.20 sleep infinity
 podman pod ps
-podman ps --pod                                     # Spalte POD NAME
+podman ps --pod                                     # Spalte POD NAME (plus "<id>-infra" = Infra-Container)
 podman exec -it webpod-helfer sh -c 'wget -qO- http://localhost | head -3'   # über localhost!
 curl localhost:8088
 ```
@@ -1815,7 +1836,7 @@ Von Podman nach Kubernetes – und zurück:
 ```bash
 podman kube generate webpod > webpod.yaml
 less webpod.yaml                                   # gültiges Kubernetes-Manifest (vgl. Tag 3)
-podman pod rm -f webpod
+podman pod rm -f webpod                            # Warnung "StopSignal SIGTERM failed … SIGKILL" ist bei sleep-Containern normal
 podman kube play webpod.yaml                       # aus YAML wieder starten
 podman pod ps
 podman kube down webpod.yaml
@@ -1847,8 +1868,11 @@ podman rm -f sel1
 ## Hands-on 6 – Compose mit Podman
 
 ```bash
+# RHEL 9:
 sudo subscription-manager repos --enable codeready-builder-for-rhel-9-$(arch)-rpms
 sudo dnf -y install https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm
+# Rocky Linux 9 / AlmaLinux 9 stattdessen:
+#   sudo dnf -y install epel-release && sudo crb enable
 sudo dnf -y install podman-compose
 podman compose version          # "podman compose" ruft den installierten Provider auf
 ```
@@ -2038,10 +2062,13 @@ alias gb='sudo podman compose -p greenbone-community-edition -f /opt/greenbone/c
 gb pull
 sudo podman images --format 'table {{.Repository}}\t{{.Tag}}\t{{.Size}}' | sed 's#registry.community.greenbone.net/community/##'
 gb up -d
-gb ps --format 'table {{.Service}}\t{{.Status}}'
+gb ps -a --format 'table {{.Service}}\t{{.Status}}'
+sudo podman ps -a --format 'table {{.Names}}\t{{.Status}}' | sed 's/greenbone-community-edition-//'   # zeigt zusätzlich (healthy)
 ```
 
-**Erwartetes Ergebnis nach 1–2 Minuten:**
+> `gb ps` zeigt unter Podman **keinen** Health-Status an (die Podman-API liefert ihn nicht im Docker-Format). Den sieht man mit `sudo podman ps` oder `sudo podman inspect <container> --format '{{.State.Health.Status}}'`.
+
+**Erwartetes Ergebnis nach 1–2 Minuten (Ansicht `sudo podman ps -a`):**
 
 | Zustand | Dienste |
 |---|---|
@@ -2054,7 +2081,7 @@ gb logs -f ospd-openvas    # "Loading VTs …"  →  "Finished loading VTs. The 
 gb logs -f gvmd            # danach: Übernahme von NVTs, SCAP- und CERT-Daten in PostgreSQL (dauert am längsten)
 ```
 
-> **Healthchecks unter Podman** werden von **systemd-Timern** ausgeführt (`systemctl list-timers | grep -c podman`). Ohne systemd (z. B. Podman in einem Container) bleiben Container auf „starting“ hängen und abhängige Dienste starten nie.
+> **Healthchecks unter Podman** werden von **systemd-Timern** ausgeführt, je Container mit Healthcheck einer, benannt nach der Container-ID (`sudo systemctl list-timers --all | grep -E '[0-9a-f]{64}'`). Ohne systemd (z. B. Podman in einem Container) bleiben Container auf „starting“ hängen und abhängige Dienste starten nie.
 
 ## Hands-on 3 – Fehlerbild „gvmd startet nicht“ (geführte Diagnose)
 
@@ -2220,17 +2247,32 @@ services:
 
 ## Hands-on 7 – Autostart, Neustarttest, Sicherung
 
-Podman hat keinen Daemon, der nach einem Reboot Container wieder startet. Dafür gibt es `podman-restart.service`. Es startet beim Booten alle Container mit Restart-Policy `always`. Die Compose-Datei setzt diese Policy über `deploy.restart_policy: condition: any`.
+Podman hat keinen Daemon, der nach einem Reboot Container wieder startet. Zwei Wege, beide im Test auf EL9 geprüft:
+
+**a) `podman-restart.service` (einfach, aber unvollständig)**: startet beim Booten alle Container mit Restart-Policy `always`. Die Compose-Datei setzt sie über `deploy.restart_policy: condition: any` – aber nur für die Kerndienste.
 
 ```bash
 sudo podman inspect greenbone-community-edition-gvmd-1 --format '{{.HostConfig.RestartPolicy.Name}}'   # always
 sudo systemctl enable podman-restart.service
 sudo reboot
 # nach dem Neustart:
-gb ps --format 'table {{.Service}}\t{{.Status}}'
+sudo podman ps -a --format '{{.Names}} {{.Status}}' | sed 's/greenbone-community-edition-//' | sort
 ```
 
-Wenn einzelne Dienste nach dem Reboot fehlen: `gb up -d` stellt den Soll-Zustand wieder her (Compose ist idempotent). Für Produktion wäre ein eigener systemd-Dienst sauberer, der `podman compose up -d` nach `podman.socket` aufruft (Bonus-Aufgabe, Vorlage in `material/greenbone/greenbone-compose.service`).
+Ergebnis: gvmd, ospd-openvas, pg-gvm, redis, gsad, nginx laufen, Oberfläche und Scanner funktionieren. Die **Daten-Container** und `openvas` stehen aber auf `Exited (137)` bzw. `(143)` – sie haben keine Restart-Policy und wurden beim Herunterfahren beendet. Das stört den Betrieb nicht (die Daten liegen in den Volumes), sieht in jeder Übersicht aber wie ein Fehler aus. **Gute Übung:** Exit 137/143 erklären (SIGKILL/SIGTERM beim Shutdown).
+
+**b) Empfohlen: eigener systemd-Dienst**, der beim Booten `podman compose up -d` ausführt und damit den kompletten Soll-Zustand herstellt (Vorlage `material/greenbone/greenbone-compose.service`):
+
+```bash
+sudo cp ~/material/greenbone/greenbone-compose.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable greenbone-compose.service
+sudo reboot
+# nach dem Neustart (ca. 2 Minuten warten):
+systemctl status greenbone-compose.service --no-pager
+sudo journalctl -u greenbone-compose -b --no-pager | tail -5
+sudo podman ps -a --format '{{.Names}} {{.Status}}' | sed 's/greenbone-community-edition-//' | sort   # alles Up, Daten-Container (healthy)
+```
 
 **Sicherung** der wichtigsten Daten (Datenbank mit Zielen, Aufgaben, Berichten):
 
@@ -2467,8 +2509,10 @@ Auf **VM2** in Greenbone:
 **Aufgabe 4.2 (Rückweg):** Setze das Ziel wieder auf den verwundbaren Stand zurück (für spätere Übungen):
 
 ```bash
-docker compose -f compose.yaml up -d --build --force-recreate
+docker compose -f compose.yaml up -d --build --force-recreate --renew-anon-volumes
 ```
+
+Ohne `--renew-anon-volumes` bleibt `ziel-redis` in einer Neustart-Schleife hängen (`docker logs ziel-redis` → „Can't handle RDB format version 12“). Grund: Das Redis-Image legt `/data` als **anonymes Volume** an. Compose übernimmt dieses Volume beim Neuerzeugen des Containers, und Redis 5 kann die Datei, die Redis 7.4 dort geschrieben hat, nicht lesen. Lehre: Auch Volumes, die man nie angelegt hat, überleben einen Container. Bei einem Downgrade müssen sie bewusst verworfen werden.
 
 ## Hands-on 5 – Betrieb
 
@@ -2916,6 +2960,12 @@ podman rm -f ziel-test ; podman rmi localhost/lab-ziel-web:test
 5. Quadlet-Datei `.container` in `~/.config/containers/systemd/` bzw. `/etc/containers/systemd/`, `systemctl daemon-reload`, `[Install] WantedBy=…`, bei Benutzerdiensten `loginctl enable-linger`.
 6. Der Scanner braucht Raw-Sockets/Capabilities und Port 443. Netzwerkverhalten und Ergebnisse sind über eine echte Bridge mit NAT verlässlicher als über die pasta-Schicht im Benutzerraum.
 
+## Tag 6
+
+**Aufgabe 5.1 (firewalld und Podman):** Ja, dieselbe Falle wie bei Docker. Ein rootful Container mit `-p 8099:80` ist von VM1 aus erreichbar (HTTP 200), obwohl `firewall-cmd --list-ports` leer ist. netavark schreibt eigene DNAT-Regeln (`NETAVARK-HOSTPORT-DNAT` in der Tabelle `ip nat`), die vor der Zonenprüfung von firewalld greifen. Abhilfe wie bei Docker: an `127.0.0.1` oder eine bestimmte IP binden.
+
+**Aufgabe 4.1:** Typisch (im Test): redis-server ~400 MB, gvmd und pg-gvm je ~200 MB im Leerlauf, während der Feed-Übernahme und bei Scans deutlich mehr. Daher 8 GB als Untergrenze.
+
 ## Tag 6 und Tag 7
 
 Siehe die Erwartungswerte direkt in den Tagesdateien (Abschnitte „Erwartetes Ergebnis“) sowie die Musterlösung der Abschlussprüfung in „Tag 7 – Schwachstellenscan, Auswertung, Behebung, Betrieb und Abschluss“, Anhang.
@@ -2947,10 +2997,12 @@ scp -r material schulung@192.168.56.20:~/     # VM2, Tag 5
 
 ⚠️ `ziel/` nur im isolierten Labornetz betreiben und nach der Schulung entfernen.
 
-**Getestet (Dez. 2026):**
-- Ziel-Container und Patch-Override mit Docker 29 / Compose 5
-- Greenbone-Compose (gvmd 26.46.0) auf Rocky Linux 9.9 mit Podman 5.8.2, rootful, Provider `docker-compose-plugin` 5.8.1 über `podman.socket`: Stack startet vollständig, VTs geladen, GMP erreichbar
-- podman-compose 1.5.0: Fehler beim Start von gvmd (Volume-Rechte), siehe Tag 6, Hands-on 3
+**Getestet (Dez. 2026)** – alle sieben Tage auf zwei VMs mit **Rocky Linux 9.9** (binärkompatibel zu RHEL 9, 4 vCPU / 12 GB / 80 GB, SELinux Enforcing, firewalld aktiv), Labornetz 192.168.56.0/24:
+- Tag 1–4 auf VM1: Docker CE 29.10, k3s v1.37, Greenbone-Compose unter Docker, Ziel-Container, NAT-Nachweise, SSH-Tunnel zur Oberfläche
+- Tag 5–7 auf VM2: Podman 5.8 (rootless/rootful, Pods, Quadlet inkl. Reboot, Cockpit), Greenbone (gvmd 26.46) mit `docker-compose-plugin` 5.8 über `podman.socket`, Autostart per `greenbone-compose.service` inkl. Reboot, Feed-Update von Hand, per Skript und per Timer
+- Ziel, Portliste und Aufgabe per GMP angelegt; **der Scan selbst wurde nicht ausgeführt**
+- nicht getestet: grafische RHEL-Installation (Cloud-Image verwendet), `subscription-manager`, Bedienung der Oberfläche im Browser über die Login-Prüfung hinaus
+- podman-compose 1.5.0: gvmd scheitert an Volume-Rechten – reproduzierbar, siehe Tag 6, Hands-on 3
 
 ## material/ziel/compose.yaml
 
@@ -3004,8 +3056,9 @@ networks:
 ```yaml
 # Tag 7: "Patch" für das Scan-Ziel – als Override über compose.yaml legen:
 #   docker compose -f compose.yaml -f compose.patch.yaml up -d --build
-# Zurück zum verwundbaren Stand:
-#   docker compose -f compose.yaml up -d --build --force-recreate
+# Zurück zum verwundbaren Stand (--renew-anon-volumes: Redis 5 kann die Daten von Redis 7.4
+# im anonymen /data-Volume nicht lesen und startet sonst nicht):
+#   docker compose -f compose.yaml up -d --build --force-recreate --renew-anon-volumes
 services:
   web:
     build:

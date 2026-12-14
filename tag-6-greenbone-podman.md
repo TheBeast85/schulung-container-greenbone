@@ -92,10 +92,13 @@ alias gb='sudo podman compose -p greenbone-community-edition -f /opt/greenbone/c
 gb pull
 sudo podman images --format 'table {{.Repository}}\t{{.Tag}}\t{{.Size}}' | sed 's#registry.community.greenbone.net/community/##'
 gb up -d
-gb ps --format 'table {{.Service}}\t{{.Status}}'
+gb ps -a --format 'table {{.Service}}\t{{.Status}}'
+sudo podman ps -a --format 'table {{.Names}}\t{{.Status}}' | sed 's/greenbone-community-edition-//'   # zeigt zusätzlich (healthy)
 ```
 
-**Erwartetes Ergebnis nach 1–2 Minuten:**
+> `gb ps` zeigt unter Podman **keinen** Health-Status an (die Podman-API liefert ihn nicht im Docker-Format). Den sieht man mit `sudo podman ps` oder `sudo podman inspect <container> --format '{{.State.Health.Status}}'`.
+
+**Erwartetes Ergebnis nach 1–2 Minuten (Ansicht `sudo podman ps -a`):**
 
 | Zustand | Dienste |
 |---|---|
@@ -108,7 +111,7 @@ gb logs -f ospd-openvas    # "Loading VTs …"  →  "Finished loading VTs. The 
 gb logs -f gvmd            # danach: Übernahme von NVTs, SCAP- und CERT-Daten in PostgreSQL (dauert am längsten)
 ```
 
-> **Healthchecks unter Podman** werden von **systemd-Timern** ausgeführt (`systemctl list-timers | grep -c podman`). Ohne systemd (z. B. Podman in einem Container) bleiben Container auf „starting“ hängen und abhängige Dienste starten nie.
+> **Healthchecks unter Podman** werden von **systemd-Timern** ausgeführt, je Container mit Healthcheck einer, benannt nach der Container-ID (`sudo systemctl list-timers --all | grep -E '[0-9a-f]{64}'`). Ohne systemd (z. B. Podman in einem Container) bleiben Container auf „starting“ hängen und abhängige Dienste starten nie.
 
 ## Hands-on 3 – Fehlerbild „gvmd startet nicht“ (geführte Diagnose)
 
@@ -274,17 +277,32 @@ services:
 
 ## Hands-on 7 – Autostart, Neustarttest, Sicherung
 
-Podman hat keinen Daemon, der nach einem Reboot Container wieder startet. Dafür gibt es `podman-restart.service`. Es startet beim Booten alle Container mit Restart-Policy `always`. Die Compose-Datei setzt diese Policy über `deploy.restart_policy: condition: any`.
+Podman hat keinen Daemon, der nach einem Reboot Container wieder startet. Zwei Wege, beide im Test auf EL9 geprüft:
+
+**a) `podman-restart.service` (einfach, aber unvollständig)**: startet beim Booten alle Container mit Restart-Policy `always`. Die Compose-Datei setzt sie über `deploy.restart_policy: condition: any` – aber nur für die Kerndienste.
 
 ```bash
 sudo podman inspect greenbone-community-edition-gvmd-1 --format '{{.HostConfig.RestartPolicy.Name}}'   # always
 sudo systemctl enable podman-restart.service
 sudo reboot
 # nach dem Neustart:
-gb ps --format 'table {{.Service}}\t{{.Status}}'
+sudo podman ps -a --format '{{.Names}} {{.Status}}' | sed 's/greenbone-community-edition-//' | sort
 ```
 
-Wenn einzelne Dienste nach dem Reboot fehlen: `gb up -d` stellt den Soll-Zustand wieder her (Compose ist idempotent). Für Produktion wäre ein eigener systemd-Dienst sauberer, der `podman compose up -d` nach `podman.socket` aufruft (Bonus-Aufgabe, Vorlage in `material/greenbone/greenbone-compose.service`).
+Ergebnis: gvmd, ospd-openvas, pg-gvm, redis, gsad, nginx laufen, Oberfläche und Scanner funktionieren. Die **Daten-Container** und `openvas` stehen aber auf `Exited (137)` bzw. `(143)` – sie haben keine Restart-Policy und wurden beim Herunterfahren beendet. Das stört den Betrieb nicht (die Daten liegen in den Volumes), sieht in jeder Übersicht aber wie ein Fehler aus. **Gute Übung:** Exit 137/143 erklären (SIGKILL/SIGTERM beim Shutdown).
+
+**b) Empfohlen: eigener systemd-Dienst**, der beim Booten `podman compose up -d` ausführt und damit den kompletten Soll-Zustand herstellt (Vorlage `material/greenbone/greenbone-compose.service`):
+
+```bash
+sudo cp ~/material/greenbone/greenbone-compose.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable greenbone-compose.service
+sudo reboot
+# nach dem Neustart (ca. 2 Minuten warten):
+systemctl status greenbone-compose.service --no-pager
+sudo journalctl -u greenbone-compose -b --no-pager | tail -5
+sudo podman ps -a --format '{{.Names}} {{.Status}}' | sed 's/greenbone-community-edition-//' | sort   # alles Up, Daten-Container (healthy)
+```
 
 **Sicherung** der wichtigsten Daten (Datenbank mit Zielen, Aufgaben, Berichten):
 
