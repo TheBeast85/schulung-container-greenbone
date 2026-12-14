@@ -1,0 +1,44 @@
+# compose.tls-pq.yaml – Greenbone-Oberfläche nur mit TLS 1.3 und Post-Quanten-Schlüsselaustausch (Tag 6)
+#
+# Ergänzt die offizielle compose.yaml, ohne sie zu verändern:
+#   cp ~/material/greenbone/compose.tls-pq.yaml ~/greenbone/
+#   alias gb='podman compose -p greenbone-community-edition -f ~/greenbone/compose.yaml -f ~/greenbone/compose.tls-pq.yaml'
+#
+# Wie es funktioniert: gvm-config erzeugt die nginx-Konfiguration im Volume nginx_config_vol.
+# Der Dienst nginx-tls-pq legt danach eine zusätzliche Datei tls-pq.conf in dasselbe Volume.
+# nginx liest alle *.conf aus diesem Verzeichnis; die Einstellungen gelten für den HTTPS-Server auf 443.
+#
+#   ssl_protocols TLSv1.3        nur TLS 1.3 (TLS 1.2 und älter werden abgelehnt)
+#   ssl_ecdh_curve X25519MLKEM768  nur der hybride Schlüsselaustausch X25519 + ML-KEM-768 (FIPS 203)
+#
+# Ältere Clients, die X25519MLKEM768 nicht kennen, bekommen einen Handshake-Fehler. Übergangsweise
+# (Clients prüfen!) lässt sich ein klassischer Rückfall erlauben:  ssl_ecdh_curve X25519MLKEM768:X25519;
+#
+# Kontrolle (auf der VM, Kryptorichtlinie DEFAULT:PQ):
+#   openssl s_client -connect 127.0.0.1:443 </dev/null 2>&1 | grep 'Negotiated TLS1.3 group'   → X25519MLKEM768
+#   openssl s_client -connect 127.0.0.1:443 -tls1_2 </dev/null 2>&1 | grep -o 'alert protocol version'
+
+services:
+  nginx-tls-pq:
+    image: registry.community.greenbone.net/community/nginx:latest
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        cat > /mnt/nginx-conf/tls-pq.conf <<'EOT'
+        # erzeugt von compose.tls-pq.yaml (nginx-tls-pq)
+        ssl_protocols TLSv1.3;
+        ssl_ecdh_curve X25519MLKEM768;
+        EOT
+        chmod 644 /mnt/nginx-conf/tls-pq.conf
+        cat /mnt/nginx-conf/tls-pq.conf
+    volumes:
+      - nginx_config_vol:/mnt/nginx-conf
+    depends_on:
+      gvm-config:
+        condition: service_completed_successfully
+
+  nginx:
+    depends_on:
+      nginx-tls-pq:
+        condition: service_completed_successfully

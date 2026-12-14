@@ -26,7 +26,11 @@ schritt() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 info()    { printf '    %s\n' "$*"; }
 fehler()  { printf '\033[31mFEHLER: %s\033[0m\n' "$*" >&2; exit 1; }
 
-compose() { "$ENGINE" compose -p "$P" -f "$FILE" "$@" 2> >(grep -v -e 'Executing external compose provider' -e '^\s*$' >&2); }
+FILES=(-f "$FILE")
+TLSPQ="$(dirname "$FILE")/compose.tls-pq.yaml"   # Ergänzung aus Tag 6, wird mitgenommen, falls vorhanden
+[[ -f "$TLSPQ" ]] && FILES+=(-f "$TLSPQ")
+
+compose() { "$ENGINE" compose -p "$P" "${FILES[@]}" "$@" 2> >(grep -v -e 'Executing external compose provider' -e '^\s*$' >&2); }
 cid()     { compose ps -a -q "$1" 2>/dev/null | head -1; }
 strip()   { sed 's/^sha256://'; }
 ctr_img() { "$ENGINE" inspect --format '{{.Image}}' "$1" 2>/dev/null | strip; }            # Image-ID des Containers

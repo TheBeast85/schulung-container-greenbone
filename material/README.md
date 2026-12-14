@@ -17,6 +17,7 @@ scp -r material schulung@192.168.56.20:~/     # VM2, Tag 5
 | `greenbone/feed-update.sh` | 7 | Feed-Update mit Schutzprüfungen (lädt Scanner gerade? übernimmt gvmd noch?), als Besitzer des Stacks ohne sudo |
 | `greenbone/greenbone-feed-update.service/.timer` | 7 | Bonus: tägliches automatisches Feed-Update um 03:00 (systemd-Benutzerunits, rootless) |
 | `greenbone/greenbone-compose.service` | 6 | Autostart des Stacks als systemd-Benutzerdienst (rootless) |
+| `greenbone/compose.tls-pq.yaml` | 6 | Ergänzung zur offiziellen Compose-Datei: Oberfläche nur mit TLS 1.3 und Post-Quanten-Schlüsselaustausch `X25519MLKEM768` |
 | `scripts/container-uebersicht.sh` | ab 2 | Überblick über alle Container (Docker, Podman root + Benutzer, Kubernetes) |
 
 ⚠️ `ziel/` nur im isolierten Labornetz betreiben und nach der Schulung entfernen.

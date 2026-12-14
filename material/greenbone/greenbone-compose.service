@@ -5,7 +5,7 @@
 #   cp greenbone-compose.service ~/.config/systemd/user/
 #   systemctl --user daemon-reload
 #   systemctl --user enable --now greenbone-compose.service
-# %h = Heimatverzeichnis des Benutzers
+# %h = Heimatverzeichnis des Benutzers. Erwartet ~/greenbone/compose.yaml und ~/greenbone/compose.tls-pq.yaml (Tag 6).
 [Unit]
 Description=Greenbone Community Edition (rootless podman compose)
 After=podman.socket
@@ -15,8 +15,8 @@ Requires=podman.socket
 Type=oneshot
 RemainAfterExit=yes
 WorkingDirectory=%h/greenbone
-ExecStart=/usr/bin/podman compose -p greenbone-community-edition -f %h/greenbone/compose.yaml up -d
-ExecStop=/usr/bin/podman compose -p greenbone-community-edition -f %h/greenbone/compose.yaml stop
+ExecStart=/usr/bin/podman compose -p greenbone-community-edition -f %h/greenbone/compose.yaml -f %h/greenbone/compose.tls-pq.yaml up -d
+ExecStop=/usr/bin/podman compose -p greenbone-community-edition -f %h/greenbone/compose.yaml -f %h/greenbone/compose.tls-pq.yaml stop
 TimeoutStartSec=900
 
 [Install]

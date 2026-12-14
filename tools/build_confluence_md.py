@@ -59,6 +59,7 @@ MATERIAL = [
     ("material/greenbone/greenbone-feed-update.service", "text"),
     ("material/greenbone/greenbone-feed-update.timer", "text"),
     ("material/greenbone/greenbone-compose.service", "text"),
+    ("material/greenbone/compose.tls-pq.yaml", "yaml"),
     ("material/scripts/container-uebersicht.sh", "bash"),
 ]
 

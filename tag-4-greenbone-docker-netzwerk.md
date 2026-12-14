@@ -63,6 +63,8 @@ Beim gemeinsamen Lesen der `compose.yaml` auf diese Stellen achten:
 
 Jetzt läuft der Feed-Import im Hintergrund. Wir kommen in Hands-on 5 darauf zurück.
 
+> **Ausblick Tag 6:** Dort legen wir die Oberfläche zusätzlich auf **TLS 1.3 mit Post-Quanten-Schlüsselaustausch** fest (`material/greenbone/compose.tls-pq.yaml`). Die Datei funktioniert unter Docker genauso: `docker compose -p greenbone-community-edition -f compose.yaml -f compose.tls-pq.yaml up -d`. Voraussetzung auf der VM ist die Kryptorichtlinie `DEFAULT:PQ` (Tag 1, SSH-Kasten), sonst erreichen `curl` und `openssl` auf VM1 die Oberfläche nicht mehr. Getestet mit Docker 29 und rootless Podman.
+
 ---
 
 ## Theorie – Docker-Netzwerk und NAT (45 min)

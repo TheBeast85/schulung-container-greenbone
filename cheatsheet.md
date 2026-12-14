@@ -103,8 +103,8 @@ SSH-Tunnel zur Greenbone-Oberfläche (nginx lauscht auf 127.0.0.1:443, Port 9392
 # Alias (Docker)
 alias gb='docker compose -p greenbone-community-edition -f ~/greenbone-docker/compose.yaml'
 # Alias (Podman, rootless – OHNE sudo)
-alias gb='podman compose -p greenbone-community-edition -f ~/greenbone/compose.yaml'
-#   (ruft das docker-compose-Plugin auf, das über den podman.socket des Benutzers mit Podman spricht, siehe Tag 6)
+alias gb='podman compose -p greenbone-community-edition -f ~/greenbone/compose.yaml -f ~/greenbone/compose.tls-pq.yaml'
+#   (zweite Datei: TLS 1.3 + Post-Quanten, Tag 6; ruft das docker-compose-Plugin auf, das über den podman.socket des Benutzers mit Podman spricht, siehe Tag 6)
 
 gb pull                     # Images/Feed holen
 gb up -d                    # starten
@@ -119,6 +119,17 @@ gb down -v                  # ⚠️ ALLES weg inkl. Datenbank und Feed
 ```
 
 **Rootless-Betrieb** (Tag 6): Benutzerdienste mit `systemctl --user …` und `journalctl --user …`, Daten unter `~/.local/share/containers`, Autostart braucht `loginctl enable-linger`. Ein Blick „durch die Brille“ des Benutzer-Namespace: `podman unshare ls -ln <pfad>`, Netz: `podman unshare --rootless-netns ip -br addr`.
+
+**Post-Quanten-Kryptografie** (Tag 1 und 6):
+
+```bash
+update-crypto-policies --show                         # RHEL: DEFAULT oder DEFAULT:PQ
+sudo update-crypto-policies --set DEFAULT:PQ          # hybride PQ-Verfahren systemweit erlauben
+ssh -v user@host exit 2>&1 | grep 'kex: algorithm'    # mlkem768x25519-sha256 = quantensicher
+openssl s_client -connect 127.0.0.1:443 </dev/null 2>&1 | grep 'Negotiated TLS1.3 group'   # X25519MLKEM768
+openssl s_client -connect 127.0.0.1:443 -tls1_2 </dev/null 2>&1 | grep -o 'alert protocol version'
+# nginx: ssl_protocols TLSv1.3;  ssl_ecdh_curve X25519MLKEM768;   (Greenbone: compose.tls-pq.yaml)
+```
 
 **Feed-Update** (kein Knopf in der Oberfläche!):
 

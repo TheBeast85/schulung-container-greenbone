@@ -140,6 +140,12 @@ podman rm -f ziel-test ; podman rmi localhost/lab-ziel-web:test
 
 **Kontrollfrage 10:** Die Raw-Pakete des Scanners laufen über pasta. Pasta beantwortet einen SYN an eine nicht vergebene IP mit RST, der Scanner hält den Host deshalb für erreichbar. Bei einem Netzbereich entstehen so Phantom-Hosts; ICMP Ping verhält sich korrekt.
 
+**Aufgabe 6.1 (Rückfall):** Mit `X25519MLKEM768:X25519` handelt ein moderner Client weiterhin `X25519MLKEM768` aus (der Server bevorzugt das erste Verfahren der Liste), ein Client mit `-groups X25519` kommt jetzt klassisch durch. Sinnvoll in der Produktion während der Umstellung, wenn unbekannte oder alte Clients zugreifen und man messen will, wie viele schon hybrid können. Nicht sinnvoll, wenn alle Clients bekannt und aktuell sind oder die Daten lange vertraulich bleiben müssen: dann streng.
+
+**Kontrollfrage 11:** Angreifer schneiden verschlüsselten Verkehr heute mit und entschlüsseln ihn, sobald ein Quantencomputer verfügbar ist. Dafür reicht es, den Schlüsselaustausch nachträglich zu brechen. Eine Signatur dagegen müsste im Moment des Verbindungsaufbaus gefälscht werden, das geht nachträglich nicht. Deshalb zuerst den Schlüsselaustausch umstellen (hybrid), Signaturen und Zertifikate folgen, sobald die PKI so weit ist.
+
+**Kontrollfrage 12:** `ssl_protocols TLSv1.3` lässt nur TLS 1.3 zu, `ssl_ecdh_curve X25519MLKEM768` nur den hybriden Schlüsselaustausch. Nachweis: `openssl s_client -connect 127.0.0.1:443` zeigt `Negotiated TLS1.3 group: X25519MLKEM768`; mit `-tls1_2` kommt `alert protocol version`, mit `-groups X25519` `alert handshake failure`. Im Browser: Entwicklertools → Security → Connection.
+
 ## Tag 6 und Tag 7
 
 Siehe die Erwartungswerte direkt in den Tagesdateien (Abschnitte „Erwartetes Ergebnis“) sowie die Musterlösung der Abschlussprüfung in `tag-7-scan-und-abschluss.md`, Anhang.

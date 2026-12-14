@@ -360,7 +360,7 @@ Der Trainer setzt VM2 auf den Snapshot `t5-podman` zurück (Podman installiert, 
 | 3 | Admin-Passwort auf einen selbst gewählten Wert setzen | 5 |
 | 4 | Eine Shell im `ospd-openvas`-Container öffnen und nachweisen, dass Port 8080 auf VM1 erreichbar ist | 10 |
 | 5 | Auf VM1 zeigen: die NAT-Regel (DNAT) für Port 8080 und die MASQUERADE-Regel des Zielnetzes | 10 |
-| 6 | Oberfläche per SSH-Tunnel öffnen und den Feed-Status zeigen | 10 |
+| 6 | Oberfläche per SSH-Tunnel öffnen, den Feed-Status zeigen und nachweisen, dass nur TLS 1.3 mit `X25519MLKEM768` angenommen wird | 10 |
 | 7 | Ziel (VM1, eigene Portliste) und Aufgabe anlegen, Scan starten | 15 |
 | 8 | Den höchsten Befund benennen und seine Grundlage ohne Ausnutzung nachprüfen | 10 |
 | 9 | Auf VM1 einen neuen Container `pruefung-web` aus `docker.io/library/nginx:1.27-alpine` nur auf `127.0.0.1:8888` veröffentlichen und begründen, warum ihn der Scanner nicht findet | 10 |
@@ -381,12 +381,12 @@ Der Trainer setzt VM2 auf den Snapshot `t5-podman` zurück (Podman installiert, 
 
 ### Musterlösung (Trainer)
 
-1. `mkdir -p ~/greenbone && cd ~/greenbone && curl -f -L -o compose.yaml https://greenbone.github.io/docs/latest/_static/compose.yaml` · `systemctl --user enable --now podman.socket` · `podman compose version` (Provider docker-compose) · `gb pull && gb up -d` (Voraussetzungen Linger und Port 443 hat der Admin an Tag 6 eingerichtet)
+1. `mkdir -p ~/greenbone && cd ~/greenbone && curl -f -L -o compose.yaml https://greenbone.github.io/docs/latest/_static/compose.yaml` · `systemctl --user enable --now podman.socket` · `podman compose version` (Provider docker-compose) · `cp ~/material/greenbone/compose.tls-pq.yaml ~/greenbone/`, Alias `gb` mit beiden `-f` · `gb pull && gb up -d` (Voraussetzungen Linger, Port 443 und `DEFAULT:PQ` hat der Admin an Tag 6 eingerichtet)
 2. `podman ps -a --filter label=com.docker.compose.project=greenbone-community-edition --format 'table {{.Names}}\t{{.Status}}'`, Exit 0 = Einmal-Job, Exit ≠ 0 / unhealthy = Problem, oder `container-uebersicht.sh greenbone`
 3. `gb exec -u gvmd gvmd gvmd --user=admin --new-password='…'`
 4. `podman exec -it <ospd-openvas> bash` → `timeout 3 bash -c '</dev/tcp/192.168.56.10/8080' && echo offen`
 5. `sudo iptables -t nat -L DOCKER -n -v | grep 8080` (DNAT … to:172.30.0.10:80) · `sudo iptables -t nat -L POSTROUTING -n -v | grep 172.30` (MASQUERADE 172.30.0.0/24), alternativ `sudo nft list ruleset | grep -E 'dnat|masquerade'`
-6. `ssh -L 8443:127.0.0.1:443 schulung@192.168.56.20` → `https://127.0.0.1:8443` → Administration → Feed Status
+6. `ssh -L 8443:127.0.0.1:443 schulung@192.168.56.20` → `https://127.0.0.1:8443` → Administration → Feed Status · auf VM2 `openssl s_client -connect 127.0.0.1:443 </dev/null 2>&1 | grep 'Negotiated TLS1.3 group'` → `X25519MLKEM768`, mit `-tls1_2` → `alert protocol version`
 7. siehe Hands-on 1/2
 8. z. B. Apache-Version: `curl -sI http://192.168.56.10:8080 | grep -i server`, `docker exec ziel-web httpd -v`; Redis: `redis-cli -h 192.168.56.10 ping` → PONG
 9. `docker run -d --name pruefung-web -p 127.0.0.1:8888:80 docker.io/library/nginx:1.27-alpine` – lauscht nur auf Loopback von VM1, es gibt kein DNAT für Pakete an 192.168.56.10:8888
@@ -415,6 +415,7 @@ Der Trainer setzt VM2 auf den Snapshot `t5-podman` zurück (Podman installiert, 
   - **Image-Scanning** in der Pipeline (z. B. Trivy) als Ergänzung zum Netzwerkscan
   - **Kubernetes vertiefen** (Ingress, PersistentVolumes, Helm, OpenShift)
   - Härtung von Containern: rootless, read-only Root-FS, Capabilities reduzieren, signierte Images
+  - **Post-Quanten-Kryptografie im eigenen Betrieb:** Inventar der TLS-/SSH-Dienste (Greenbone-Berichte zeigen TLS-Versionen und Verfahren), hybride Verfahren überall dort einschalten, wo die Software es kann, Rückfall nur übergangsweise (Tag 6, Theorie)
 - Teilnahmebestätigung
 
 ## Aufräumen nach der Schulung

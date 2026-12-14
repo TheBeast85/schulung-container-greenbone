@@ -90,6 +90,8 @@ type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh schulung@192.168.56.10 "mkdir -p
 > #   debug1: kex: algorithm: curve25519-sha256        ← klassisch: Client zu alt oder Richtlinie nicht aktiv
 > ```
 >
+> Warum das wichtig ist und wie man Post-Quanten-Verfahren in Produktivumgebungen einführt, behandelt Tag 6 ausführlich (Theorie „Warum Post-Quanten-Kryptografie?“). Dort wird auch die Greenbone-Oberfläche auf TLS 1.3 mit Post-Quanten-Schlüsselaustausch festgelegt.
+>
 > Ist der Client älter, fällt die Verbindung ohne Fehlermeldung auf den klassischen Austausch zurück. Darum mit `-v` nachprüfen statt annehmen. Getestet auf Rocky Linux 9.9 (OpenSSH 9.9): mit `DEFAULT` wird `curve25519-sha256` ausgehandelt, mit `DEFAULT:PQ` `mlkem768x25519-sha256`.
 
 ## Hands-on 3 – Shell, Dateisystem, Hilfe

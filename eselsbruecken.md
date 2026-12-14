@@ -117,6 +117,9 @@ Befehle vergisst man, Bilder und Sprüche nicht. Die Sammlung ist nach Kurstagen
 | TCP-Alive-Test rootless | **„Der Postbote meldet auch Geisterhäuser.“** Ein SYN an eine nicht vergebene IP beantwortet pasta mit RST. Für Netzbereiche deshalb „ICMP Ping“ als Alive-Test. |
 | Diagnose „Container startet nicht“ | **„Laute Bienen rufen Regen“**: **L**ogs → **B**enutzer im Image → **R**echte am Volume → **R**estart-Policy. |
 | Wie die Container reden | **„Briefkasten, Telefon, schwarzes Brett“**: Unix-Socket in einem gemeinsamen Volume, Netz mit DNS-Namen, gemeinsame Dateien im Volume. Ausführlich in Tag 6, Abschnitt „Wie die Greenbone-Container miteinander reden“. |
+| Post-Quanten: warum jetzt? | **„Heute mitgeschnitten, morgen gelesen.“** (harvest now, decrypt later) Was Jahre geheim bleiben muss, braucht schon heute einen quantensicheren Schlüsselaustausch. |
+| Hybrid | **„Gürtel und Hosenträger.“** X25519 **und** ML-KEM: Der Angreifer muss beide knacken. Nie schwächer als bisher. |
+| `ssl_protocols TLSv1.3;` + `ssl_ecdh_curve X25519MLKEM768;` | **„Nur noch die neue Tür, nur noch mit dem neuen Schloss.“** TLS 1.3 als einziges Protokoll, der hybride Austausch als einziges Verfahren. |
 | Wer ist von außen erreichbar? | **„Nur nginx hat eine Haustür.“** Alle anderen Container haben keinen veröffentlichten Port. |
 | Exit-Codes 0 / 137 / 143 | **„0 = fertig, 128 + Signal = abgeschossen.“** 137 = 128 + 9 (SIGKILL, **„neun ist tot“**), 143 = 128 + 15 (SIGTERM, **„fünfzehn fragt höflich“**). Exit 0 ist bei Einmal-Containern wie `gpg-data` normal. |
 | Feed-Update von Hand | **„Laden, tauschen, Scanner wecken, warten bis er satt ist.“** `pull` → `up -d --no-deps` → `restart ospd-openvas openvasd` → warten auf „Finished loading VTs“. |

@@ -5,7 +5,9 @@
 ## Lernziele
 
 - den Greenbone-Community-Stack mit **rootless Podman** als normaler Benutzer betreiben, ohne sudo
-- die einmaligen Admin-Vorbereitungen dafür begründen (Linger, Port 443, Platz in `/home`)
+- die einmaligen Admin-Vorbereitungen dafür begründen (Linger, Port 443, Platz in `/home`, Kryptorichtlinie)
+- erklären, warum Post-Quanten-Kryptografie schon heute wichtig ist und wo man sie produktiv einsetzen kann
+- die Greenbone-Oberfläche auf **TLS 1.3 mit hybridem Post-Quanten-Schlüsselaustausch** festlegen und das nachweisen
 - erklären, wie `podman compose` funktioniert (Provider `docker-compose` bzw. `podman-compose`, Podman-API-Socket)
 - einen typischen Start-Fehler (Volume-Rechte, Startreihenfolge) an den Logs erkennen und beheben
 - den Stack von außen sicher erreichen (SSH-Tunnel), Admin-Passwort setzen, Feed-Status prüfen
@@ -20,7 +22,7 @@
 | Zeit | Block |
 |---|---|
 | 09:00 | Wiederholung Tag 5 (rootless vs. rootful, Quadlet) |
-| 09:15 | Hands-on 1: Vorbereitung – einmalige Admin-Schritte, Podman-Socket des Benutzers, Compose-Provider |
+| 09:15 | Theorie: Warum Post-Quanten-Kryptografie? · Hands-on 1: Vorbereitung – Admin-Schritte, Podman-Socket, Compose-Provider, TLS 1.3/PQ |
 | 09:45 | Hands-on 2: Images ziehen, Stack starten (**Feed lädt im Hintergrund**) |
 | 10:30 | Hands-on 3: Fehlerbild „gvmd startet nicht“ – Diagnose (geführt) |
 | 11:15 | Hands-on 4: Überblick: Container, Volumes, Netz, Ressourcen |
@@ -72,6 +74,43 @@ Was rootless anders ist (alles auf EL9 nachgemessen):
 
 ---
 
+## Theorie – Warum Post-Quanten-Kryptografie? (20 min)
+
+**Das Problem.** Fast jede verschlüsselte Verbindung (HTTPS, SSH, VPN) handelt ihren Sitzungsschlüssel heute mit elliptischen Kurven oder RSA aus (X25519, ECDH, RSA) und weist sich mit Signaturen derselben Familien aus (ed25519, ECDSA, RSA). Ein ausreichend großer Quantencomputer bricht diese Verfahren mit dem **Shor-Algorithmus**. Symmetrische Verfahren wie AES-256 und Hashfunktionen wie SHA-256 schwächt er nur wenig (Grover-Algorithmus), sie bleiben mit ausreichender Schlüssellänge sicher.
+
+**Warum schon heute, obwohl es den Quantencomputer noch nicht gibt?**
+
+- **„Harvest now, decrypt later“:** Wer heute verschlüsselten Verkehr mitschneidet und speichert, kann ihn entschlüsseln, sobald ein Quantencomputer verfügbar ist. Gefährdet ist alles, was über Jahre vertraulich bleiben muss: Personal- und Gesundheitsdaten, Geschäftsgeheimnisse, Zugangsdaten und nicht zuletzt **Schwachstellenberichte**. Ein Greenbone-Bericht ist eine Landkarte der offenen Lücken eines Netzes.
+- **Umstellungen dauern Jahre:** Inventar, Tests, Hardware, Partner und Lieferanten. Wer erst anfängt, wenn der Quantencomputer da ist, ist zu spät.
+- **Die Standards sind da:** NIST hat im August 2024 die ersten Post-Quanten-Standards veröffentlicht, **FIPS 203 (ML-KEM)** für den Schlüsselaustausch und **FIPS 204 (ML-DSA)** für Signaturen.
+- **Die Vorgaben auch:** Nach der EU-Roadmap vom Juni 2025 sollen die Mitgliedstaaten bis Ende 2026 mit dem Umstieg beginnen, Hochrisiko-Systeme und kritische Infrastruktur sollen bis spätestens Ende 2030 umgestellt sein, möglichst viele weitere Systeme bis 2035. Das BSI empfiehlt einen zügigen Umstieg und hybride Verfahren.
+
+**Hybrid = klassisch + Post-Quanten.** `X25519MLKEM768` kombiniert das bewährte X25519 mit ML-KEM-768. Ein Angreifer muss **beide** Verfahren brechen, um an den Sitzungsschlüssel zu kommen. Hybrid ist damit nie schwächer als heute und schützt zusätzlich gegen den Quantencomputer. Deshalb setzen Browser, OpenSSL, OpenSSH und das BSI auf hybride Verfahren.
+
+**Was heute schon geht** (Stand Dez. 2026):
+
+| Bereich | Verfahren | Voraussetzung |
+|---|---|---|
+| HTTPS (TLS 1.3) | `X25519MLKEM768` | Server mit OpenSSL ab 3.5 (z. B. der nginx im Greenbone-Stack), aktuelle Browser (Chrome, Edge, Firefox, Safari) |
+| SSH | `mlkem768x25519-sha256` | OpenSSH ab 9.9 auf beiden Seiten, seit OpenSSH 10.0 Standard (Tag 1) |
+| RHEL 9 systemweit | Kryptorichtlinie `DEFAULT:PQ` | aktuelles RHEL 9 (getestet mit Rocky Linux 9.9) |
+| Zertifikate, Signaturen | ML-DSA | noch nicht in der öffentlichen Web-PKI, Zertifikate bleiben vorerst klassisch (RSA/ECDSA) |
+
+Damit ist der wichtigste Teil, der **Schlüsselaustausch**, heute schon quantensicher machbar. Signaturen kann ein Angreifer nur im Moment des Verbindungsaufbaus fälschen, nicht nachträglich. Sie sind deshalb weniger dringend.
+
+**In Produktivumgebungen einsetzen – wo immer möglich:**
+
+1. **Inventar:** Welche Systeme sprechen TLS, SSH oder VPN, mit welcher Software in welcher Version? Greenbone hilft dabei, seine Berichte listen die angebotenen TLS-Versionen und Verschlüsselungsverfahren auf.
+2. **Priorisieren:** Zuerst Systeme mit langlebig vertraulichen Daten und alles, was aus dem Internet erreichbar ist.
+3. **Hybrid einschalten, wo die Software es kann:** Webserver und Reverse-Proxys mit OpenSSL ab 3.5, SSH, auf RHEL die Kryptorichtlinie `DEFAULT:PQ`.
+4. **Kompatibilität testen:** Der hybride ClientHello ist größer (ML-KEM-768 bringt gut 1 KB mit) und passt nicht mehr in ein einzelnes Paket. Alte Clients, Firewalls oder Load-Balancer können daran scheitern. Übergangsweise den klassischen Rückfall erlauben (`X25519MLKEM768:X25519`) und beobachten, wie viele Verbindungen schon hybrid laufen. Erst dann streng schalten.
+5. **Krypto-Agilität:** Verfahren zentral einstellbar halten (Kryptorichtlinien, Konfigurationsdateien), nicht fest im Code. Der nächste Wechsel kommt bestimmt.
+6. **Wo es noch nicht geht:** dokumentieren, beim Hersteller nachfragen und bis dahin anders absichern, zum Beispiel durch Segmentierung oder einen vorgeschalteten Tunnel.
+
+**Im Labor** schalten wir die Oberfläche gleich **streng**: nur TLS 1.3, nur `X25519MLKEM768`. Das geht, weil wir alle Clients kennen (Browser am Arbeitsplatz, `curl` und `openssl` auf der VM).
+
+---
+
 ## Hands-on 1 – Vorbereitung
 
 **Teil A – einmalig als Administrator (mit sudo).** Das erledigt in der Praxis der Admin der Maschine, danach braucht der Betrieb kein sudo mehr.
@@ -95,6 +134,12 @@ sysctl net.ipv4.ip_unprivileged_port_start          # 443
 # 4. Platz im Home-Verzeichnis? (mind. 60 GB frei, Images + Feed landen dort)
 df -h /home
 grep schulung /etc/subuid /etc/subgid               # UID-Bereich für den Benutzer vorhanden
+
+# 5. Kryptorichtlinie mit Post-Quanten-Verfahren (siehe Theorie). Ohne sie können curl und
+#    openssl auf der VM die streng eingestellte Greenbone-Oberfläche nicht mehr erreichen.
+sudo update-crypto-policies --set DEFAULT:PQ
+update-crypto-policies --show                      # DEFAULT:PQ
+sudo systemctl restart sshd                        # SSH bietet jetzt mlkem768x25519-sha256 an (Tag 1)
 ```
 
 > Ohne Schritt 3 bricht `up` bei nginx ab mit „rootlessport cannot expose privileged port 443“. Die Einstellung erlaubt **allen** Benutzern Ports ab 443. Auf einer Laborkiste ist das in Ordnung, auf einem gemeinsam genutzten Server muss man es abwägen (Alternative: nginx auf 8443 umlegen, siehe Hands-on 6).
@@ -102,31 +147,52 @@ grep schulung /etc/subuid /etc/subgid               # UID-Bereich für den Benut
 **Teil B – ab hier als Benutzer `schulung`, ohne sudo:**
 
 ```bash
-# 5. Podman-API-Socket des Benutzers aktivieren
+# 6. Podman-API-Socket des Benutzers aktivieren
 systemctl --user enable --now podman.socket
 ls -l $XDG_RUNTIME_DIR/podman/podman.sock            # /run/user/1000/podman/podman.sock
 curl -s --unix-socket $XDG_RUNTIME_DIR/podman/podman.sock http://d/_ping ; echo     # OK
 podman info --format '{{.Host.Security.Rootless}} {{.Host.RootlessNetworkCmd}} {{.Store.GraphRoot}}'
 #   true pasta /home/schulung/.local/share/containers/storage
 
-# 6. Welcher Provider wird verwendet?
+# 7. Welcher Provider wird verwendet?
 podman compose version
 #   >>>> Executing external compose provider "/usr/libexec/docker/cli-plugins/docker-compose" <<<<
 #   Docker Compose version v5.x
 
-# 7. Ressourcen prüfen (mind. 4 CPU / 8 GB)
+# 8. Ressourcen prüfen (mind. 4 CPU / 8 GB)
 nproc ; free -h
 
-# 8. Arbeitsverzeichnis im eigenen Home
+# 9. Arbeitsverzeichnis im eigenen Home
 mkdir -p ~/greenbone && cd ~/greenbone
 curl -f -L -o compose.yaml https://greenbone.github.io/docs/latest/_static/compose.yaml
+
+# 10. Ergänzung: Oberfläche nur mit TLS 1.3 und Post-Quanten-Schlüsselaustausch
+cp ~/material/greenbone/compose.tls-pq.yaml ~/greenbone/
+less ~/greenbone/compose.tls-pq.yaml
 ```
 
-Alias für diesen Tag (in `~/.bashrc`):
+Alias für diesen Tag (in `~/.bashrc`), mit **beiden** Compose-Dateien:
 
 ```bash
-alias gb='podman compose -p greenbone-community-edition -f ~/greenbone/compose.yaml'
+alias gb='podman compose -p greenbone-community-edition -f ~/greenbone/compose.yaml -f ~/greenbone/compose.tls-pq.yaml'
 ```
+
+### Was `compose.tls-pq.yaml` macht
+
+Die offizielle `compose.yaml` bleibt unverändert. Die zweite Datei ergänzt sie, Compose führt beide zusammen (wie die `compose.patch.yaml` beim Ziel an Tag 7):
+
+```
+gvm-config  ──schreibt──►  nginx_config_vol: default.conf, headers.conf
+nginx-tls-pq ──schreibt──► nginx_config_vol: tls-pq.conf      (startet nach gvm-config)
+nginx        ──liest alle *.conf──► HTTPS auf 443 nur mit:
+                                     ssl_protocols  TLSv1.3;
+                                     ssl_ecdh_curve X25519MLKEM768;
+```
+
+- `ssl_protocols TLSv1.3` lehnt TLS 1.2 und älter ab.
+- `ssl_ecdh_curve X25519MLKEM768` erlaubt als Schlüsselaustausch **nur** das hybride Verfahren. Ein Client, der nur klassisch (z. B. X25519) kann, bekommt einen Handshake-Fehler.
+- Warum ein eigener Dienst und keine eingehängte Datei? Das Verzeichnis `/etc/nginx/conf.d` ist im nginx-Container ein schreibgeschütztes Volume, dort lässt sich keine zusätzliche Datei einhängen (Fehler „read-only file system“). Der kleine Dienst `nginx-tls-pq` legt die Datei deshalb vor dem Start von nginx direkt in das Volume. Das wiederholt er bei jedem `up`.
+- Möglich macht das der nginx im Greenbone-Image: Er ist mit **OpenSSL 3.5** gebaut, das ML-KEM beherrscht (`gb exec nginx nginx -V 2>&1 | grep OpenSSL`).
 
 > Die Hinweiszeile „Executing external compose provider …“ kann man in `~/.config/containers/containers.conf` unter `[engine]` mit `compose_warning_logs = false` abschalten.
 
@@ -152,7 +218,7 @@ podman ps -a --format 'table {{.Names}}\t{{.Status}}' | sed 's/greenbone-communi
 |---|---|
 | `Up … (healthy)` | vulnerability-tests, notus-data, scap-data, cert-bund-data, dfn-cert-data, data-objects, report-formats, gsa |
 | `Up` | redis-server, pg-gvm, gvmd, gsad, nginx, ospd-openvas, openvasd, openvas |
-| `Exited (0)` (Einmal-Jobs, korrekt) | gpg-data, gvm-config, configure-openvas, pg-gvm-migrator, gvm-tools |
+| `Exited (0)` (Einmal-Jobs, korrekt) | gpg-data, gvm-config, nginx-tls-pq, configure-openvas, pg-gvm-migrator, gvm-tools |
 
 ```bash
 gb logs -f ospd-openvas    # "Loading VTs …"  →  "Finished loading VTs. The VT cache has been updated …"
@@ -476,6 +542,28 @@ ssh -L 8443:127.0.0.1:443 schulung@192.168.56.20
 
 Browser: **https://127.0.0.1:8443** → Zertifikatswarnung bestätigen → `admin` / Passwort.
 
+### Kontrolle: TLS 1.3 und Post-Quanten-Schlüsselaustausch
+
+Auf **VM2** (Kryptorichtlinie `DEFAULT:PQ` aus Hands-on 1):
+
+```bash
+gb exec -T nginx nginx -T 2>/dev/null | grep -E 'ssl_protocols|ssl_ecdh_curve'
+#   ssl_protocols TLSv1.3;
+#   ssl_ecdh_curve X25519MLKEM768;
+openssl s_client -connect 127.0.0.1:443 </dev/null 2>&1 | grep -E 'Protocol version|Negotiated TLS1.3 group'
+#   Negotiated TLS1.3 group: X25519MLKEM768          ← hybrid, quantensicherer Schlüsselaustausch
+openssl s_client -connect 127.0.0.1:443 -tls1_2 </dev/null 2>&1 | grep -o 'alert protocol version'
+#   alert protocol version                            ← TLS 1.2 abgelehnt
+openssl s_client -connect 127.0.0.1:443 -groups X25519 </dev/null 2>&1 | grep -o 'alert handshake failure'
+#   alert handshake failure                           ← rein klassischer Austausch abgelehnt
+```
+
+Im **Browser** am Arbeitsplatz: Entwicklertools (`F12`) → Reiter *Security* bzw. *Privacy and security* (Chrome/Edge) zeigt unter *Connection* das Protokoll `TLS 1.3` und den Schlüsselaustausch `X25519MLKEM768`. Lädt die Seite gar nicht („ERR_SSL_VERSION_OR_CIPHER_MISMATCH“ o. ä.), ist der Browser zu alt.
+
+> **Falle:** Steht die Kryptorichtlinie der VM noch auf `DEFAULT`, scheitern `curl` und `openssl` auf der VM mit „handshake failure“, die Oberfläche wirkt kaputt. `update-crypto-policies --show` prüfen. Getestet auf Rocky Linux 9.9: mit `DEFAULT` schlägt `curl` fehl, mit `DEFAULT:PQ` antwortet die Oberfläche mit 200.
+
+**Aufgabe 6.1:** Erlaube übergangsweise den klassischen Rückfall (in `compose.tls-pq.yaml`: `ssl_ecdh_curve X25519MLKEM768:X25519;`), starte mit `gb up -d` neu und prüfe: Was handelt ein moderner Client aus, was ein Client mit `-groups X25519`? Danach wieder streng stellen. Diskutieren: Wann ist der Rückfall in der Produktion sinnvoll, wann nicht?
+
 **Feed-Status prüfen:** *Administration → Feed Status*. Alle vier Feeds (NVT, SCAP, CERT, GVMD_DATA) müssen den Status **Current** haben. Kontrolle auf der Kommandozeile:
 
 ```bash
@@ -539,6 +627,13 @@ Alternativ ganze Volumes: `podman volume export greenbone-community-edition_psql
 - [`podman compose`](https://docs.podman.io/en/latest/markdown/podman-compose.1.html) (EN): wie der Compose-Provider gewählt wird
 - [Compose-Spezifikation](https://compose-spec.io/) (EN): `depends_on`, `condition`, `deploy.restart_policy` im Detail
 - [systemd.timer](https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html) (EN): `OnCalendar`, `Persistent`, für den Feed-Timer an Tag 7
+- [BSI: Quantentechnologien und quantensichere Kryptografie](https://www.bsi.bund.de/DE/Themen/Unternehmen-und-Organisationen/Informationen-und-Empfehlungen/Quantentechnologien-und-Post-Quanten-Kryptografie/quantentechnologien-und-quantensichere-kryptografie_node.html) (DE): Einschätzung und Empfehlungen des BSI, u. a. zum hybriden Einsatz
+- [BSI-Broschüre „Kryptografie quantensicher gestalten“](https://www.bsi.bund.de/SharedDocs/Downloads/DE/BSI/Publikationen/Broschueren/Kryptografie-quantensicher-gestalten.pdf?__blob=publicationFile&v=6) (DE, PDF): Grundlagen, Entwicklungen, Empfehlungen für die Migration
+- [BSI TR-02102](https://www.bsi.bund.de/DE/Themen/Unternehmen-und-Organisationen/Standards-und-Zertifizierung/Technische-Richtlinien/TR-nach-Thema-sortiert/tr02102/tr02102_node.html) (DE/EN): Technische Richtlinie zu empfohlenen Verfahren und Schlüssellängen, inkl. TLS und SSH
+- [NIST FIPS 203 (ML-KEM)](https://csrc.nist.gov/pubs/fips/203/final) und [FIPS 204 (ML-DSA)](https://csrc.nist.gov/pubs/fips/204/final) (EN): die Post-Quanten-Standards
+- [EU: Post-Quanten-Kryptografie](https://digital-strategy.ec.europa.eu/de/policies/post-quantum-cryptography) (DE) und [EU-Roadmap zur Umstellung](https://digital-strategy.ec.europa.eu/en/library/coordinated-implementation-roadmap-transition-post-quantum-cryptography) (EN): Zeitplan 2026/2030/2035
+- [nginx: ngx_http_ssl_module](https://nginx.org/en/docs/http/ngx_http_ssl_module.html) (EN): `ssl_protocols`, `ssl_ecdh_curve` und weitere TLS-Einstellungen
+- [OpenSSH: Post-Quantum Cryptography](https://www.openssh.org/pq.html) (EN): warum OpenSSH auf hybriden Schlüsselaustausch setzt
 
 ## Kontrollfragen Tag 6
 
@@ -552,6 +647,8 @@ Alternativ ganze Volumes: `podman volume export greenbone-community-edition_psql
 8. Nenne die drei Wege, auf denen die Greenbone-Container miteinander reden, mit je einem Beispiel. Warum hat nur nginx einen veröffentlichten Port?
 9. Welche drei Dinge muss der Admin einmalig vorbereiten, damit Greenbone rootless läuft, und warum?
 10. Warum soll man rootless keine ganzen Netzbereiche mit einem TCP-Alive-Test scannen?
+11. Was bedeutet „harvest now, decrypt later“, und warum ist der Schlüsselaustausch dringender als die Signaturen?
+12. Was bewirken `ssl_protocols TLSv1.3` und `ssl_ecdh_curve X25519MLKEM768`, und wie weist du beides nach?
 
 ## Tagesabschluss
 
