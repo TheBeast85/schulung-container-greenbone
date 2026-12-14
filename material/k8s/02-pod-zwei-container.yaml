@@ -1,0 +1,16 @@
+# Zwei Container in einem Pod teilen sich Netzwerk-Namespace (IP, localhost)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: duo
+  labels:
+    app: duo
+spec:
+  containers:
+    - name: web
+      image: docker.io/library/nginx:1.27-alpine
+      ports:
+        - containerPort: 80
+    - name: helfer
+      image: docker.io/library/alpine:3.20
+      command: ["sleep", "infinity"]

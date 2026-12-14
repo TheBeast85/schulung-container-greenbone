@@ -1,0 +1,387 @@
+# Tag 4 – Container-Netzwerk & NAT, Scan-Ziel und Greenbone (OpenVAS) unter Docker
+
+**Schritt 2** · System: VM1 `lab-docker`
+
+## Lernziele
+
+- Docker-Netzwerkmodi (bridge, eigene Netze, host, none) erklären und anwenden
+- **NAT bei Docker** verstehen und im Regelwerk nachweisen: MASQUERADE (ausgehend) und DNAT (veröffentlichte Ports)
+- wissen, warum veröffentlichte Ports **an firewalld vorbei** erreichbar sind, und Ports gezielt nur an `127.0.0.1` binden
+- Container-zu-Container-Kommunikation über Netzgrenzen hinweg verstehen (Isolation zwischen Netzen)
+- ein eigenes Scan-Ziel (Apache 2.4.49 + Redis 5) per Compose bauen und betreiben
+- den Greenbone-Community-Stack unter Docker aufsetzen, per SSH-Tunnel erreichen und einen ersten Scan starten
+
+## Zeitplan
+
+| Zeit | Block |
+|---|---|
+| 09:00 | Wiederholung Tag 2/3 (Shell im Container, Compose, Pod vs. Container) |
+| 09:15 | **Hands-on 1: Greenbone-Images ziehen und Stack starten** (läuft im Hintergrund, Feed lädt lange!) |
+| 09:45 | Theorie: Docker-Netzwerk und NAT |
+| 10:30 | Hands-on 2: Netzwerkmodi und Container-DNS |
+| 11:15 | Hands-on 3: **NAT nachweisen** – MASQUERADE, DNAT, firewalld-Bypass |
+| 12:00 | Mittag |
+| 13:00 | Hands-on 4: Scan-Ziel bauen und betreiben |
+| 13:45 | Hands-on 5: Greenbone erkunden – Dienste, Logs, Feed-Status, SSH-Tunnel |
+| 14:45 | Hands-on 6: Welche Ziel-Adresse kann der Scanner erreichen? |
+| 15:30 | Hands-on 7: Erster Scan (falls Feed fertig) |
+| 16:10 | Kontrollfragen, Snapshot `t4-greenbone-docker` |
+
+---
+
+## Hands-on 1 – Greenbone-Stack starten (zuerst, weil der Feed dauert)
+
+Greenbone stellt die Community Edition als Compose-Datei bereit. Sie startet über 20 Container: Feed-Daten-Container, PostgreSQL, Redis, den Manager `gvmd`, den Scanner `ospd-openvas`/`openvasd`, die Weboberfläche `gsa`/`gsad` und einen `nginx` als Einstiegspunkt.
+
+```bash
+mkdir -p ~/greenbone-docker && cd ~/greenbone-docker
+curl -f -O -L https://greenbone.github.io/docs/latest/_static/compose.yaml
+less compose.yaml                     # gemeinsam lesen! Dienste, Volumes, Ports, cap_add
+docker compose -p greenbone-community-edition pull      # mehrere GB, 5–20 min
+docker compose -p greenbone-community-edition up -d
+docker compose -p greenbone-community-edition ps
+```
+
+Ein Alias spart Tipparbeit und Fehler (in `~/.bashrc` eintragen):
+
+```bash
+alias gb='docker compose -p greenbone-community-edition -f ~/greenbone-docker/compose.yaml'
+# danach: gb ps, gb logs -f gvmd, gb exec ...
+```
+
+Beim gemeinsamen Lesen der `compose.yaml` auf diese Stellen achten:
+
+| Stelle | Bedeutung |
+|---|---|
+| `image: registry.community.greenbone.net/community/…` | eigene Registry von Greenbone, nicht Docker Hub |
+| Dienste wie `vulnerability-tests`, `scap-data`, `notus-data` | **Daten-Container**: kopieren den Feed in Volumes und bleiben dann gesund stehen |
+| `volumes:` am Ende | alle Daten liegen in benannten Volumes → `docker compose down` verliert nichts, `down -v` **alles** |
+| `nginx` → `ports: 127.0.0.1:443:443`, `127.0.0.1:9392:9392` | Weboberfläche nur **lokal** auf der VM erreichbar (Sicherheitsentscheidung!) |
+| `ospd-openvas` → `cap_add: NET_ADMIN, NET_RAW` | Scanner braucht Raw-Sockets (Ping, ARP, Portscan) |
+| `depends_on: … condition: service_healthy` | Startreihenfolge |
+| Sockets in Volumes (`gvmd_socket_vol`, `ospd_openvas_socket_vol`) | Dienste sprechen teils über Unix-Sockets statt über das Netz |
+
+Jetzt läuft der Feed-Import im Hintergrund. Wir kommen in Hands-on 5 darauf zurück.
+
+---
+
+## Theorie – Docker-Netzwerk und NAT (45 min)
+
+### Was Docker beim Start eines Containers im Netzwerk tut
+
+```
+                         Host (VM1)  192.168.56.10 / ens224        10.0.2.15 / ens192 (NAT → Internet)
+ ┌─────────────────────────────────────────────────────────────────────────────────────────────┐
+ │                                                                                             │
+ │   ┌─ Netz-Namespace Container A ─┐       ┌──────── Linux-Bridge docker0 ────────┐            │
+ │   │ eth0 172.17.0.2/16           │◄─veth─►│ 172.17.0.1 (Gateway der Container)   │            │
+ │   │ default via 172.17.0.1       │       │                                      │            │
+ │   └──────────────────────────────┘       └──────────────────────────────────────┘            │
+ │                                                     │                                       │
+ │                                    netfilter (nftables / iptables):                         │
+ │                                    • ausgehend:  MASQUERADE 172.17.0.0/16 → Host-IP         │
+ │                                    • eingehend:  DNAT Host:8080 → 172.17.0.2:80             │
+ │                                    • FORWARD-Regeln + Isolation zwischen Docker-Netzen      │
+ │                                    • net.ipv4.ip_forward = 1                                │
+ └─────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+1. Docker legt einen **Netzwerk-Namespace** für den Container an (eigene Schnittstellen, Routen, Ports).
+2. Ein **veth-Paar** („virtuelles Kabel“) verbindet den Container mit einer **Linux-Bridge** (`docker0` bzw. `br-<id>` bei eigenen Netzen).
+3. Der Container bekommt eine private IP (z. B. 172.17.0.2) und die Bridge als Gateway.
+4. **Ausgehender Verkehr** (Container → Internet): Die Absenderadresse 172.17.0.2 wird durch die Host-IP ersetzt = **Source-NAT / MASQUERADE**. Sonst wüsste niemand im Netz, wohin die Antwort soll.
+5. **Eingehender Verkehr** auf veröffentlichte Ports (`-p 8080:80`): Die Zieladresse Host:8080 wird auf Container:80 umgeschrieben = **Destination-NAT / DNAT** („Port-Forwarding“).
+6. Docker schaltet **IP-Forwarding** im Kernel ein – der Host arbeitet als Router.
+
+### Netzwerkmodi
+
+| Modus | Befehl | Eigenschaft | Typischer Einsatz |
+|---|---|---|---|
+| Standard-Bridge | (kein `--network`) | Netz `bridge`/`docker0`, **kein DNS über Containernamen** | schnelle Tests |
+| Eigenes Bridge-Netz | `docker network create x` | eingebautes **DNS** (Container-/Dienstnamen), isoliert von anderen Netzen | **Standard für Anwendungen**, Compose macht das automatisch |
+| host | `--network host` | kein eigener Netz-Namespace, Container nutzt die Host-Schnittstellen direkt, **kein NAT**, `-p` wirkungslos | Performance, Netzwerk-Tools, manche Scanner |
+| none | `--network none` | nur `lo` | maximale Isolation |
+| container:X | `--network container:web1` | teilt Netz-Namespace eines anderen Containers | Debugging (Tag 2, netshoot), Prinzip des Pods |
+| macvlan/ipvlan | `docker network create -d macvlan …` | Container bekommt eine **eigene IP im physischen Netz** | Container soll wie eigener Host im LAN erscheinen |
+
+### Was bedeutet das für einen Schwachstellenscanner?
+
+- Der Scanner (`ospd-openvas`/`openvas`) läuft **in einem Container hinter NAT**. Seine Pakete verlassen den Host mit der **Host-IP** als Absender. Das Ziel sieht also die VM, nicht den Container.
+- Er kann alles erreichen, was der Host erreichen kann (über MASQUERADE) – **außer** Containern in anderen Docker-Netzen auf **demselben** Host (Isolation, Hands-on 6).
+- `127.0.0.1` / `localhost` im Container ist **der Container selbst**, nicht der Host!
+- Scans durch NAT funktionieren für TCP/UDP-Dienste gut. Funktionen, die Layer 2 brauchen (ARP-Erkennung, MAC-Adressen im Bericht), sehen nur die Bridge, nicht das echte LAN.
+
+---
+
+## Hands-on 2 – Netzwerkmodi und Container-DNS
+
+```bash
+docker network ls                           # bridge, host, none + greenbone-community-edition_default
+ip -br addr | grep -E 'docker0|br-|veth'    # Bridges und veth-Enden auf dem Host
+bridge link 2>/dev/null || ip link show master docker0
+
+# Standard-Bridge: kein DNS
+docker run -d --name a1 docker.io/library/alpine:3.20 sleep infinity
+docker run -d --name a2 docker.io/library/alpine:3.20 sleep infinity
+docker exec a1 ping -c1 a2                  # bad address 'a2'
+docker exec a1 ping -c1 $(docker inspect -f '{{.NetworkSettings.IPAddress}}' a2)   # per IP geht es
+
+# Eigenes Netz: DNS funktioniert
+docker network create labnetz
+docker network connect labnetz a1
+docker network connect labnetz a2
+docker exec a1 ping -c1 a2                  # jetzt aufgelöst
+docker exec a1 cat /etc/resolv.conf         # nameserver 127.0.0.11 = Dockers eingebauter DNS
+docker exec a1 ip addr                      # zwei Schnittstellen: eth0 (bridge) und eth1 (labnetz)
+docker exec a1 ip route
+
+# host-Netz
+docker run --rm --network host docker.io/library/alpine:3.20 ip -br addr   # die Schnittstellen der VM!
+
+# none
+docker run --rm --network none docker.io/library/alpine:3.20 ip -br addr   # nur lo
+```
+
+**Aufgabe 2.1:** Zeichne für `a1` auf: welche Schnittstellen, welche IPs, welches Gateway, welcher DNS-Server.
+
+## Hands-on 3 – NAT nachweisen
+
+### 3a – IP-Forwarding
+
+```bash
+sysctl net.ipv4.ip_forward                  # = 1 (von Docker gesetzt)
+```
+
+### 3b – MASQUERADE (ausgehend)
+
+```bash
+sudo nft list ruleset | less                # Docker-Regeln suchen: Tabellen "ip nat" / "ip filter"
+sudo iptables -t nat -L POSTROUTING -n -v   # (iptables-nft Ansicht, gleiche Regeln)
+#  MASQUERADE  all  --  172.17.0.0/16  0.0.0.0/0
+```
+
+Beweis per Mitschnitt – der Container pingt ins Internet, auf der Außenschnittstelle steht die **Host-IP** als Absender:
+
+```bash
+# Terminal 1 – auf der NAT-Schnittstelle der VM (Name mit ip -br addr ermitteln):
+sudo tcpdump -ni <nat-schnittstelle> icmp
+# Terminal 2:
+docker exec a1 ping -c2 1.1.1.1
+# Terminal 1 zeigt: <Host-IP> > 1.1.1.1 – nicht 172.17.0.x
+# Gegenprobe auf der Bridge:
+sudo tcpdump -ni docker0 icmp               # hier steht 172.17.0.x
+```
+
+### 3c – DNAT (veröffentlichte Ports)
+
+```bash
+docker run -d --name web-nat -p 8080:80 docker.io/library/nginx:1.27-alpine
+sudo iptables -t nat -L DOCKER -n -v
+#  DNAT  tcp  --  0.0.0.0/0  0.0.0.0/0  tcp dpt:8080 to:172.17.0.x:80
+docker port web-nat
+ss -tlnp | grep 8080                        # docker-proxy (für Zugriffe über localhost)
+```
+
+Vom Arbeitsplatz im Browser: `http://192.168.56.10:8080` → erreichbar.
+
+### 3d – Der firewalld-Bypass
+
+```bash
+sudo firewall-cmd --list-all                # Port 8080 ist NICHT freigegeben …
+# … trotzdem ist er vom Arbeitsplatz aus erreichbar! Warum?
+```
+
+Erklärung: Das DNAT passiert in der **PREROUTING**-Kette, also **bevor** der Paketfilter entscheidet. Danach ist das Paket kein Paket „an den Host“ mehr (INPUT, wo firewalld filtert), sondern ein **weitergeleitetes** Paket an den Container (FORWARD), und dort erlaubt Docker es selbst. Docker legt in firewalld außerdem eine eigene Zone `docker` an:
+
+```bash
+sudo firewall-cmd --get-active-zones        # zone "docker" mit docker0 / br-…
+```
+
+**Konsequenz:** Wer einen Port mit `-p` veröffentlicht, macht ihn **für das ganze Netz** auf. Abhilfe:
+
+```bash
+docker rm -f web-nat
+docker run -d --name web-nat -p 127.0.0.1:8080:80 docker.io/library/nginx:1.27-alpine
+curl -s localhost:8080 | head -2            # lokal geht es
+# Arbeitsplatz: http://192.168.56.10:8080 → keine Verbindung
+docker rm -f web-nat
+```
+
+Genau deshalb bindet Greenbone seine Weboberfläche nur an `127.0.0.1` (Ports 443 und 9392). Weitere Möglichkeiten: bestimmte Schnittstellen-IP angeben (`-p 192.168.56.10:8080:80`), Regeln in der Kette `DOCKER-USER` (wird von Docker nie überschrieben) oder in `/etc/docker/daemon.json` `"ip": "127.0.0.1"` als Standard setzen.
+
+### 3e – Kontrolle in einem Bild
+
+```bash
+docker network inspect bridge -f '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}'
+docker network inspect labnetz
+docker rm -f a1 a2 ; docker network rm labnetz
+```
+
+## Hands-on 4 – Scan-Ziel bauen und betreiben
+
+Das Ziel besteht aus zwei absichtlich veralteten bzw. schlecht konfigurierten Diensten:
+
+| Container | Software | erwartete Befunde (Beispiele) |
+|---|---|---|
+| `ziel-web` | Apache httpd **2.4.49** mit `ServerTokens Full` | mehrere CVEs von 2021 (u. a. CVE-2021-41773, CVE-2021-42013), Versionsangabe im Banner |
+| `ziel-redis` | Redis **5.0.14** ohne Passwort, `protected-mode no` | Redis ohne Authentifizierung erreichbar, veraltete Version |
+
+> ⚠️ Das Ziel nur im Labornetz betreiben. Die Ports 8080 und 6379 sind wegen des NAT-Verhaltens aus Hands-on 3 im **gesamten** Netz der VM erreichbar – das ist hier gewollt, damit VM2 an Tag 7 scannen kann.
+
+```bash
+cp -r ~/material/ziel ~/ziel && cd ~/ziel
+cat compose.yaml web/Dockerfile          # gemeinsam lesen
+docker compose build
+docker compose up -d
+docker compose ps
+docker network inspect zielnetz -f '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}'
+curl -sI http://localhost:8080 | grep -i server      # Server: Apache/2.4.49 (Unix)
+docker exec -it ziel-redis redis-cli INFO server | grep redis_version
+```
+
+Vom Arbeitsplatz aus:
+
+- Browser: `http://192.168.56.10:8080`
+- PowerShell: `Test-NetConnection 192.168.56.10 -Port 6379`
+
+**Aufgabe 4.1:** Die beiden Ziel-Container haben **feste** IPs (`172.30.0.10/.11`). Wo ist das festgelegt? Was passiert, wenn du eine IP außerhalb des Subnetzes einträgst?
+
+**Aufgabe 4.2:** Öffne eine Shell in `ziel-web`. Welche Shell gibt es? Wo liegt die Konfiguration? Finde die Zeile `ServerTokens`.
+
+## Hands-on 5 – Greenbone erkunden
+
+### Den Überblick über ~25 Container behalten
+
+```bash
+gb ps --format 'table {{.Service}}\t{{.Status}}'
+docker ps --filter label=com.docker.compose.project=greenbone-community-edition --format 'table {{.Names}}\t{{.Status}}' | sort
+docker ps -a --filter label=com.docker.compose.project=greenbone-community-edition --filter status=exited --format '{{.Names}} {{.Status}}'
+```
+
+Das ist normal: Einige Container sind **beendet** („Exited (0)“) – das sind Einmal-Jobs (z. B. `configure-openvas`, `gpg-data`, `pg-gvm-migrator`, `gvm-config`). „Exited“ mit einem Code ≠ 0 dagegen ist ein Fehler.
+
+```bash
+bash ~/material/scripts/container-uebersicht.sh
+docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' | sort -k3 -h
+```
+
+### Logs lesen – wo steht der Feed?
+
+```bash
+gb logs -f ospd-openvas          # lädt die VTs (Vulnerability Tests) in Redis
+#   … "Loading VTs. This might take a while"  →  "Finished loading VTs"
+gb logs -f gvmd                   # übernimmt VTs, SCAP, CERT in die Datenbank
+gb logs --since 10m gvmd | grep -iE 'error|fail|update'
+```
+
+Die Feed-Übernahme dauert beim ersten Start 20 Minuten bis mehrere Stunden. Solange sind Scan-Konfigurationen und Portlisten in der Oberfläche teilweise leer.
+
+### Admin-Passwort setzen (Shell-Befehl im Container!)
+
+```bash
+gb exec -u gvmd gvmd gvmd --user=admin --new-password='Labor-Greenbone-2026!'
+```
+
+Aufgeschlüsselt: `gb exec` (= `docker compose … exec`) · `-u gvmd` (als Benutzer gvmd) · `gvmd` (Dienst) · `gvmd --user=admin --new-password=…` (Befehl im Container).
+
+### Zugriff auf die Weboberfläche per SSH-Tunnel
+
+`nginx` lauscht nur auf `127.0.0.1` der VM: auf **443 (HTTPS, eigentliche Oberfläche)** und auf **9392**, das nur auf `https://127.0.0.1:443/` weiterleitet. Erst selbst herausfinden lassen:
+
+```bash
+curl -sI http://127.0.0.1:9392/ | grep -iE '^(HTTP|location)'    # 301 → https://127.0.0.1:443/
+curl -skI https://127.0.0.1/ | head -1                           # 200 (-k: selbstsigniertes Zertifikat)
+```
+
+Vom Arbeitsplatz aus baut der TN einen **SSH-Tunnel** auf den HTTPS-Port:
+
+```powershell
+ssh -L 8443:127.0.0.1:443 schulung@192.168.56.10
+```
+
+Dann im Browser des Arbeitsplatzes: **https://127.0.0.1:8443** → Zertifikatswarnung bestätigen (selbstsigniert, von `gvm-config` erzeugt) → Login `admin` / gesetztes Passwort.
+
+```
+Browser ──► 127.0.0.1:8443 (Arbeitsplatz) ══SSH-Verbindung Port 22══► VM1 ──► 127.0.0.1:443 ──DNAT──► nginx-Container :443
+```
+
+> Warum nicht `-L 9392:127.0.0.1:9392`? Der Browser würde zwar die Weiterleitung erhalten, aber auf `https://127.0.0.1:443/` **des Arbeitsplatzes** landen, wohin kein Tunnel führt. Weiterleitungen beim Tunneln immer mitdenken!
+
+Erklären: Ein Tunnel ist eine sichere Alternative zum Öffnen des Ports, weil nur wer sich per SSH anmelden kann, die Oberfläche erreicht.
+
+### Feed-Status in der Oberfläche
+
+**Administration → Feed Status**: Alle Einträge (NVT, SCAP, CERT, GVMD_DATA) müssen „Current“ zeigen, bevor Scan-Konfigurationen wie „Full and fast“ vollständig sind. „Update in progress…“ → warten (in der Zwischenzeit Hands-on 6).
+
+## Hands-on 6 – Welche Ziel-Adresse kann der Scanner erreichen?
+
+Der Scanner steckt im Container `ospd-openvas` im Netz `greenbone-community-edition_default`. Das Ziel steckt im Netz `zielnetz`. Wir testen aus dem Scanner-Container heraus (Werkzeuge im Container prüfen: `bash`/`sh`?):
+
+```bash
+SCANNER=$(docker ps --filter name=ospd-openvas --format '{{.Names}}')
+docker exec -it $SCANNER bash
+  # (falls curl fehlt: bash-Builtin /dev/tcp verwenden)
+  timeout 3 bash -c '</dev/tcp/172.30.0.10/80'    && echo "offen" || echo "zu"   # A: Container-IP im anderen Netz
+  timeout 3 bash -c '</dev/tcp/127.0.0.1/8080'    && echo "offen" || echo "zu"   # B: localhost
+  timeout 3 bash -c '</dev/tcp/192.168.56.10/8080' && echo "offen" || echo "zu"  # C: Host-IP + veröffentlichter Port
+  exit
+```
+
+| Variante | Ergebnis | Begründung |
+|---|---|---|
+| A: `172.30.0.10:80` | **zu** | Docker isoliert verschiedene Bridge-Netze voneinander (Isolationsregeln in den FORWARD-Ketten) |
+| B: `127.0.0.1:8080` | **zu** | localhost ist der Scanner-Container selbst |
+| C: `192.168.56.10:8080` | **offen** | Weg über die Host-IP und das DNAT des veröffentlichten Ports |
+
+Bonus-Variante D – Scanner zusätzlich in das Zielnetz hängen:
+
+```bash
+docker network connect zielnetz $SCANNER
+docker exec $SCANNER bash -c 'timeout 3 bash -c "</dev/tcp/172.30.0.10/80" && echo offen'
+docker network disconnect zielnetz $SCANNER
+```
+
+Nachweis der Isolationsregeln:
+
+```bash
+sudo iptables -L DOCKER-ISOLATION-STAGE-1 -n -v 2>/dev/null || sudo nft list ruleset | grep -i -A3 isolation
+```
+
+**Diskussion:** Was ist für einen realistischen Scan besser – über die Host-IP (C) oder direkt im Container-Netz (D)? (C entspricht dem, was ein Angreifer aus dem Netz sieht: nur veröffentlichte Ports. D sieht alle Ports des Containers, auch nicht veröffentlichte.)
+
+## Hands-on 7 – Erster Scan (wenn der Feed fertig ist)
+
+Dieser Scan dient dem Kennenlernen. Der „offizielle“ Abschluss-Scan läuft an Tag 7 über Podman.
+
+1. **Configuration → Targets → New Target** (Sternsymbol)
+   - Name: `ziel-vm1-docker`, Hosts: `192.168.56.10`
+   - Port List: „All IANA assigned TCP“
+   - Alive Test: „Scan Config Default“ (oder „Consider Alive“, falls ICMP blockiert ist)
+2. **Scans → Tasks → New Task**: Name `erster-scan`, Target `ziel-vm1-docker`, Scan Config „Full and fast“, Scanner „OpenVAS Default“ → Speichern
+3. In der Liste auf **Start** (Play-Symbol) klicken. Status: Requested → Queued → 1 % … → Done (10–40 Minuten)
+4. Währenddessen auf der Kommandozeile beobachten:
+
+```bash
+gb logs -f ospd-openvas | grep -iE 'start|finish|192.168'
+docker stats --no-stream | grep -iE 'openvas|redis|gvmd'
+```
+
+Falls der Feed noch nicht fertig ist: Ziel und Aufgabe trotzdem anlegen, Scan am Morgen von Tag 5 starten.
+
+---
+
+## Kontrollfragen Tag 4
+
+1. Was ist der Unterschied zwischen MASQUERADE und DNAT? Wann wird was bei Docker verwendet?
+2. Warum ist ein mit `-p 8080:80` veröffentlichter Port erreichbar, obwohl firewalld ihn nicht freigibt? Wie verhinderst du das?
+3. Ein Container im Netz `A` erreicht einen Container im Netz `B` auf demselben Host nicht. Nenne zwei Lösungen.
+4. Warum scannt man im Container mit `127.0.0.1` nicht den Host?
+5. Welche Absender-IP sieht das Ziel, wenn der Greenbone-Scanner unter Docker scannt?
+6. Wie setzt du das Admin-Passwort von Greenbone? Was bedeuten die einzelnen Teile des Befehls?
+7. Warum sind manche Greenbone-Container „Exited (0)“ und das ist in Ordnung?
+
+## Tagesabschluss
+
+- Ziel-Container **laufen lassen** (`restart: unless-stopped` → sie starten auch nach einem Neustart wieder)
+- Greenbone-Stack unter Docker stoppen, um RAM zu sparen: `gb stop` (Daten bleiben in den Volumes)
+- Tageslog, Snapshot `t4-greenbone-docker`

@@ -1,0 +1,321 @@
+# Tag 3 – Kubernetes-Grundlagen (Hands-on mit k3s)
+
+**Schritt 1 (Teil 3/3)** · System: VM1 `lab-docker`
+
+## Lernziele
+
+- Erklären, **wofür** Kubernetes da ist und wie es sich zu Docker/Podman verhält
+- Ein Ein-Knoten-Cluster (k3s) aufsetzen
+- Pods, Deployments, Services, Namespaces, ConfigMaps mit `kubectl` und YAML verwalten
+- **Shell in einem Pod** öffnen, Logs lesen, Fehler finden
+- Skalieren, Self-Healing und Rolling Updates beobachten
+- Einordnen, warum Greenbone in dieser Schulung mit Compose/Podman und nicht in Kubernetes betrieben wird
+
+## Zeitplan
+
+| Zeit | Block |
+|---|---|
+| 09:00 | Wiederholung Tag 2: TN startet ohne Vorlage einen nginx, öffnet eine Shell, zeigt Logs |
+| 09:20 | Theorie: Orchestrierung, Kubernetes-Architektur und -Objekte |
+| 10:15 | Hands-on 1: k3s installieren, Cluster erkunden |
+| 11:00 | Hands-on 2: Pods, `kubectl exec`, Logs |
+| 12:00 | Mittag |
+| 13:00 | Hands-on 3: Deployments, Skalieren, Self-Healing, Rolling Update |
+| 14:00 | Hands-on 4: Services und Netzwerk im Cluster |
+| 14:45 | Hands-on 5: Namespaces, ConfigMap, Secret, Überblick |
+| 15:30 | Hands-on 6: Fehlersuche-Parcours |
+| 16:00 | Kontrollfragen, k3s deinstallieren, Snapshot `t3-k8s` |
+
+---
+
+## Theorie (55 min)
+
+### Warum Orchestrierung?
+
+Docker startet Container auf **einem** Host. In Produktion braucht man:
+Verteilung auf viele Server, Neustart bei Ausfall, Skalierung, Rolling Updates ohne Ausfall, Service Discovery, Lastverteilung, zentrale Konfiguration und Secrets.
+→ **Kubernetes (K8s)** ist der De-facto-Standard dafür. Man beschreibt den **Soll-Zustand** (YAML), Kubernetes sorgt dauerhaft dafür, dass der **Ist-Zustand** dem entspricht („Reconciliation Loop“).
+
+### Architektur
+
+```
+┌──────────────────────── Control Plane ─────────────────────────┐
+│ kube-apiserver ◄── kubectl (du)                                │
+│ etcd (Datenbank des Soll-Zustands)                             │
+│ scheduler (welcher Pod auf welchen Node)                       │
+│ controller-manager (sorgt für Soll = Ist)                      │
+└────────────────────────────────────────────────────────────────┘
+          │                               │
+┌──── Worker-Node 1 ─────┐      ┌──── Worker-Node 2 ─────┐
+│ kubelet                │      │ kubelet                │
+│ Container-Runtime      │      │ Container-Runtime      │
+│ (containerd / CRI-O)   │      │                        │
+│ kube-proxy             │      │ kube-proxy             │
+│  [Pod][Pod][Pod]       │      │  [Pod][Pod]            │
+└────────────────────────┘      └────────────────────────┘
+```
+
+**k3s** = leichtgewichtiges, zertifiziertes Kubernetes von SUSE/Rancher, alles in einem Binary – ideal für Labor und Edge. In k3s ist eine VM gleichzeitig Control Plane und Worker.
+
+### Verhältnis zu Docker
+
+- Kubernetes nutzt **nicht** Docker, sondern spricht über das **CRI** mit containerd oder CRI-O (seit K8s 1.24 kein „dockershim“ mehr).
+- **Images sind dieselben** (OCI-Standard): Was mit `docker build` gebaut wurde, läuft in Kubernetes und in Podman.
+- Red Hats Kubernetes-Distribution heißt **OpenShift** (nutzt CRI-O; CRI-O und Podman teilen sich Bibliotheken).
+
+### Die wichtigsten Objekte
+
+| Objekt | Zweck | Docker-Entsprechung |
+|---|---|---|
+| **Pod** | kleinste Einheit; 1..n Container, die sich Netzwerk (IP) und ggf. Volumes teilen | Container (bzw. Podman-Pod, Tag 5) |
+| **Deployment** | hält N identische Pods am Leben, macht Rolling Updates | `docker compose up --scale` + Restart-Policy |
+| **ReplicaSet** | vom Deployment erzeugt, zählt Pods | – |
+| **Service** | stabile IP + DNS-Name + Lastverteilung vor Pods | Dienstname im Compose-Netz |
+| **Service-Typen** | `ClusterIP` (intern), `NodePort` (Port 30000–32767 auf jedem Node), `LoadBalancer` | `-p` Port-Publishing |
+| **Namespace** | logische Trennung (Projekte, Teams) | Compose-Projekt |
+| **ConfigMap / Secret** | Konfiguration / vertrauliche Werte | `environment:`, `.env` |
+| **PersistentVolumeClaim** | Speicheranforderung | Volume |
+| **Ingress** | HTTP-Routing von außen (Hostname/Pfad) | Reverse Proxy (nginx) |
+
+### Warum betreiben wir Greenbone nicht in Kubernetes?
+
+Greenbone liefert für die Community Edition **offiziell** eine Compose-Datei, keinen Helm-Chart. Der Scanner braucht Raw-Sockets (`NET_RAW`, `NET_ADMIN`) und scannt aus dem Pod-Netz heraus durch mehrere NAT-Ebenen – das ist möglich, aber für den Einstieg unnötig komplex. Kubernetes-Wissen ist trotzdem wichtig: Podman kann Kubernetes-YAML direkt ausführen (Tag 5), und in vielen Firmen laufen Scan-Ziele in Kubernetes.
+
+---
+
+## Hands-on 1 – k3s installieren
+
+```bash
+# Firewall für k3s vorbereiten (Pod- und Service-Netz vertrauen, API-Port öffnen)
+sudo firewall-cmd --permanent --add-port=6443/tcp
+sudo firewall-cmd --permanent --add-port=30000-32767/tcp      # NodePorts für Zugriff vom Arbeitsplatz
+sudo firewall-cmd --permanent --zone=trusted --add-source=10.42.0.0/16   # Pods
+sudo firewall-cmd --permanent --zone=trusted --add-source=10.43.0.0/16   # Services
+sudo firewall-cmd --reload
+
+# Installation (installiert auch das Paket k3s-selinux)
+curl -sfL https://get.k3s.io | sh -s - --write-kubeconfig-mode 644
+sudo systemctl status k3s
+kubectl get nodes -o wide            # STATUS Ready nach ca. 30–60 s
+kubectl version
+```
+
+> `curl … | sh` führt ein Skript aus dem Internet aus. In Produktion: Skript vorher herunterladen und lesen. Gute Gelegenheit, das anzusprechen.
+
+Bash-Vervollständigung und Kurzform:
+
+```bash
+echo 'source <(kubectl completion bash)' >> ~/.bashrc
+echo 'alias k=kubectl' >> ~/.bashrc
+echo 'complete -o default -F __start_kubectl k' >> ~/.bashrc
+source ~/.bashrc
+```
+
+Cluster erkunden:
+
+```bash
+kubectl get namespaces
+kubectl get pods -A                  # -A = alle Namespaces – die "Systemcontainer" von k3s
+kubectl get all -n kube-system
+kubectl describe node lab-docker | less
+kubectl api-resources | less         # welche Objekttypen gibt es?
+kubectl explain pod.spec.containers | less   # eingebaute Doku zu jedem YAML-Feld
+sudo k3s crictl ps                   # die Container darunter (containerd) – NICHT in "docker ps"!
+docker ps                            # Docker sieht die k3s-Container nicht: anderer Container-Runtime
+```
+
+> **Aha-Moment:** Auf diesem Host laufen jetzt **zwei** Container-Runtimes nebeneinander (dockerd und das containerd von k3s), die nichts voneinander wissen. Überblick heißt also auch: wissen, *welches* Werkzeug welche Container verwaltet.
+
+## Hands-on 2 – Pods, Shell im Pod, Logs
+
+Imperativ (schnell, zum Ausprobieren):
+
+```bash
+kubectl run testpod --image=docker.io/library/nginx:1.27
+kubectl get pods -o wide             # IP aus 10.42.0.0/16
+kubectl describe pod testpod         # Events unten lesen!
+kubectl logs testpod
+kubectl exec -it testpod -- bash     # "--" trennt kubectl-Optionen vom Befehl
+  curl -s localhost | head -3 ; exit
+kubectl exec testpod -- cat /etc/hostname
+kubectl delete pod testpod
+```
+
+Deklarativ (so arbeitet man richtig): `material/k8s/01-pod.yaml`
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: werkzeug
+  labels:
+    app: werkzeug
+spec:
+  containers:
+    - name: shell
+      image: docker.io/library/alpine:3.20
+      command: ["sleep", "infinity"]
+```
+
+```bash
+cd ~/material/k8s
+kubectl apply -f 01-pod.yaml
+kubectl get pod werkzeug -o yaml | less      # was Kubernetes daraus gemacht hat
+kubectl exec -it werkzeug -- sh
+```
+
+**Mehrere Container in einem Pod** (`02-pod-zwei-container.yaml`): Container teilen sich die IP und erreichen sich über `localhost`.
+
+```bash
+kubectl apply -f 02-pod-zwei-container.yaml
+kubectl exec -it duo -c helfer -- sh          # -c wählt den Container im Pod
+  wget -qO- http://localhost                  # erreicht nginx im ANDEREN Container
+  exit
+kubectl logs duo -c web
+```
+
+## Hands-on 3 – Deployments, Skalieren, Self-Healing, Rolling Update
+
+`material/k8s/03-deployment.yaml`:
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  labels: { app: web }
+spec:
+  replicas: 3
+  selector:
+    matchLabels: { app: web }
+  template:
+    metadata:
+      labels: { app: web }
+    spec:
+      containers:
+        - name: nginx
+          image: docker.io/library/nginx:1.26
+          ports:
+            - containerPort: 80
+          resources:
+            requests: { cpu: 50m, memory: 32Mi }
+            limits:   { cpu: 200m, memory: 128Mi }
+          readinessProbe:
+            httpGet: { path: /, port: 80 }
+```
+
+```bash
+kubectl apply -f 03-deployment.yaml
+kubectl get deploy,rs,pods -l app=web -o wide
+
+# Self-Healing: zweites Terminal mit  kubectl get pods -l app=web -w
+kubectl delete pod <einer der web-Pods>       # sofort entsteht ein neuer
+
+# Skalieren
+kubectl scale deployment web --replicas=5
+kubectl get pods -l app=web
+
+# Rolling Update auf neue Version
+kubectl set image deployment/web nginx=docker.io/library/nginx:1.27
+kubectl rollout status deployment/web
+kubectl rollout history deployment/web
+kubectl rollout undo deployment/web           # zurück auf 1.26
+```
+
+**Aufgabe 3.1:** Setze das Image auf eine nicht existierende Version (`nginx:9.99`). Was zeigt `kubectl get pods`? Finde mit `kubectl describe pod` die Ursache (`ErrImagePull` / `ImagePullBackOff`). Warum bleibt die Anwendung trotzdem erreichbar? Repariere es mit `rollout undo`.
+
+## Hands-on 4 – Services und Netzwerk im Cluster
+
+`material/k8s/04-service.yaml` – ClusterIP **und** NodePort:
+
+```bash
+kubectl apply -f 04-service.yaml
+kubectl get svc,endpoints
+kubectl exec -it werkzeug -- sh
+  wget -qO- http://web-intern              # DNS-Name des Service
+  nslookup web-intern                      # → 10.43.x.x (Service-IP, virtuell)
+  for i in 1 2 3 4 5 6; do wget -qO- http://web-intern/hostname.txt 2>/dev/null; done
+  exit
+curl http://192.168.56.10:30080              # NodePort von außen bzw. vom Arbeitsplatz im Browser
+```
+
+Damit jeder Pod seinen Namen ausgibt (Lastverteilung sichtbar machen):
+
+```bash
+for p in $(kubectl get pods -l app=web -o name); do
+  kubectl exec $p -- sh -c 'hostname > /usr/share/nginx/html/hostname.txt'
+done
+```
+
+**Netzwerk-Ebenen im Überblick** (wird an Tag 4 für Docker vertieft):
+
+| Ebene | Adressbereich (k3s) | erreichbar von |
+|---|---|---|
+| Pod-IP | 10.42.0.0/16 | im Cluster |
+| Service-IP (ClusterIP) | 10.43.0.0/16 | im Cluster, stabil, Lastverteilung |
+| NodePort | Node-IP:30000–32767 | von außen, per **DNAT** auf einen Pod |
+
+```bash
+sudo nft list ruleset | grep -i -m5 30080      # auch Kubernetes arbeitet mit NAT-Regeln
+```
+
+## Hands-on 5 – Namespaces, ConfigMap, Secret, Überblick
+
+```bash
+kubectl create namespace kurs
+kubectl apply -n kurs -f 05-configmap-secret.yaml
+kubectl get all -n kurs
+kubectl exec -n kurs -it konfig-demo -- sh -c 'echo $BEGRUESSUNG; cat /etc/geheim/passwort'
+kubectl get secret -n kurs lab-secret -o jsonpath='{.data.passwort}' | base64 -d ; echo
+```
+
+> Secrets sind nur **base64-kodiert, nicht verschlüsselt** – Zugriff über RBAC schützen.
+
+Den Überblick behalten in Kubernetes:
+
+```bash
+kubectl get pods -A -o wide
+kubectl get pods -A --field-selector=status.phase!=Running   # Problemkinder
+kubectl get events -A --sort-by=.lastTimestamp | tail -20
+kubectl top pods -A                         # k3s bringt metrics-server mit
+kubectl get pods -l app=web --show-labels
+kubectl config set-context --current --namespace=kurs        # Standard-Namespace setzen
+```
+
+**Bonus:** Das Terminal-UI **k9s** (https://k9scli.io) installieren und ausprobieren – `:pods`, `/` filtern, `s` = Shell, `l` = Logs.
+
+## Hands-on 6 – Fehlersuche-Parcours
+
+```bash
+kubectl apply -f 06-kaputt.yaml
+kubectl get pods -n parcours
+```
+
+Drei Pods sind kaputt. Für jeden: Ursache finden (`describe`, `logs`, `logs --previous`, `get events`), Datei korrigieren, erneut `apply`. Erwartete Ursachen: falscher Image-Name, Container beendet sich sofort (CrashLoopBackOff), zu wenig Speicher (OOMKilled). Lösungen in `loesungen.md`.
+
+## Abschluss: k3s deinstallieren
+
+k3s und Docker schreiben beide NAT-Regeln und kosten RAM. Für Tag 4 (Greenbone braucht viel RAM) wird k3s entfernt:
+
+```bash
+/usr/local/bin/k3s-uninstall.sh
+sudo firewall-cmd --permanent --remove-port=6443/tcp --remove-port=30000-32767/tcp
+sudo firewall-cmd --permanent --zone=trusted --remove-source=10.42.0.0/16 --remove-source=10.43.0.0/16
+sudo firewall-cmd --reload
+sudo systemctl restart docker          # Docker legt seine Regeln neu an
+docker run --rm hello-world            # Docker funktioniert noch
+```
+
+## Kontrollfragen Tag 3
+
+1. Was ist der Unterschied zwischen einem Pod und einem Container?
+2. Du löschst einen Pod eines Deployments. Was passiert und warum?
+3. Wie öffnest du eine Shell im Container `helfer` des Pods `duo`?
+4. Wofür braucht man einen Service, wenn Pods doch eigene IPs haben?
+5. Was ist der Unterschied zwischen ClusterIP und NodePort?
+6. Warum zeigt `docker ps` die k3s-Container nicht an?
+7. Nenne zwei Befehle, mit denen du herausfindest, warum ein Pod nicht startet.
+
+## Tagesabschluss
+
+Tageslog ergänzen, Snapshot `t3-k8s`.

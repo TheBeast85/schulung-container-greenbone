@@ -1,0 +1,143 @@
+# Spickzettel – Linux · Docker · Podman · Kubernetes · Greenbone
+
+## 1. Linux-Grundbefehle
+
+| Zweck | Befehl |
+|---|---|
+| Wo bin ich / was liegt hier | `pwd`, `ls -la` |
+| Datei lesen / blättern / live | `cat`, `less`, `tail -f` |
+| Suchen in Dateien / nach Dateien | `grep -ri text /pfad`, `find / -name "*.conf"` |
+| Rechte / Besitzer | `chmod 640 datei`, `chown user:gruppe datei` |
+| Pakete | `dnf install/remove/search/provides`, `rpm -qa` |
+| Dienste | `systemctl status/start/stop/restart/enable --now dienst` |
+| Logs | `journalctl -u dienst -f`, `journalctl -p err -b` |
+| Prozesse | `ps aux`, `top`, `kill PID` |
+| Netzwerk | `ip -br addr`, `ip route`, `ss -tulpn`, `ping`, `dig` |
+| Firewall | `firewall-cmd --list-all`, `--permanent --add-port=…`, `--reload` |
+| SELinux | `getenforce`, `ls -Z`, `ausearch -m avc -ts recent` |
+| NAT-/Paketfilter-Regeln | `sudo nft list ruleset`, `sudo iptables -t nat -L -n -v` |
+| Mitschnitt | `sudo tcpdump -ni <if> port 80` |
+| Speicher / RAM / CPU | `df -h`, `free -h`, `nproc` |
+
+## 2. Docker ↔ Podman ↔ Kubernetes
+
+| Aufgabe | Docker | Podman | Kubernetes (kubectl) |
+|---|---|---|---|
+| laufende Container | `docker ps` | `podman ps` (`sudo podman ps` für root!) | `kubectl get pods` |
+| alle, auch gestoppte | `docker ps -a` | `podman ps -a` | – |
+| alles im System | `docker ps -a` | `podman ps -a --pod` | `kubectl get pods -A -o wide` |
+| starten | `docker run -d --name x -p 8080:80 img` | `podman run -d --name x -p 8080:80 img` | `kubectl run x --image=img` / `kubectl apply -f x.yaml` |
+| **Shell im laufenden Container** | `docker exec -it x bash` (oder `sh`) | `podman exec -it x bash` | `kubectl exec -it x -- bash` (`-c container`) |
+| als root in den Container | `docker exec -it -u root x bash` | `podman exec -it -u root x bash` | (securityContext) |
+| neuer Container mit Shell | `docker run -it --rm img bash` | `podman run -it --rm img bash` | `kubectl run t -it --rm --image=img -- sh` |
+| Logs | `docker logs -f --tail 50 x` | `podman logs -f x` | `kubectl logs -f x` (`--previous`) |
+| Details | `docker inspect x` | `podman inspect x` | `kubectl describe pod x` |
+| stoppen / löschen | `docker stop x` / `docker rm -f x` | `podman stop x` / `podman rm -f x` | `kubectl delete pod x` |
+| Dateien kopieren | `docker cp x:/pfad .` | `podman cp x:/pfad .` | `kubectl cp x:/pfad .` |
+| Ressourcen live | `docker stats` | `podman stats` | `kubectl top pods` |
+| Image bauen | `docker build -t name:tag .` | `podman build -t name:tag .` | (Image extern bauen) |
+| Images | `docker images` | `podman images` | – |
+| Netze | `docker network ls/inspect` | `podman network ls/inspect` | `kubectl get svc,endpoints` |
+| Volumes | `docker volume ls` | `podman volume ls` (`export`/`import`) | `kubectl get pvc` |
+| Ports eines Containers | `docker port x` | `podman port x` | `kubectl get svc` |
+| Ereignisse | `docker events` | `podman events` | `kubectl get events --sort-by=.lastTimestamp` |
+| Platzbedarf / Aufräumen | `docker system df` / `prune` | `podman system df` / `prune` | – |
+| Compose | `docker compose up -d / ps / logs / exec / down` | `podman compose …` | – |
+| Kubernetes-YAML | – | `podman kube generate/play/down` | `kubectl apply/delete -f` |
+| Autostart | `--restart unless-stopped` | Quadlet `.container` + `systemctl` | Deployment |
+
+**Keine bash im Container?** → `sh`, `/bin/sh`, `ash` probieren. Keine Shell überhaupt → `logs`, `inspect`, `cp` oder Debug-Container: `docker run -it --rm --network container:x --pid container:x nicolaka/netshoot`.
+
+## 3. Den Überblick behalten
+
+```bash
+# Tabellen mit genau den Spalten, die man braucht
+docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
+podman ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}\t{{.PodName}}'
+
+# Filtern
+docker ps -a --filter status=exited
+docker ps --filter name=greenbone
+docker ps --filter label=com.docker.compose.project=greenbone-community-edition
+docker ps --filter health=unhealthy
+
+# Compose-Projekte
+docker compose ls ;  docker compose -p <projekt> ps
+
+# Container je Projekt zählen
+docker ps -a --format '{{.Label "com.docker.compose.project"}}' | sort | uniq -c
+
+# Alles auf einen Blick (Docker + Podman rootless + rootful + k8s)
+bash ~/material/scripts/container-uebersicht.sh [namensfilter]
+```
+
+Regeln:
+1. **Sprechende Namen** (`--name`, Compose-Projektnamen), keine Zufallsnamen.
+2. **Labels** setzen (`kurs.rolle=scan-ziel`) und danach filtern.
+3. Pro Anwendung **ein Compose-Projekt** bzw. ein Pod.
+4. Bei Podman immer fragen: **root oder Benutzer?**
+5. Einmal-Container (Exit 0) von Fehlern (Exit ≠ 0) unterscheiden.
+6. Grafisch: **Cockpit** (`https://<host>:9090` → Podman containers).
+7. Regelmäßig `system df` und `prune` – aber **Volumes nur bewusst löschen**.
+
+## 4. Netzwerk und NAT
+
+| Begriff | Bedeutung | Nachweis |
+|---|---|---|
+| Bridge `docker0` / `br-…` / `podman0` | virtueller Switch für Container | `ip -br addr`, `bridge link` |
+| veth | virtuelles Kabel Container ↔ Bridge | `ip link` |
+| MASQUERADE (SNAT) | Container → außen: Absender wird Host-IP | `iptables -t nat -L POSTROUTING -n -v` |
+| DNAT | Host-Port → Container-Port (`-p 8080:80`) | `iptables -t nat -L DOCKER -n -v`, `nft list ruleset` |
+| `-p 127.0.0.1:9392:9392` | nur lokal erreichbar | `ss -tlnp` |
+| Container-DNS | nur in eigenen Netzen, `127.0.0.11` (Docker) / aardvark-dns (Podman) | `cat /etc/resolv.conf` im Container |
+| `localhost` im Container | **der Container selbst** | – |
+| Netz-Isolation | Container in verschiedenen Netzen erreichen sich nicht | `docker network connect` als Ausweg |
+| firewalld + Docker | veröffentlichte Ports umgehen firewalld | `DOCKER-USER`-Kette, an 127.0.0.1 binden |
+| rootless Podman | pasta, keine Ports < 1024, eingeschränkte Raw-Sockets | `podman info` |
+
+SSH-Tunnel zur Greenbone-Oberfläche (nginx lauscht auf 127.0.0.1:443, Port 9392 leitet nur dorthin um): `ssh -L 8443:127.0.0.1:443 schulung@<vm>` → Browser `https://127.0.0.1:8443`
+
+## 5. Greenbone Community Edition
+
+```bash
+# Alias (Docker)
+alias gb='docker compose -p greenbone-community-edition -f ~/greenbone-docker/compose.yaml'
+# Alias (Podman, rootful)
+alias gb='sudo docker compose -p greenbone-community-edition -f /opt/greenbone/compose.yaml'
+#   (docker-compose-Plugin spricht über DOCKER_HOST mit dem Podman-Socket, siehe Tag 6)
+
+gb pull                     # Images/Feed holen
+gb up -d                    # starten
+gb ps                       # Status
+gb logs -f ospd-openvas     # auf "Finished loading VTs" warten
+gb logs -f gvmd             # Feed-Übernahme in die Datenbank
+gb exec -u gvmd gvmd gvmd --user=admin --new-password='…'   # Admin-Passwort
+gb exec -u gvmd gvmd gvmd --get-users                         # Benutzer anzeigen
+gb stop / gb start          # anhalten / fortsetzen
+gb down                     # Container weg, Daten bleiben
+gb down -v                  # ⚠️ ALLES weg inkl. Datenbank und Feed
+```
+
+**Feed-Update** (kein Knopf in der Oberfläche!):
+
+```bash
+sudo GMP_PASSWORD='…' bash /opt/greenbone/feed-update.sh        # empfohlen, prüft alles selbst
+# von Hand:
+DATA="vulnerability-tests notus-data scap-data cert-bund-data dfn-cert-data data-objects report-formats gpg-data"
+gb pull $DATA && gb up -d --no-deps $DATA
+gb logs ospd-openvas | grep -E 'Loading VTs|Finished loading VTs' | tail -1   # muss "Finished" sein
+gb restart ospd-openvas openvasd                                 # lädt neue VTs; gvmd übernimmt danach selbst
+```
+
+`gvm-tools` immer mit `gb run --rm --no-deps gvm-tools …` starten.
+
+Weboberfläche: **Administration → Feed Status** (alles „Current“?) · **Configuration → Targets / Port Lists / Scan Configs** · **Scans → Tasks / Reports / Results**
+
+## 6. Fehlersuche-Reihenfolge
+
+1. `ps -a` – läuft der Container? Exit-Code?
+2. `logs` – was sagt der Prozess?
+3. `inspect` / `describe` – Konfiguration, Mounts, Netz, Events
+4. `exec -it … sh` – von innen nachsehen (`/dev/tcp`, `cat`, `env`)
+5. Host: `ss -tlnp`, `nft list ruleset`, `firewall-cmd --list-all`, `ausearch -m avc`, `journalctl`
+6. Ressourcen: `stats`, `free -h`, `df -h` (OOM? Platte voll?)

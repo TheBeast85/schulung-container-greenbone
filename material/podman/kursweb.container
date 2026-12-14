@@ -1,0 +1,17 @@
+# Quadlet-Datei: nach ~/.config/containers/systemd/ (rootless) bzw.
+# /etc/containers/systemd/ (rootful) kopieren, dann: systemctl [--user] daemon-reload
+[Unit]
+Description=Kurs-Webserver per Quadlet
+
+[Container]
+ContainerName=kursweb
+Image=docker.io/library/nginx:1.27-alpine
+PublishPort=8086:80
+Label=kurs.tag=5
+AutoUpdate=registry
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

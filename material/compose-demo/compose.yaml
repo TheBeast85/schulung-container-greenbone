@@ -1,0 +1,23 @@
+name: demo
+services:
+  web:
+    image: docker.io/library/nginx:1.27-alpine
+    ports:
+      - "8090:80"
+    volumes:
+      - ./html:/usr/share/nginx/html:ro,Z
+    depends_on:
+      - cache
+    labels:
+      kurs.tag: "2"
+  cache:
+    image: docker.io/library/redis:7-alpine
+    volumes:
+      - redisdaten:/data
+    labels:
+      kurs.tag: "2"
+  werkzeug:
+    image: docker.io/library/alpine:3.20
+    command: ["sleep", "infinity"]
+volumes:
+  redisdaten:

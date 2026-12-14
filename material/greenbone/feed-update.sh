@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+# feed-update.sh – Greenbone-Community-Feed aktualisieren (Podman rootful oder Docker)
+#
+# Aufruf:  sudo GMP_PASSWORD='…' bash feed-update.sh [podman|docker] [compose-datei]
+#   Standard: podman, /opt/greenbone/compose.yaml
+#   GMP_PASSWORD (optional): Admin-Passwort. Dann zeigt das Skript die Feed-Versionen
+#   vorher/nachher und wartet, bis gvmd alle Feeds übernommen hat.
+#   FORCE=1: Daten-Container auch dann neu starten, wenn es keine neuen Images gibt.
+#
+# Ablauf:
+#   1. Daten-Images neu ziehen (der Feed wird als Container-Images ausgeliefert)
+#   2. Warten, falls ospd-openvas gerade VTs lädt (sonst beginnt das Laden von vorn)
+#   3. Geänderte Daten-Container neu erzeugen -> sie kopieren den Feed in die Volumes
+#   4. ospd-openvas und openvasd neu starten, wenn sich VTs/Notus geändert haben
+#   5. Auf "Finished loading VTs" warten; gvmd übernimmt die Daten danach selbst
+
+set -uo pipefail
+
+ENGINE="${1:-podman}"
+FILE="${2:-/opt/greenbone/compose.yaml}"
+P=greenbone-community-edition
+DATA=(vulnerability-tests notus-data scap-data cert-bund-data dfn-cert-data data-objects report-formats gpg-data)
+
+schritt() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
+info()    { printf '    %s\n' "$*"; }
+fehler()  { printf '\033[31mFEHLER: %s\033[0m\n' "$*" >&2; exit 1; }
+
+compose() { "$ENGINE" compose -p "$P" -f "$FILE" "$@" 2> >(grep -v -e 'Executing external compose provider' -e '^\s*$' >&2); }
+cid()     { compose ps -a -q "$1" 2>/dev/null | head -1; }
+strip()   { sed 's/^sha256://'; }
+ctr_img() { "$ENGINE" inspect --format '{{.Image}}' "$1" 2>/dev/null | strip; }            # Image-ID des Containers
+ctr_ref() { "$ENGINE" inspect --format '{{.Config.Image}}' "$1" 2>/dev/null; }             # Image-Name des Containers
+img_id()  { "$ENGINE" image inspect --format '{{.Id}}' "$1" 2>/dev/null | strip; }         # aktuelle ID zu einem Namen
+
+gmp() {   # gmp '<get_feeds/>'
+  [[ -n "${GMP_PASSWORD:-}" ]] || return 1
+  compose run --rm --no-deps -T gvm-tools gvm-cli --gmp-username "${GMP_USER:-admin}" \
+    --gmp-password "$GMP_PASSWORD" socket --xml "$1" 2>/dev/null
+}
+
+feeds_anzeigen() {
+  local xml
+  xml=$(gmp '<get_feeds/>') || { info "(GMP_PASSWORD nicht gesetzt – Feed-Versionen siehe Oberfläche: Administration → Feed Status)"; return; }
+  echo "$xml" | sed 's/<feed>/\n<feed>/g' | grep '^<feed>' | while read -r f; do
+    typ=$(grep -oE '<type>[^<]+' <<<"$f" | cut -d'>' -f2)
+    ver=$(grep -oE '<version>[^<]+' <<<"$f" | cut -d'>' -f2)
+    sync=$(grep -q '<currently_syncing>' <<<"$f" && echo "  (wird gerade übernommen)")
+    printf '    %-10s %s%s\n' "$typ" "$ver" "$sync"
+  done
+}
+
+feeds_syncen() { gmp '<get_feeds/>' | grep -q '<currently_syncing>'; }
+
+ospd_laedt() {   # true, wenn die letzte Lade-Meldung "Loading VTs" ist
+  local c; c=$(cid ospd-openvas); [[ -n "$c" ]] || return 1
+  "$ENGINE" logs "$c" 2>&1 | grep -E 'Loading VTs|Finished loading VTs|VTs were up to date' | tail -1 | grep -q 'Loading VTs'
+}
+
+warte() {   # warte <max-sekunden> <beschreibung> <bedingung …>  (wartet, solange Bedingung wahr)
+  local max=$1 text=$2; shift 2
+  local t=0
+  while "$@"; do
+    (( t >= max )) && fehler "Zeitüberschreitung: $text"
+    (( t % 60 == 0 )) && info "warte: $text … (${t}s)"
+    sleep 10; t=$((t + 10))
+  done
+}
+
+# --- Vorprüfungen ---------------------------------------------------------------
+[[ "$ENGINE" == podman && $EUID -ne 0 ]] && fehler "Der Stack läuft rootful – bitte mit sudo starten."
+[[ -f "$FILE" ]] || fehler "Compose-Datei $FILE nicht gefunden."
+[[ -n "$(compose ps -q gvmd 2>/dev/null)" && -n "$(compose ps -q ospd-openvas 2>/dev/null)" ]] || fehler "Stack läuft nicht (gvmd/ospd-openvas fehlen). Erst: $ENGINE compose … up -d"
+
+schritt "Feed-Stand vorher"
+feeds_anzeigen
+
+# --- 1. Images ziehen -----------------------------------------------------------
+schritt "1/5 Neue Feed-Images ziehen"
+declare -A ALT REF
+for s in "${DATA[@]}"; do
+  c=$(cid "$s"); ALT[$s]=$(ctr_img "$c"); REF[$s]=$(ctr_ref "$c")
+done
+compose pull --quiet "${DATA[@]}" 2>/dev/null || fehler "Pull fehlgeschlagen (Internet/Proxy/Registry prüfen) – einfach erneut starten."
+
+GEAENDERT=()
+for s in "${DATA[@]}"; do
+  neu=$(img_id "${REF[$s]}")
+  if [[ -z "${ALT[$s]}" || "$neu" != "${ALT[$s]}" ]]; then
+    GEAENDERT+=("$s"); info "neu:      $s"
+  else
+    info "aktuell:  $s"
+  fi
+done
+
+if [[ ${#GEAENDERT[@]} -eq 0 && "${FORCE:-0}" != 1 ]]; then
+  schritt "Keine neuen Feed-Daten – nichts zu tun (FORCE=1 erzwingt den Neustart)."
+  exit 0
+fi
+[[ "${FORCE:-0}" == 1 ]] && GEAENDERT=("${DATA[@]}")
+
+# --- 2. Nicht in einen laufenden Ladevorgang hinein starten ----------------------
+schritt "2/5 Prüfen, ob ospd-openvas gerade VTs lädt"
+warte 3600 "ospd-openvas lädt noch VTs" ospd_laedt
+if [[ -n "${GMP_PASSWORD:-}" ]]; then
+  warte 3600 "gvmd übernimmt noch einen Feed" feeds_syncen
+fi
+info "frei"
+
+# --- 3. Daten-Container neu erzeugen --------------------------------------------
+schritt "3/5 Daten-Container neu erzeugen: ${GEAENDERT[*]}"
+compose up -d --no-deps --force-recreate "${GEAENDERT[@]}" || fehler "up fehlgeschlagen"
+for s in "${GEAENDERT[@]}"; do
+  [[ "$s" == gpg-data ]] && continue          # Einmal-Job ohne Healthcheck
+  c=$(cid "$s")
+  warte 900 "$s kopiert Daten" bash -c "[[ \"\$($ENGINE inspect --format '{{.State.Health.Status}}' $c 2>/dev/null)\" != healthy ]]"
+  info "$s: healthy"
+done
+
+# --- 4. Scanner neu starten, wenn VTs/Notus neu sind ----------------------------
+if printf '%s\n' "${GEAENDERT[@]}" | grep -qxE 'vulnerability-tests|notus-data|gpg-data'; then
+  schritt "4/5 Scanner neu starten (neue VTs/Notus-Daten)"
+  START=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  compose restart ospd-openvas openvasd
+  schritt "5/5 Warten, bis ospd-openvas die VTs geladen hat (einige Minuten)"
+  c=$(cid ospd-openvas)
+  warte 3600 "Laden der VTs" bash -c "! $ENGINE logs --since $START $c 2>&1 | grep -qE 'Finished loading VTs|VTs were up to date'"
+  "$ENGINE" logs --since "$START" "$c" 2>&1 | grep -E 'Finished loading VTs|VTs were up to date' | tail -1 | sed 's/^/    /'
+else
+  schritt "4/5 Scanner-Neustart nicht nötig (nur SCAP/CERT/Datenobjekte geändert)"
+  schritt "5/5 –"
+fi
+
+# --- Abschluss ------------------------------------------------------------------
+if [[ -n "${GMP_PASSWORD:-}" ]]; then
+  schritt "Warten, bis gvmd alle Feeds übernommen hat (SCAP kann 10–30 min dauern)"
+  sleep 30
+  warte 5400 "gvmd übernimmt die Feeds" feeds_syncen
+fi
+schritt "Feed-Stand nachher"
+feeds_anzeigen
+echo
+info "Kontrolle in der Oberfläche: Administration → Feed Status (alle Einträge 'Current')."
+info "Während gvmd Feeds übernimmt, keine Scans starten und ospd-openvas nicht neu starten."

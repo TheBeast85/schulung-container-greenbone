@@ -1,0 +1,17 @@
+# Tag 7: "Patch" für das Scan-Ziel – als Override über compose.yaml legen:
+#   docker compose -f compose.yaml -f compose.patch.yaml up -d --build
+# Zurück zum verwundbaren Stand:
+#   docker compose -f compose.yaml up -d --build --force-recreate
+services:
+  web:
+    build:
+      args:
+        HTTPD_VERSION: "2.4"          # aktuelle 2.4.x-Version
+        SERVER_TOKENS: "Prod"         # nur noch "Server: Apache"
+        SERVER_SIGNATURE: "Off"
+    image: localhost/lab-ziel-web:2.4-gepatcht
+
+  redis:
+    image: docker.io/library/redis:7.4
+    # Passwort verlangen, protected-mode wieder an
+    command: ["redis-server", "--requirepass", "Labor-Redis-2026!", "--protected-mode", "yes"]

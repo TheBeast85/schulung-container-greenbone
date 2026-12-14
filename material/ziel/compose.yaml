@@ -1,0 +1,42 @@
+# Scan-Ziel für die Schulung (Tag 4) – läuft auf VM1 lab-docker
+# ACHTUNG: absichtlich verwundbar. Nur im isolierten Labornetz 192.168.56.0/24 betreiben!
+name: ziel
+services:
+  web:
+    build:
+      context: ./web
+      args:
+        HTTPD_VERSION: "2.4.49"      # Tag 7: auf eine aktuelle 2.4er-Version ändern -> Re-Scan
+    image: localhost/lab-ziel-web:2.4.49
+    container_name: ziel-web
+    restart: unless-stopped
+    ports:
+      - "8080:80"                    # Host-Port 8080 -> Container-Port 80 (DNAT)
+    networks:
+      zielnetz:
+        ipv4_address: 172.30.0.10
+    labels:
+      kurs.rolle: scan-ziel
+
+  redis:
+    # Redis 5 ohne Passwort und ohne protected-mode: klassischer Befund in Scans
+    image: docker.io/library/redis:5.0.14
+    container_name: ziel-redis
+    restart: unless-stopped
+    command: ["redis-server", "--protected-mode", "no"]
+    ports:
+      - "6379:6379"
+    networks:
+      zielnetz:
+        ipv4_address: 172.30.0.11
+    labels:
+      kurs.rolle: scan-ziel
+
+networks:
+  zielnetz:
+    name: zielnetz
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+          gateway: 172.30.0.1

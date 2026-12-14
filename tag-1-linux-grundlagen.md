@@ -1,0 +1,277 @@
+# Tag 1 – Linux-Grundlagen auf Red Hat Enterprise Linux 9
+
+**Schritt 1 (Teil 1/3)** · System: VM1 `lab-docker`
+
+## Lernziele
+
+- RHEL 9 installieren, registrieren, aktualisieren
+- per SSH arbeiten, sich im Dateisystem orientieren, Dateien bearbeiten
+- Benutzer, Gruppen, Rechte und `sudo` verstehen
+- Pakete (`dnf`), Dienste (`systemctl`) und Logs (`journalctl`) beherrschen
+- Netzwerk, offene Ports, Firewall und SELinux anzeigen – das Fundament für alles Container-Netzwerk ab Tag 2
+
+## Zeitplan
+
+| Zeit | Block |
+|---|---|
+| 09:00 | Begrüßung, Ziele, Sicherheitsregeln (README Abschnitt 6), Laborarchitektur |
+| 09:30 | **Hands-on 1:** RHEL 9 installieren |
+| 10:30 | **Hands-on 2:** Registrieren, aktualisieren, SSH vom Arbeitsplatz |
+| 11:00 | Theorie + Hands-on 3: Shell, Dateisystem, Navigation, Hilfe |
+| 12:00 | Mittag |
+| 13:00 | Hands-on 4: Dateien bearbeiten, Pipes, Suchen |
+| 13:45 | Hands-on 5: Benutzer, Gruppen, Rechte, sudo |
+| 14:30 | Hands-on 6: Pakete, Dienste, Logs, Prozesse |
+| 15:15 | Hands-on 7: Netzwerk, Ports, Firewall, SELinux |
+| 16:00 | Kontrollfragen, Tageslog, Snapshot `t1-basis` |
+
+---
+
+## Hands-on 1 – Installation RHEL 9 (VM1)
+
+Im Installer (Anaconda):
+
+1. Sprache: Deutsch oder Englisch (Empfehlung: **Englisch** – Fehlermeldungen lassen sich besser googeln), Tastatur: Deutsch.
+2. **Software Selection:** „Server“ (ohne GUI) – *nicht* „Server with GUI“.
+3. **Installation Destination:** automatische Partitionierung.
+4. **Network & Host Name:**
+   - Hostname `lab-docker`
+   - Netzwerkkarte 1 (NAT): DHCP, „Connect automatically“ an
+   - Netzwerkkarte 2 (Host-Only): IPv4 manuell `192.168.56.10/24`, **kein Gateway**, „Connect automatically“ an
+5. **Root Password:** setzen, „Allow root SSH login with password“ **aus**.
+6. **User Creation:** Benutzer `schulung`, „Make this user administrator“ **an** (→ Mitglied der Gruppe `wheel`, darf `sudo`).
+7. Installation starten, neu starten.
+
+> **Theorie (5 min):** Warum kein GUI? Server werden fast immer per SSH administriert. Container-Hosts haben in der Regel keine grafische Oberfläche. Die Web-Oberfläche **Cockpit** (Tag 5) ersetzt einiges davon.
+
+## Hands-on 2 – Registrieren, Updates, SSH
+
+An der VM-Konsole anmelden als `schulung`:
+
+```bash
+sudo subscription-manager register --username <RH-Benutzer>   # fragt nach dem Passwort
+sudo subscription-manager status
+sudo dnf -y update
+sudo reboot
+```
+
+Vom **Arbeitsplatz** (Windows: PowerShell/Windows Terminal):
+
+```powershell
+ssh schulung@192.168.56.10
+```
+
+Beim ersten Mal erscheint der **Host-Key-Fingerprint** → erklären, was das ist (Schutz vor Man-in-the-Middle), mit `yes` bestätigen.
+
+**Bonus:** SSH-Schlüssel statt Passwort:
+
+```powershell
+ssh-keygen -t ed25519            # auf dem Arbeitsplatz, Enter für Standardpfad
+type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh schulung@192.168.56.10 "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
+```
+
+## Hands-on 3 – Shell, Dateisystem, Hilfe
+
+### Theorie (20 min)
+
+- **Shell** = Kommandozeileninterpreter (hier: `bash`). Aufbau eines Befehls: `befehl -optionen argumente`
+- **Alles ist eine Datei**, es gibt keine Laufwerksbuchstaben, nur einen Baum ab `/`.
+
+| Pfad | Inhalt | Relevanz in dieser Schulung |
+|---|---|---|
+| `/etc` | Konfiguration | `/etc/containers/`, `/etc/docker/`, `/etc/hosts` |
+| `/var` | veränderliche Daten | `/var/lib/docker`, `/var/lib/containers`, `/var/log` |
+| `/home/<user>` | Benutzerverzeichnis (`~`) | Compose-Dateien, rootless Podman-Daten |
+| `/usr/bin`, `/usr/sbin` | Programme | `docker`, `podman`, `kubectl` |
+| `/proc`, `/sys` | virtuelle Kernel-Infos | Namespaces, cgroups (Tag 2) |
+| `/run` | Laufzeitdaten (Sockets, PIDs) | `/run/docker.sock`, `/run/podman/podman.sock` |
+| `/tmp` | temporär | |
+
+- Absolute (`/etc/hosts`) vs. relative Pfade (`../datei`), `.` = hier, `..` = eine Ebene höher, `~` = Home
+- **Tab-Vervollständigung** und **Pfeil hoch** (History), `Strg+R` (History durchsuchen), `Strg+C` (abbrechen), `Strg+L` (Bildschirm leeren)
+
+### Übung
+
+```bash
+pwd                      # wo bin ich?
+ls                       # was liegt hier?
+ls -la                   # alles, auch versteckte Dateien, mit Details
+cd /etc ; ls ; cd ~      # wechseln und zurück
+ls -l /etc/os-release
+cat /etc/os-release      # Distribution und Version
+uname -r                 # Kernel-Version
+hostnamectl
+man ls                   # Handbuch (q = beenden, /wort = suchen)
+ls --help | less         # Kurzhilfe seitenweise
+```
+
+**Aufgabe 3.1:** Finde heraus, wie groß das Wurzeldateisystem ist und wie viel frei ist (`df -h`). Wie viel RAM hat die VM (`free -h`)? Wie viele CPUs (`nproc`)? → Notieren, Greenbone braucht später 4 CPUs / 8 GB.
+
+## Hands-on 4 – Dateien bearbeiten, Pipes, Suchen
+
+```bash
+mkdir -p ~/uebung/tag1 && cd ~/uebung/tag1
+touch leer.txt
+echo "Hallo Container" > gruss.txt        # > überschreibt
+echo "Zweite Zeile"   >> gruss.txt        # >> hängt an
+cat gruss.txt
+cp gruss.txt kopie.txt ; mv kopie.txt umbenannt.txt ; rm umbenannt.txt
+nano notizen.txt                          # Strg+O speichern, Strg+X beenden
+```
+
+**vim-Minimum** (steht auf jedem Server zur Verfügung, deshalb muss man es *bedienen* können):
+
+| Taste | Wirkung |
+|---|---|
+| `i` | Einfügemodus |
+| `Esc` | zurück in Befehlsmodus |
+| `:w` / `:q` / `:wq` / `:q!` | speichern / beenden / beides / verwerfen |
+| `/text` | suchen |
+| `dd` / `u` | Zeile löschen / rückgängig |
+
+**Pipes und Filter** – das wichtigste Konzept für den späteren Umgang mit Container-Ausgaben:
+
+```bash
+cat /etc/passwd | wc -l                   # wie viele Benutzer?
+grep schulung /etc/passwd                 # Zeile mit 'schulung'
+grep -i "error" /var/log/messages 2>/dev/null | tail -5   # Fehlerkanal unterdrücken
+ls -l /etc | sort -k5 -n | tail -3        # die drei größten Dateien in /etc
+find /etc -name "*.conf" | head
+sudo tail -f /var/log/messages            # live mitlesen, Strg+C beendet
+```
+
+- `stdin` (0), `stdout` (1), `stderr` (2); `2>&1` leitet Fehler in die normale Ausgabe
+- `less` (blättern), `head`/`tail`, `grep`, `wc`, `sort`, `uniq`, `cut`, `awk '{print $1}'`
+
+**Aufgabe 4.1:** Gib alle Zeilen aus `/etc/services` aus, die den Port `9392` oder `443/tcp` enthalten. (Lösung in `loesungen.md`.)
+
+## Hands-on 5 – Benutzer, Gruppen, Rechte, sudo
+
+### Theorie
+
+```
+-rwxr-x---.  1 schulung wheel  120  2. Dez 10:00 skript.sh
+│└┬┘└┬┘└┬┘│     │        │
+│ │  │  │ └ SELinux-Kontext vorhanden (Punkt)
+│ │  │  └ andere (others)
+│ │  └ Gruppe
+│ └ Besitzer
+└ Typ: - Datei, d Verzeichnis, l Link, s Socket
+```
+
+r=4, w=2, x=1 → `chmod 750` = rwx r-x ---
+
+### Übung
+
+```bash
+id                                         # meine UID, Gruppen
+sudo useradd -m testuser ; sudo passwd testuser
+sudo groupadd labor ; sudo usermod -aG labor schulung
+id schulung                                # neue Gruppe erst nach neuem Login aktiv!
+cd ~/uebung/tag1
+printf '#!/bin/bash\necho "Ich laufe als $(whoami)"\n' > skript.sh
+./skript.sh                                # Permission denied – warum?
+chmod +x skript.sh ; ./skript.sh
+sudo ./skript.sh                           # läuft als root
+sudo -i ; whoami ; exit                    # root-Shell (sparsam verwenden!)
+ls -l /run/ | grep sock                    # Sockets – an Tag 2 wichtig: docker.sock
+```
+
+> **Merke für Tag 2:** Wer zur Gruppe `docker` gehört, darf den Docker-Socket benutzen – und das ist **gleichbedeutend mit root-Rechten**. Das ist einer der Gründe für rootless Podman (Tag 5).
+
+## Hands-on 6 – Pakete, Dienste, Logs, Prozesse
+
+```bash
+dnf repolist                               # aktive Paketquellen
+dnf search tcpdump
+sudo dnf -y install tcpdump bind-utils nmap-ncat vim tree bash-completion git jq
+rpm -qa | grep -i podman                   # installierte Pakete filtern
+dnf provides */ss                          # welches Paket liefert 'ss'?
+
+systemctl status sshd
+sudo systemctl restart sshd
+systemctl list-units --type=service --state=running
+systemctl is-enabled firewalld
+journalctl -u sshd --since "1 hour ago"
+journalctl -f                              # live, wie tail -f
+journalctl -p err -b                       # nur Fehler seit Boot
+
+ps aux | head ; ps aux | grep sshd
+top                                        # q beendet; besser: sudo dnf install htop (EPEL)
+kill <PID>                                 # Prozess beenden
+```
+
+> **Brücke zu Containern:** Ein Container ist aus Sicht des Hosts **nur ein Prozess** (bzw. eine Prozessgruppe). An Tag 2 sehen wir den nginx-Container in `ps aux` auf dem Host wieder.
+
+**Aufgabe 6.1:** Installiere den Webserver `httpd`, starte ihn, aktiviere den Autostart, prüfe mit `curl http://localhost`, stoppe ihn wieder und entferne den Autostart. Welche Befehle hast du verwendet? (→ Tageslog)
+
+## Hands-on 7 – Netzwerk, Ports, Firewall, SELinux
+
+### Netzwerk
+
+```bash
+ip -br addr                 # Kurzform aller Schnittstellen
+ip route                    # Routing-Tabelle – wo ist das Default-Gateway?
+nmcli connection show
+cat /etc/resolv.conf        # DNS-Server
+ping -c 3 192.168.56.1      # Arbeitsplatz
+ping -c 3 redhat.com        # Internet über NAT-Karte
+dig +short redhat.com       # DNS-Auflösung
+ss -tulpn                   # wer lauscht auf welchem Port? (t=TCP u=UDP l=listen p=Prozess n=numerisch)
+```
+
+**Aufgabe 7.1:** Zeichne die zwei Netzwerkkarten der VM mit IP, Netz und Gateway auf. Über welche Karte geht ein `ping 8.8.8.8`? (`ip route get 8.8.8.8`)
+
+**Wichtige Begriffe für Tag 4** (hier nur einführen):
+
+- **Port:** „Tür“ eines Dienstes (80 HTTP, 443 HTTPS, 22 SSH, 6379 Redis, 9392 Greenbone-Web)
+- **NAT (Network Address Translation):** ein Gerät schreibt Absender- (SNAT/MASQUERADE) oder Zieladressen (DNAT) um. Beispiel heute schon: Die VM kommt über die NAT-Karte des Hypervisors ins Internet – der Router „versteckt“ die VM hinter seiner IP. **Docker macht morgen dasselbe für Container.**
+- **Paketfilter:** Im Kernel arbeitet **netfilter**; konfiguriert über `nftables` (modern) bzw. `iptables` (älter). RHEL 9 verwendet **nftables**, `firewalld` ist die bequeme Oberfläche darüber.
+
+### firewalld
+
+```bash
+sudo firewall-cmd --state
+sudo firewall-cmd --get-active-zones
+sudo firewall-cmd --list-all
+sudo dnf -y install httpd && sudo systemctl start httpd
+# Vom Arbeitsplatz: Browser http://192.168.56.10  → geht NICHT. Warum?
+sudo firewall-cmd --add-service=http                  # nur bis Neustart/Reload
+sudo firewall-cmd --permanent --add-service=http      # dauerhaft
+sudo firewall-cmd --reload
+sudo nft list ruleset | less                          # was firewalld daraus macht
+sudo systemctl disable --now httpd ; sudo firewall-cmd --permanent --remove-service=http ; sudo firewall-cmd --reload
+```
+
+> **Vorschau Tag 4:** Ports, die Docker veröffentlicht (`-p 8080:80`), sind von außen erreichbar, **obwohl** firewalld sie nicht freigibt – Docker schreibt eigene NAT-Regeln vor die firewalld-Regeln. Das wird dort nachgewiesen.
+
+### SELinux (Grundlagen)
+
+- **SELinux** = zusätzliche Zugriffskontrolle (Mandatory Access Control). Selbst root-Prozesse dürfen nur das, was die Richtlinie erlaubt.
+- Jede Datei und jeder Prozess hat ein **Label** (Kontext).
+
+```bash
+getenforce                         # Enforcing (so soll es bleiben!)
+ls -Z ~/uebung/tag1/gruss.txt      # unconfined_u:object_r:user_home_t:s0
+ps -eZ | grep sshd
+sudo ausearch -m avc -ts recent    # SELinux-Verweigerungen anzeigen
+```
+
+> **Merke für Tag 2/5:** Container laufen mit dem Label `container_t` und dürfen nur Dateien mit dem Label `container_file_t` lesen. Deshalb hängt man Host-Verzeichnisse mit `:Z` bzw. `:z` ein. **SELinux nie abschalten**, sondern Labels korrekt setzen.
+
+---
+
+## Kontrollfragen Tag 1
+
+1. Was ist der Unterschied zwischen `>` und `>>`?
+2. Was bedeutet `chmod 640 datei`? Wer darf was?
+3. Mit welchem Befehl siehst du, welcher Prozess auf Port 22 lauscht?
+4. Wie startest du einen Dienst und sorgst dafür, dass er nach einem Neustart wieder läuft – in **einem** Befehl?
+5. Wo findest du die Logs eines Dienstes, wenn er nicht startet?
+6. Erkläre NAT in zwei Sätzen mit dem Beispiel „VM geht ins Internet“.
+7. Warum schaltet man SELinux nicht einfach ab?
+
+## Tagesabschluss
+
+- Tageslog `~/tageslog.md` mit allen neuen Befehlen ergänzen
+- VM herunterfahren (`sudo poweroff`), **Snapshot `t1-basis`**

@@ -1,0 +1,42 @@
+# Fehlersuche-Parcours: drei absichtlich fehlerhafte Pods.
+# Aufgabe: Ursache finden, Datei korrigieren, erneut "kubectl apply -f 06-kaputt.yaml"
+# (Pods vorher löschen: kubectl delete pod --all -n parcours)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: parcours
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: kaputt-1
+  namespace: parcours
+spec:
+  containers:
+    - name: web
+      image: docker.io/library/ngnix:1.27
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: kaputt-2
+  namespace: parcours
+spec:
+  containers:
+    - name: app
+      image: docker.io/library/alpine:3.20
+      command: ["sh", "-c", "echo 'Konfiguration /etc/app.conf fehlt'; exit 1"]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: kaputt-3
+  namespace: parcours
+spec:
+  containers:
+    - name: fresser
+      image: docker.io/library/python:3.12-alpine
+      command: ["python", "-c", "x = bytearray(200*1024*1024); import time; time.sleep(3600)"]
+      resources:
+        limits:
+          memory: 64Mi

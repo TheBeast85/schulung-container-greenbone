@@ -1,0 +1,3614 @@
+> **Hinweis zum Dokument:** Diese Seite wird automatisch aus dem Git-Repository erzeugt: https://github.com/TheBeast85/schulung-container-greenbone – Änderungen bitte dort vornehmen und die Datei `confluence/Schulung-Container-Greenbone.md` neu importieren. Alle Dateien aus dem Ordner `material/` liegen im Repository und stehen zusätzlich im Anhang.
+
+**Inhalt**
+
+1. Überblick
+2. Tag 0 – Vorbereitung der Laborumgebung (Trainer)
+3. Tag 1 – Linux-Grundlagen auf Red Hat Enterprise Linux 9
+4. Tag 2 – Docker-Grundlagen
+5. Tag 3 – Kubernetes-Grundlagen (Hands-on mit k3s)
+6. Tag 4 – Container-Netzwerk & NAT, Scan-Ziel und Greenbone (OpenVAS) unter Docker
+7. Tag 5 – Podman: Docker-Wissen übertragen und erweitern
+8. Tag 6 – Greenbone Community Edition auf Podman
+9. Tag 7 – Schwachstellenscan, Auswertung, Behebung, Betrieb und Abschluss
+10. Spickzettel – Linux · Docker · Podman · Kubernetes · Greenbone
+11. Lösungen (für den Trainer)
+12. Anhang: Begleitmaterial
+
+# Überblick
+
+**Dauer:** 7 Tage à ca. 7 Stunden (09:00–16:30, Mittag 12:00–13:00, je zwei kurze Pausen)
+**Format:** 1 Teilnehmer (TN) + Trainer, ca. 25 % Theorie / 75 % Hands-on
+**Zielgruppe:** technisch versiert, sehr wenig Linux-Erfahrung, keine Vorkenntnisse zu Containern
+
+---
+
+## 1. Gesamtziel
+
+Am Ende von Tag 7 hat der TN **selbstständig**
+
+1. auf Red Hat Enterprise Linux 9 eine Podman-Umgebung aufgebaut,
+2. darin die **Greenbone Community Edition** (OpenVAS) als Container-Stack betrieben,
+3. ein **absichtlich verwundbares Testziel** in einem zweiten System im Netzwerk bereitgestellt,
+4. einen **Schwachstellenscan** auf dieses Ziel gestartet, den Bericht gelesen, einen Befund nachvollzogen, behoben und durch einen zweiten Scan bestätigt.
+
+Dazu kann er sicher mit Containern umgehen: Container starten/stoppen, **eine Shell im Container öffnen** (`docker exec -it … bash`), Logs lesen, Netzwerke und Ports verstehen (inkl. NAT) und **den Überblick über viele Container behalten**.
+
+## 2. Aufbau in 5 Schritten
+
+| Schritt | Tage | Thema | Ergebnis |
+|---|---|---|---|
+| **1** | Tag 1–3 | Grundlagen Linux, Docker, Kubernetes – Hands-on auf eigenem RHEL 9 | eigene Laborumgebung, sicherer Umgang mit Shell, Docker und `kubectl` |
+| **2** | Tag 4 | Greenbone (OpenVAS) als Docker-Stack + eigener Ziel-Container, **Netzwerk & NAT** | laufender Scanner unter Docker, Ziel-Container, NAT verstanden |
+| **3** | Tag 5 | Podman: rootless/rootful, Pods, Kubernetes-YAML, systemd/Quadlet | zweites System mit Podman, Docker-Wissen übertragen |
+| **4** | Tag 6 | Greenbone Community Edition auf Podman | betriebsbereiter Scanner auf Podman, Feed aktuell |
+| **5** | Tag 7 | Scan, Auswertung, Behebung, Re-Scan, Betrieb, Abschlussprüfung | **Ziel der Schulung erreicht** |
+
+## 3. Tagesübersicht
+
+| Tag | Datei | Inhalte (Kurz) |
+|---|---|---|
+| 0 | „Tag 0 – Vorbereitung der Laborumgebung (Trainer)“ | Vorbereitung durch den Trainer: VMs, Netzwerk, Subscriptions |
+| 1 | „Tag 1 – Linux-Grundlagen auf Red Hat Enterprise Linux 9“ | RHEL 9 installieren, SSH, Shell, Dateien, Rechte, Pakete, Dienste, Netzwerk, Firewall, SELinux |
+| 2 | „Tag 2 – Docker-Grundlagen“ | Container-Konzept, Docker installieren, Images, Container, **bash im Container**, Volumes, Dockerfile, Compose, **Überblick behalten** |
+| 3 | „Tag 3 – Kubernetes-Grundlagen (Hands-on mit k3s)“ | Kubernetes-Konzepte, k3s, Pods/Deployments/Services, `kubectl exec`, Skalieren, Self-Healing, Namespaces |
+| 4 | „Tag 4 – Container-Netzwerk & NAT, Scan-Ziel und Greenbone (OpenVAS) unter Docker“ | **Docker-Netzwerk, NAT, Port-Publishing, Firewall**, Ziel-Container bauen, Greenbone-Stack unter Docker |
+| 5 | „Tag 5 – Podman: Docker-Wissen übertragen und erweitern“ | Podman installieren, rootless vs. rootful, Pods, `podman kube`, Quadlet, Cockpit |
+| 6 | „Tag 6 – Greenbone Community Edition auf Podman“ | Greenbone CE auf Podman (rootful), Feed, Zugriff per SSH-Tunnel, Autostart |
+| 7 | „Tag 7 – Schwachstellenscan, Auswertung, Behebung, Betrieb und Abschluss“ | Ziel/Aufgabe anlegen, Scan, Bericht, Befund nachweisen, Patch, Re-Scan, Betrieb, Prüfung |
+
+Begleitmaterial:
+
+- „Spickzettel – Linux · Docker · Podman · Kubernetes · Greenbone“ – Docker ↔ Podman ↔ kubectl, Linux-Grundbefehle, „Überblick behalten“
+- „Lösungen (für den Trainer)“ – Lösungen zu Kontrollfragen und Übungen (nur für den Trainer)
+- [material/](https://github.com/TheBeast85/schulung-container-greenbone/tree/main/material) – Dockerfiles, Compose-Dateien, Kubernetes-Manifeste, Hilfsskripte
+
+## 4. Laborarchitektur
+
+```text
+                 Labornetz 192.168.56.0/24 (Host-Only / internes Netz, KEIN Produktivnetz)
+   ┌────────────────────────────────────────┐         ┌────────────────────────────────────────┐
+   │ VM1  lab-docker   192.168.56.10        │         │ VM2  lab-podman   192.168.56.20        │
+   │ RHEL 9 · Docker CE · (Tag 3: k3s)      │         │ RHEL 9 · Podman (rootful) · Cockpit    │
+   │                                        │         │                                        │
+   │  docker0 172.17.0.0/16                 │         │  Netz "greenbone-community-edition_default" │
+   │  zielnetz 172.30.0.0/24                │         │   ├─ gvmd, pg-gvm, redis, ospd-openvas │
+   │   ├─ ziel-web  (httpd 2.4.49) :8080 ◄──┼── Scan ─┼───┤  openvasd, gsad, nginx ...         │
+   │   └─ ziel-redis (redis 5)     :6379 ◄──┼─────────┼───┘                                    │
+   │  Tag 4: Greenbone-Stack unter Docker   │         │  nginx 127.0.0.1:443   ◄── SSH-Tunnel  │
+   └────────────────────────────────────────┘         └────────────────────────────────────────┘
+                     ▲                                                  ▲
+                     └──────────── SSH vom Arbeitsplatz des TN ─────────┘
+```
+
+**Warum zwei VMs?**
+
+- Docker CE und Podman sollen auf RHEL nicht parallel installiert werden (Docker verlangt das Entfernen von `podman` und `runc`).
+- Ein Scan „über das Netzwerk“ von VM2 auf VM1 ist realistischer als ein Scan auf denselben Host, und der TN sieht NAT/Port-Publishing von außen.
+- Variante mit nur einer VM: siehe „Tag 0 – Vorbereitung der Laborumgebung (Trainer)“, Abschnitt „Ein-VM-Variante“.
+
+## 5. Lernziele (überprüfbar)
+
+Der TN kann nach der Schulung …
+
+**Linux**
+- sich per SSH anmelden, im Dateisystem navigieren, Dateien anlegen/bearbeiten (nano, vim-Grundlagen), Rechte lesen und setzen, mit `sudo` arbeiten
+- Pakete mit `dnf` installieren, Dienste mit `systemctl` steuern, Logs mit `journalctl` lesen
+- IP-Adressen, Routen, offene Ports und Firewall-Regeln anzeigen (`ip`, `ss`, `firewall-cmd`) und SELinux-Grundbegriffe erklären
+
+**Container allgemein (Docker/Podman)**
+- Image, Container, Registry, Layer, Volume, Netzwerk erklären und voneinander abgrenzen
+- Container starten, stoppen, löschen, neu erzeugen; Logs lesen; **eine Shell im laufenden Container öffnen** und weiß, was zu tun ist, wenn es kein `bash` gibt
+- eigene Images mit einem Dockerfile bauen, Daten in Volumes persistieren
+- Multi-Container-Anwendungen mit Compose betreiben
+- **den Überblick behalten**: Namenskonventionen, Labels, Compose-Projekte, `ps --format`, Filter, `stats`, `system df`, Cockpit
+- Netzwerkmodi (bridge, host, none, eigene Netze) und **NAT (MASQUERADE/DNAT) bei veröffentlichten Ports** erklären und mit `nft`/`iptables` nachweisen
+
+**Kubernetes**
+- Pod, Deployment, Service, Namespace erklären; Manifeste anwenden; Pods skalieren; mit `kubectl exec -it` in einen Pod gehen
+
+**Podman**
+- Unterschiede zu Docker (daemonlos, rootless, Pods, systemd) erklären, rootless vs. rootful begründet wählen
+- Container per Quadlet/systemd automatisch starten
+
+**Greenbone**
+- den Greenbone-Community-Stack aufsetzen, den Feed-Status prüfen, Admin-Passwort setzen
+- Ziel, Portliste und Aufgabe anlegen, Scan starten und überwachen, Bericht interpretieren (Severity, QoD, CVE), Behebung per Re-Scan nachweisen
+
+## 6. Wichtige Sicherheitsregeln (am Tag 1 besprechen!)
+
+1. **Scannen nur im Labornetz** und nur Systeme, für die eine Erlaubnis besteht. Ein Schwachstellenscan auf fremde Systeme kann strafbar sein (§ 202a ff. StGB) und Störungen verursachen.
+2. Das Ziel enthält **absichtlich verwundbare Software**. Ports niemals ins Internet oder ins Firmennetz freigeben.
+3. Labor-Passwörter sind Labor-Passwörter – nirgendwo sonst verwenden.
+4. Snapshots der VMs am Ende jedes Tages (Rückfallpunkt bei Fehlern).
+
+## 7. Methodik und Hinweise für den Trainer
+
+- **Jeder Tag beginnt mit 15 min Wiederholung** (der TN erklärt dem Trainer den Vortag – nicht umgekehrt) und endet mit Kontrollfragen + Tageslog.
+- **Tageslog:** Der TN führt eine Datei `~/tageslog.md`, in der er jeden neuen Befehl mit einem Satz in eigenen Worten notiert. Das ist am Ende sein persönliches Nachschlagewerk.
+- „Erst kaputt machen, dann reparieren“: Viele Übungen enthalten absichtlich Fehler (falscher Port, fehlendes Netz, SELinux-Label). Fehlermeldungen lesen ist ein Lernziel.
+- **Lange Wartezeiten einplanen:** Der Greenbone-Feed lädt beim ersten Start 20 Minuten bis mehrere Stunden (je nach Leitung/CPU). Deshalb wird der Stack an Tag 4 und Tag 6 **morgens** gestartet; die Wartezeit wird mit Theorie und Übungen gefüllt.
+- Die Theorieblöcke sind bewusst kurz. Wenn der TN schneller ist, gibt es pro Tag „Bonus“-Aufgaben.
+
+## 8. Benötigtes Material
+
+- 2 VMs gemäß „Tag 0 – Vorbereitung der Laborumgebung (Trainer)“ (oder physische Rechner)
+- Internetzugang aus den VMs (Paketquellen, Container-Registries, Greenbone-Feed)
+- kostenlose **Red Hat Developer Subscription** (bis zu 16 Systeme) oder alternativ Rocky Linux 9 / AlmaLinux 9 (befehlskompatibel)
+- Arbeitsplatz des TN mit SSH-Client (Windows Terminal / PowerShell `ssh`, PuTTY oder MobaXterm) und Browser
+
+# Tag 0 – Vorbereitung der Laborumgebung (Trainer)
+
+> Dieser Teil wird **vor** der Schulung vom Trainer erledigt. Die Installation von RHEL 9 selbst macht der TN an Tag 1 auf VM1 – VM2 kann der Trainer vorinstallieren oder der TN installiert sie am Ende von Tag 4 / Anfang Tag 5 (gute Wiederholung).
+
+## 1. Hardware / Virtualisierung
+
+| VM | Name | vCPU | RAM | Disk | Zweck |
+|---|---|---|---|---|---|
+| VM1 | `lab-docker` | 4 | 8 GB (besser 12) | 80 GB | Tag 1–4: Linux, Docker, k3s, Greenbone unter Docker, **Scan-Ziel** |
+| VM2 | `lab-podman` | 4 | 8 GB (besser 12) | 80 GB | Tag 5–7: Podman, Greenbone CE auf Podman |
+
+Greenbone Community Edition braucht **mindestens 2 CPU / 4 GB RAM / 20 GB**, empfohlen **4 CPU / 8 GB / 60 GB**. Mit weniger RAM bricht das Laden des Feeds oder ein Scan ab (OOM).
+
+Hypervisor: beliebig (VMware Workstation/ESXi, Hyper-V, VirtualBox, Proxmox, KVM).
+
+## 2. Netzwerk
+
+Jede VM bekommt **zwei Netzwerkkarten**:
+
+1. **NAT** (Internetzugang für Pakete, Images, Feed) – Adresse per DHCP
+2. **Host-Only / internes Labornetz** `192.168.56.0/24` – statisch:
+   - VM1 `lab-docker`: `192.168.56.10`
+   - VM2 `lab-podman`: `192.168.56.20`
+   - Arbeitsplatz des TN (Host-Adapter): `192.168.56.1`
+
+> Hinweis für den Trainer: Diese zwei Netzwerkkarten sind didaktisch gewollt. Der TN lernt an Tag 1, welche Route wohin führt (`ip route`), und an Tag 4 den Unterschied zwischen „NAT des Hypervisors“ und „NAT von Docker“.
+
+Falls nur ein Netz möglich ist (z. B. Bridged ins Firmen-WLAN): **Unbedingt ein isoliertes Netz verwenden**, weil das Ziel absichtlich verwundbar ist.
+
+## 3. Installationsmedium und Subscription
+
+1. Red-Hat-Developer-Konto anlegen: https://developers.redhat.com → „Join“ (kostenlos, „Red Hat Developer Subscription for Individuals“).
+2. ISO herunterladen: „Red Hat Enterprise Linux 9.x Binary DVD“ (x86_64).
+3. Zugangsdaten für `subscription-manager register` bereithalten (der TN registriert an Tag 1 selbst).
+
+Alternative ohne Subscription: **Rocky Linux 9** oder **AlmaLinux 9** – alle Befehle der Schulung funktionieren identisch, nur `subscription-manager` entfällt und EPEL wird mit `dnf install epel-release` aktiviert.
+
+## 4. Snapshots
+
+Snapshot-Plan (vom TN am Ende jedes Tages):
+
+| Snapshot | Zeitpunkt |
+|---|---|
+| `t1-basis` | VM1 nach Tag 1 (installiert, aktualisiert, SSH, Benutzer) |
+| `t2-docker` | VM1 nach Tag 2 |
+| `t3-k8s` | VM1 nach Tag 3 (k3s wieder deinstalliert) |
+| `t4-greenbone-docker` | VM1 nach Tag 4 (Ziel-Container laufen weiter!) |
+| `t5-podman` | VM2 nach Tag 5 |
+| `t6-greenbone-podman` | VM2 nach Tag 6 (Feed geladen) – **wichtig**, spart Stunden |
+
+## 5. Ein-VM-Variante (falls nur ein System verfügbar)
+
+- Tag 1–4 wie beschrieben auf VM1.
+- Zu Beginn von Tag 5: Greenbone-Docker-Stack und Docker vollständig entfernen:
+  ```bash
+  cd ~/greenbone-docker && docker compose -p greenbone-community-edition down -v
+  sudo systemctl disable --now docker.socket docker.service
+  sudo dnf remove -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  sudo rm -rf /var/lib/docker /var/lib/containerd
+  ```
+- Ziel-Container an Tag 5 mit **Podman** neu bauen (gute Übung!) und auf Port 8080/6379 veröffentlichen.
+- Scan-Ziel ist dann die **eigene IP** der VM (nicht `127.0.0.1` – siehe Tag 4, Abschnitt „localhost im Container“).
+
+## 6. Checkliste vor Schulungsbeginn
+
+- ☐ ISO und Subscription-Zugang vorhanden
+- ☐ VM1 angelegt (leer, ISO eingelegt), VM2 angelegt
+- ☐ Host-Only-Netz 192.168.56.0/24 vorhanden, Host hat 192.168.56.1
+- ☐ Internetzugang der VMs geprüft (Proxy? Dann Proxy-Konfiguration für dnf **und** Docker/Podman vorbereiten)
+- ☐ Zugriff auf `registry.community.greenbone.net`, `docker.io`, `quay.io`, `download.docker.com`, `get.k3s.io` nicht durch Firmen-Proxy/Firewall blockiert
+- ☐ Ordner `material/` dieser Schulung auf einem USB-Stick oder per Git/SCP bereitstellbar
+
+# Tag 1 – Linux-Grundlagen auf Red Hat Enterprise Linux 9
+
+**Schritt 1 (Teil 1/3)** · System: VM1 `lab-docker`
+
+## Lernziele
+
+- RHEL 9 installieren, registrieren, aktualisieren
+- per SSH arbeiten, sich im Dateisystem orientieren, Dateien bearbeiten
+- Benutzer, Gruppen, Rechte und `sudo` verstehen
+- Pakete (`dnf`), Dienste (`systemctl`) und Logs (`journalctl`) beherrschen
+- Netzwerk, offene Ports, Firewall und SELinux anzeigen – das Fundament für alles Container-Netzwerk ab Tag 2
+
+## Zeitplan
+
+| Zeit | Block |
+|---|---|
+| 09:00 | Begrüßung, Ziele, Sicherheitsregeln (README Abschnitt 6), Laborarchitektur |
+| 09:30 | **Hands-on 1:** RHEL 9 installieren |
+| 10:30 | **Hands-on 2:** Registrieren, aktualisieren, SSH vom Arbeitsplatz |
+| 11:00 | Theorie + Hands-on 3: Shell, Dateisystem, Navigation, Hilfe |
+| 12:00 | Mittag |
+| 13:00 | Hands-on 4: Dateien bearbeiten, Pipes, Suchen |
+| 13:45 | Hands-on 5: Benutzer, Gruppen, Rechte, sudo |
+| 14:30 | Hands-on 6: Pakete, Dienste, Logs, Prozesse |
+| 15:15 | Hands-on 7: Netzwerk, Ports, Firewall, SELinux |
+| 16:00 | Kontrollfragen, Tageslog, Snapshot `t1-basis` |
+
+---
+
+## Hands-on 1 – Installation RHEL 9 (VM1)
+
+Im Installer (Anaconda):
+
+1. Sprache: Deutsch oder Englisch (Empfehlung: **Englisch** – Fehlermeldungen lassen sich besser googeln), Tastatur: Deutsch.
+2. **Software Selection:** „Server“ (ohne GUI) – *nicht* „Server with GUI“.
+3. **Installation Destination:** automatische Partitionierung.
+4. **Network & Host Name:**
+   - Hostname `lab-docker`
+   - Netzwerkkarte 1 (NAT): DHCP, „Connect automatically“ an
+   - Netzwerkkarte 2 (Host-Only): IPv4 manuell `192.168.56.10/24`, **kein Gateway**, „Connect automatically“ an
+5. **Root Password:** setzen, „Allow root SSH login with password“ **aus**.
+6. **User Creation:** Benutzer `schulung`, „Make this user administrator“ **an** (→ Mitglied der Gruppe `wheel`, darf `sudo`).
+7. Installation starten, neu starten.
+
+> **Theorie (5 min):** Warum kein GUI? Server werden fast immer per SSH administriert. Container-Hosts haben in der Regel keine grafische Oberfläche. Die Web-Oberfläche **Cockpit** (Tag 5) ersetzt einiges davon.
+
+## Hands-on 2 – Registrieren, Updates, SSH
+
+An der VM-Konsole anmelden als `schulung`:
+
+```bash
+sudo subscription-manager register --username <RH-Benutzer>   # fragt nach dem Passwort
+sudo subscription-manager status
+sudo dnf -y update
+sudo reboot
+```
+
+Vom **Arbeitsplatz** (Windows: PowerShell/Windows Terminal):
+
+```powershell
+ssh schulung@192.168.56.10
+```
+
+Beim ersten Mal erscheint der **Host-Key-Fingerprint** → erklären, was das ist (Schutz vor Man-in-the-Middle), mit `yes` bestätigen.
+
+**Bonus:** SSH-Schlüssel statt Passwort:
+
+```powershell
+ssh-keygen -t ed25519            # auf dem Arbeitsplatz, Enter für Standardpfad
+type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh schulung@192.168.56.10 "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
+```
+
+## Hands-on 3 – Shell, Dateisystem, Hilfe
+
+### Theorie (20 min)
+
+- **Shell** = Kommandozeileninterpreter (hier: `bash`). Aufbau eines Befehls: `befehl -optionen argumente`
+- **Alles ist eine Datei**, es gibt keine Laufwerksbuchstaben, nur einen Baum ab `/`.
+
+| Pfad | Inhalt | Relevanz in dieser Schulung |
+|---|---|---|
+| `/etc` | Konfiguration | `/etc/containers/`, `/etc/docker/`, `/etc/hosts` |
+| `/var` | veränderliche Daten | `/var/lib/docker`, `/var/lib/containers`, `/var/log` |
+| `/home/<user>` | Benutzerverzeichnis (`~`) | Compose-Dateien, rootless Podman-Daten |
+| `/usr/bin`, `/usr/sbin` | Programme | `docker`, `podman`, `kubectl` |
+| `/proc`, `/sys` | virtuelle Kernel-Infos | Namespaces, cgroups (Tag 2) |
+| `/run` | Laufzeitdaten (Sockets, PIDs) | `/run/docker.sock`, `/run/podman/podman.sock` |
+| `/tmp` | temporär | |
+
+- Absolute (`/etc/hosts`) vs. relative Pfade (`../datei`), `.` = hier, `..` = eine Ebene höher, `~` = Home
+- **Tab-Vervollständigung** und **Pfeil hoch** (History), `Strg+R` (History durchsuchen), `Strg+C` (abbrechen), `Strg+L` (Bildschirm leeren)
+
+### Übung
+
+```bash
+pwd                      # wo bin ich?
+ls                       # was liegt hier?
+ls -la                   # alles, auch versteckte Dateien, mit Details
+cd /etc ; ls ; cd ~      # wechseln und zurück
+ls -l /etc/os-release
+cat /etc/os-release      # Distribution und Version
+uname -r                 # Kernel-Version
+hostnamectl
+man ls                   # Handbuch (q = beenden, /wort = suchen)
+ls --help | less         # Kurzhilfe seitenweise
+```
+
+**Aufgabe 3.1:** Finde heraus, wie groß das Wurzeldateisystem ist und wie viel frei ist (`df -h`). Wie viel RAM hat die VM (`free -h`)? Wie viele CPUs (`nproc`)? → Notieren, Greenbone braucht später 4 CPUs / 8 GB.
+
+## Hands-on 4 – Dateien bearbeiten, Pipes, Suchen
+
+```bash
+mkdir -p ~/uebung/tag1 && cd ~/uebung/tag1
+touch leer.txt
+echo "Hallo Container" > gruss.txt        # > überschreibt
+echo "Zweite Zeile"   >> gruss.txt        # >> hängt an
+cat gruss.txt
+cp gruss.txt kopie.txt ; mv kopie.txt umbenannt.txt ; rm umbenannt.txt
+nano notizen.txt                          # Strg+O speichern, Strg+X beenden
+```
+
+**vim-Minimum** (steht auf jedem Server zur Verfügung, deshalb muss man es *bedienen* können):
+
+| Taste | Wirkung |
+|---|---|
+| `i` | Einfügemodus |
+| `Esc` | zurück in Befehlsmodus |
+| `:w` / `:q` / `:wq` / `:q!` | speichern / beenden / beides / verwerfen |
+| `/text` | suchen |
+| `dd` / `u` | Zeile löschen / rückgängig |
+
+**Pipes und Filter** – das wichtigste Konzept für den späteren Umgang mit Container-Ausgaben:
+
+```bash
+cat /etc/passwd | wc -l                   # wie viele Benutzer?
+grep schulung /etc/passwd                 # Zeile mit 'schulung'
+grep -i "error" /var/log/messages 2>/dev/null | tail -5   # Fehlerkanal unterdrücken
+ls -l /etc | sort -k5 -n | tail -3        # die drei größten Dateien in /etc
+find /etc -name "*.conf" | head
+sudo tail -f /var/log/messages            # live mitlesen, Strg+C beendet
+```
+
+- `stdin` (0), `stdout` (1), `stderr` (2); `2>&1` leitet Fehler in die normale Ausgabe
+- `less` (blättern), `head`/`tail`, `grep`, `wc`, `sort`, `uniq`, `cut`, `awk '{print $1}'`
+
+**Aufgabe 4.1:** Gib alle Zeilen aus `/etc/services` aus, die den Port `9392` oder `443/tcp` enthalten. (Lösung in „Lösungen (für den Trainer)“.)
+
+## Hands-on 5 – Benutzer, Gruppen, Rechte, sudo
+
+### Theorie
+
+```text
+-rwxr-x---.  1 schulung wheel  120  2. Dez 10:00 skript.sh
+│└┬┘└┬┘└┬┘│     │        │
+│ │  │  │ └ SELinux-Kontext vorhanden (Punkt)
+│ │  │  └ andere (others)
+│ │  └ Gruppe
+│ └ Besitzer
+└ Typ: - Datei, d Verzeichnis, l Link, s Socket
+```
+
+r=4, w=2, x=1 → `chmod 750` = rwx r-x ---
+
+### Übung
+
+```bash
+id                                         # meine UID, Gruppen
+sudo useradd -m testuser ; sudo passwd testuser
+sudo groupadd labor ; sudo usermod -aG labor schulung
+id schulung                                # neue Gruppe erst nach neuem Login aktiv!
+cd ~/uebung/tag1
+printf '#!/bin/bash\necho "Ich laufe als $(whoami)"\n' > skript.sh
+./skript.sh                                # Permission denied – warum?
+chmod +x skript.sh ; ./skript.sh
+sudo ./skript.sh                           # läuft als root
+sudo -i ; whoami ; exit                    # root-Shell (sparsam verwenden!)
+ls -l /run/ | grep sock                    # Sockets – an Tag 2 wichtig: docker.sock
+```
+
+> **Merke für Tag 2:** Wer zur Gruppe `docker` gehört, darf den Docker-Socket benutzen – und das ist **gleichbedeutend mit root-Rechten**. Das ist einer der Gründe für rootless Podman (Tag 5).
+
+## Hands-on 6 – Pakete, Dienste, Logs, Prozesse
+
+```bash
+dnf repolist                               # aktive Paketquellen
+dnf search tcpdump
+sudo dnf -y install tcpdump bind-utils nmap-ncat vim tree bash-completion git jq
+rpm -qa | grep -i podman                   # installierte Pakete filtern
+dnf provides */ss                          # welches Paket liefert 'ss'?
+
+systemctl status sshd
+sudo systemctl restart sshd
+systemctl list-units --type=service --state=running
+systemctl is-enabled firewalld
+journalctl -u sshd --since "1 hour ago"
+journalctl -f                              # live, wie tail -f
+journalctl -p err -b                       # nur Fehler seit Boot
+
+ps aux | head ; ps aux | grep sshd
+top                                        # q beendet; besser: sudo dnf install htop (EPEL)
+kill <PID>                                 # Prozess beenden
+```
+
+> **Brücke zu Containern:** Ein Container ist aus Sicht des Hosts **nur ein Prozess** (bzw. eine Prozessgruppe). An Tag 2 sehen wir den nginx-Container in `ps aux` auf dem Host wieder.
+
+**Aufgabe 6.1:** Installiere den Webserver `httpd`, starte ihn, aktiviere den Autostart, prüfe mit `curl http://localhost`, stoppe ihn wieder und entferne den Autostart. Welche Befehle hast du verwendet? (→ Tageslog)
+
+## Hands-on 7 – Netzwerk, Ports, Firewall, SELinux
+
+### Netzwerk
+
+```bash
+ip -br addr                 # Kurzform aller Schnittstellen
+ip route                    # Routing-Tabelle – wo ist das Default-Gateway?
+nmcli connection show
+cat /etc/resolv.conf        # DNS-Server
+ping -c 3 192.168.56.1      # Arbeitsplatz
+ping -c 3 redhat.com        # Internet über NAT-Karte
+dig +short redhat.com       # DNS-Auflösung
+ss -tulpn                   # wer lauscht auf welchem Port? (t=TCP u=UDP l=listen p=Prozess n=numerisch)
+```
+
+**Aufgabe 7.1:** Zeichne die zwei Netzwerkkarten der VM mit IP, Netz und Gateway auf. Über welche Karte geht ein `ping 8.8.8.8`? (`ip route get 8.8.8.8`)
+
+**Wichtige Begriffe für Tag 4** (hier nur einführen):
+
+- **Port:** „Tür“ eines Dienstes (80 HTTP, 443 HTTPS, 22 SSH, 6379 Redis, 9392 Greenbone-Web)
+- **NAT (Network Address Translation):** ein Gerät schreibt Absender- (SNAT/MASQUERADE) oder Zieladressen (DNAT) um. Beispiel heute schon: Die VM kommt über die NAT-Karte des Hypervisors ins Internet – der Router „versteckt“ die VM hinter seiner IP. **Docker macht morgen dasselbe für Container.**
+- **Paketfilter:** Im Kernel arbeitet **netfilter**; konfiguriert über `nftables` (modern) bzw. `iptables` (älter). RHEL 9 verwendet **nftables**, `firewalld` ist die bequeme Oberfläche darüber.
+
+### firewalld
+
+```bash
+sudo firewall-cmd --state
+sudo firewall-cmd --get-active-zones
+sudo firewall-cmd --list-all
+sudo dnf -y install httpd && sudo systemctl start httpd
+# Vom Arbeitsplatz: Browser http://192.168.56.10  → geht NICHT. Warum?
+sudo firewall-cmd --add-service=http                  # nur bis Neustart/Reload
+sudo firewall-cmd --permanent --add-service=http      # dauerhaft
+sudo firewall-cmd --reload
+sudo nft list ruleset | less                          # was firewalld daraus macht
+sudo systemctl disable --now httpd ; sudo firewall-cmd --permanent --remove-service=http ; sudo firewall-cmd --reload
+```
+
+> **Vorschau Tag 4:** Ports, die Docker veröffentlicht (`-p 8080:80`), sind von außen erreichbar, **obwohl** firewalld sie nicht freigibt – Docker schreibt eigene NAT-Regeln vor die firewalld-Regeln. Das wird dort nachgewiesen.
+
+### SELinux (Grundlagen)
+
+- **SELinux** = zusätzliche Zugriffskontrolle (Mandatory Access Control). Selbst root-Prozesse dürfen nur das, was die Richtlinie erlaubt.
+- Jede Datei und jeder Prozess hat ein **Label** (Kontext).
+
+```bash
+getenforce                         # Enforcing (so soll es bleiben!)
+ls -Z ~/uebung/tag1/gruss.txt      # unconfined_u:object_r:user_home_t:s0
+ps -eZ | grep sshd
+sudo ausearch -m avc -ts recent    # SELinux-Verweigerungen anzeigen
+```
+
+> **Merke für Tag 2/5:** Container laufen mit dem Label `container_t` und dürfen nur Dateien mit dem Label `container_file_t` lesen. Deshalb hängt man Host-Verzeichnisse mit `:Z` bzw. `:z` ein. **SELinux nie abschalten**, sondern Labels korrekt setzen.
+
+---
+
+## Kontrollfragen Tag 1
+
+1. Was ist der Unterschied zwischen `>` und `>>`?
+2. Was bedeutet `chmod 640 datei`? Wer darf was?
+3. Mit welchem Befehl siehst du, welcher Prozess auf Port 22 lauscht?
+4. Wie startest du einen Dienst und sorgst dafür, dass er nach einem Neustart wieder läuft – in **einem** Befehl?
+5. Wo findest du die Logs eines Dienstes, wenn er nicht startet?
+6. Erkläre NAT in zwei Sätzen mit dem Beispiel „VM geht ins Internet“.
+7. Warum schaltet man SELinux nicht einfach ab?
+
+## Tagesabschluss
+
+- Tageslog `~/tageslog.md` mit allen neuen Befehlen ergänzen
+- VM herunterfahren (`sudo poweroff`), **Snapshot `t1-basis`**
+
+# Tag 2 – Docker-Grundlagen
+
+**Schritt 1 (Teil 2/3)** · System: VM1 `lab-docker`
+
+## Lernziele
+
+- Container vs. virtuelle Maschine erklären; Image, Container, Registry, Layer, Volume
+- Docker CE auf RHEL 9 installieren
+- Container-Lebenszyklus beherrschen: `run`, `ps`, `logs`, `stop`, `start`, `rm`
+- **Eine Shell in einem Container öffnen** – und wissen, was tun, wenn es kein `bash` gibt
+- Eigene Images mit Dockerfile bauen, Daten mit Volumes persistieren
+- Mehrere Container mit Docker Compose betreiben
+- **Den Überblick über viele Container behalten**
+
+## Zeitplan
+
+| Zeit | Block |
+|---|---|
+| 09:00 | Wiederholung Tag 1 (TN erklärt) |
+| 09:15 | Theorie: Was ist ein Container? |
+| 10:00 | Hands-on 1: Docker installieren |
+| 10:30 | Hands-on 2: Erste Container, Lebenszyklus |
+| 11:15 | Hands-on 3: **Shell im Container**, Dateien kopieren, inspect |
+| 12:00 | Mittag |
+| 13:00 | Hands-on 4: Images, Layer, Dockerfile |
+| 13:45 | Hands-on 5: Volumes, Bind-Mounts, SELinux |
+| 14:30 | Hands-on 6: Docker Compose |
+| 15:30 | Hands-on 7: **Überblick behalten**, Aufräumen |
+| 16:10 | Kontrollfragen, Tageslog, Snapshot `t2-docker` |
+
+---
+
+## Theorie – Was ist ein Container? (45 min)
+
+```text
+ Virtuelle Maschinen                         Container
+┌───────┐┌───────┐┌───────┐          ┌───────┐┌───────┐┌───────┐
+│ App A ││ App B ││ App C │          │ App A ││ App B ││ App C │
+│ Libs  ││ Libs  ││ Libs  │          │ Libs  ││ Libs  ││ Libs  │
+│ Gast- ││ Gast- ││ Gast- │          └───────┘└───────┘└───────┘
+│ OS    ││ OS    ││ OS    │          ┌──────────────────────────┐
+└───────┘└───────┘└───────┘          │ Container-Engine (Docker │
+┌──────────────────────────┐         │ / Podman)                │
+│ Hypervisor               │         ├──────────────────────────┤
+├──────────────────────────┤         │ EIN Linux-Kernel (Host)  │
+│ Hardware                 │         ├──────────────────────────┤
+└──────────────────────────┘         │ Hardware / VM            │
+                                     └──────────────────────────┘
+```
+
+- Ein Container ist ein **normaler Linux-Prozess**, der durch Kernel-Funktionen **isoliert** wird:
+  - **Namespaces** – eigene Sicht auf: Prozesse (PID), Netzwerk (NET), Dateisystem (MNT), Hostname (UTS), Benutzer (USER), IPC
+  - **cgroups** – Begrenzung von CPU, RAM, I/O
+  - **Capabilities / seccomp / SELinux** – Einschränkung der Rechte
+- Kein eigener Kernel → startet in Millisekunden, braucht wenig RAM, aber: **Linux-Container brauchen einen Linux-Kernel**.
+
+**Begriffe**
+
+| Begriff | Erklärung | Analogie |
+|---|---|---|
+| **Image** | unveränderliche Vorlage aus Schichten (Layern) | Installations-DVD / Bauplan |
+| **Container** | laufende (oder gestoppte) Instanz eines Images + eine dünne beschreibbare Schicht | installiertes, laufendes Programm |
+| **Registry** | Server, der Images speichert (Docker Hub `docker.io`, `quay.io`, `registry.community.greenbone.net`) | App-Store |
+| **Tag** | Version eines Images (`nginx:1.27`, `:latest`, `:stable`) | Versionsnummer |
+| **Volume** | Speicher, der das Löschen eines Containers überlebt | externe Festplatte |
+| **Netzwerk** | virtuelles Netz, in dem Container miteinander sprechen | virtueller Switch |
+
+**Wichtigster Satz des Tages:** *Container sind Wegwerfware.* Alles, was bleiben soll, gehört in ein **Volume** oder ins **Image**.
+
+Docker-Architektur: `docker` (CLI) → spricht über `/run/docker.sock` mit `dockerd` (Daemon, läuft als root) → `containerd` → `runc` (startet den Prozess).
+
+---
+
+## Hands-on 1 – Docker CE installieren
+
+```bash
+# Konfliktpakete entfernen (Podman kommt an Tag 5 auf eine eigene VM)
+sudo dnf remove -y docker docker-client docker-client-latest docker-common docker-latest \
+     docker-latest-logrotate docker-logrotate docker-engine podman runc
+
+sudo dnf -y install dnf-plugins-core
+sudo dnf config-manager --add-repo https://download.docker.com/linux/rhel/docker-ce.repo
+sudo dnf -y install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo systemctl enable --now docker
+sudo docker version
+sudo docker run --rm hello-world
+```
+
+Ohne `sudo` arbeiten:
+
+```bash
+sudo usermod -aG docker schulung
+exit            # neu anmelden, damit die Gruppe wirkt
+docker ps
+```
+
+> ⚠️ **Sicherheit:** Mitglieder der Gruppe `docker` sind faktisch root (`docker run -v /:/host …` kann alles lesen und schreiben). In der Schulung akzeptabel, in Produktion bewusst entscheiden.
+
+Bash-Vervollständigung für Docker ist mit `bash-completion` (Tag 1) aktiv – `docker <Tab><Tab>` ausprobieren.
+
+Begleitmaterial auf die VM holen (vom Arbeitsplatz aus, im Ordner der Schulungsunterlagen):
+
+```powershell
+scp -r material schulung@192.168.56.10:~/
+```
+
+Ab jetzt liegt alles unter `~/material` (siehe `material/README.md`).
+
+## Hands-on 2 – Erste Container, Lebenszyklus
+
+```bash
+docker run hello-world                 # Image holen, Container starten, beendet sich
+docker ps                              # laufende Container – leer
+docker ps -a                           # ALLE Container – hello-world ist "Exited"
+
+docker run -d --name web1 -p 8080:80 nginx:1.27
+#          │   │           │          └ Image:Tag
+#          │   │           └ Host-Port 8080 → Container-Port 80 (Details Tag 4)
+#          │   └ eigener Name statt Zufallsname
+#          └ detached = im Hintergrund
+docker ps
+curl http://localhost:8080
+docker logs web1                       # Ausgabe des Containers
+docker logs -f --tail 20 web1          # live, letzte 20 Zeilen (Strg+C)
+docker stop web1 ; docker ps -a
+docker start web1
+docker restart web1
+docker rm web1                         # Fehler: läuft noch
+docker rm -f web1                      # stoppen + löschen
+```
+
+```text
+  docker create      docker start        docker stop / Prozess endet
+ ─────────────► Created ────────► Running ───────────────────► Exited
+      docker run = create + start      ▲  docker start           │
+                                       └─────────────────────────┘
+                                 docker rm  (nur Created/Exited, sonst rm -f)
+```
+
+**Der Container ist ein Prozess auf dem Host:**
+
+```bash
+docker run -d --name web1 -p 8080:80 nginx:1.27
+ps aux | grep "nginx: master"          # auf dem Host sichtbar!
+docker top web1                        # Prozesse aus Sicht von Docker
+docker exec web1 ps aux 2>/dev/null || docker exec web1 cat /proc/1/cmdline   # im Container ist nginx PID 1
+```
+
+**Aufgabe 2.1:** Starte einen zweiten nginx `web2` auf Host-Port `8081`. Was passiert, wenn du einen dritten Container ebenfalls auf `8081` startest? Lies die Fehlermeldung genau.
+
+## Hands-on 3 – Shell im Container (Kernkompetenz!)
+
+### 3a – In einen laufenden Container gehen: `docker exec`
+
+```bash
+docker exec -it web1 bash
+#           ││
+#           │└ -t: Terminal zuweisen (Prompt, Farben, Strg+C)
+#           └─ -i: interaktiv, Eingabe offen halten
+# Jetzt sind wir IM Container:
+hostname                     # Container-ID als Hostname
+cat /etc/os-release          # Debian – obwohl der Host RHEL ist!
+ls /usr/share/nginx/html
+echo "<h1>Geaendert im Container</h1>" > /usr/share/nginx/html/index.html
+exit                         # Container läuft weiter (exec beendet nur die Shell)
+curl localhost:8080
+```
+
+### 3b – Wenn es kein bash gibt
+
+Viele schlanke Images (Alpine, Distroless, Greenbone-Images teils) haben **kein bash**:
+
+```bash
+docker run -d --name klein nginx:1.27-alpine
+docker exec -it klein bash   # → "executable file not found"
+docker exec -it klein sh     # funktioniert (BusyBox-Shell)
+```
+
+Reihenfolge zum Ausprobieren: `bash` → `sh` → `/bin/sh` → `ash`. Hat ein Image gar keine Shell (distroless), hilft nur `docker cp`, `docker logs`, `docker inspect` oder ein Debug-Container im selben Namespace:
+
+```bash
+docker run -it --rm --network container:web1 --pid container:web1 nicolaka/netshoot
+# Werkzeugkasten-Container, sieht Netzwerk und Prozesse von web1
+```
+
+### 3c – Als bestimmter Benutzer / als root
+
+```bash
+docker exec -it -u root web1 bash        # als root
+docker exec -it -u 101 web1 sh           # als UID 101
+docker exec web1 nginx -t                # einzelner Befehl ohne Shell
+docker exec -e FOO=bar web1 printenv FOO # mit Umgebungsvariable
+```
+
+> **Vorschau Tag 4:** Genau so setzt man in Greenbone das Admin-Passwort: `docker compose exec -u gvmd gvmd gvmd --user=admin --new-password=…`
+
+### 3d – Einen neuen Container interaktiv starten: `docker run -it`
+
+```bash
+docker run -it --rm rockylinux/rockylinux:9 bash
+#              └ --rm: nach dem Beenden automatisch löschen
+dnf -y install procps-ng ; ps aux        # nur bash und ps – eigene PID-Namespace
+exit                                     # Container endet (bash war PID 1)
+
+docker run -it --rm --entrypoint sh nginx:1.27   # Entrypoint überschreiben
+```
+
+**Unterschied merken:**
+
+| | `docker run -it IMAGE bash` | `docker exec -it CONTAINER bash` |
+|---|---|---|
+| erzeugt | **neuen** Container | nichts Neues, betritt **bestehenden** |
+| bei `exit` | Container stoppt (wenn bash PID 1 war) | Container läuft weiter |
+| typischer Zweck | Image ausprobieren | Fehlersuche im laufenden Dienst |
+
+**Tastenkürzel:** `Strg+P` `Strg+Q` löst sich von einem mit `docker run -it` gestarteten Container, ohne ihn zu beenden; `docker attach` verbindet wieder.
+
+### 3e – Dateien und Metadaten
+
+```bash
+docker cp web1:/etc/nginx/nginx.conf ./nginx.conf      # Container → Host
+docker cp ./nginx.conf web1:/tmp/                      # Host → Container
+docker inspect web1 | less                             # alles (JSON)
+docker inspect -f '{{.NetworkSettings.IPAddress}}' web1
+docker inspect -f '{{.State.Status}} {{.RestartCount}}' web1
+docker diff web1                                       # was wurde im Container verändert?
+```
+
+**Aufgabe 3.1:** Lösche `web1` und starte ihn neu mit demselben Befehl. Ist deine geänderte `index.html` noch da? Warum nicht? (→ Hands-on 5)
+
+## Hands-on 4 – Images, Layer, Dockerfile
+
+```bash
+docker images
+docker pull nginx:1.27
+docker history nginx:1.27            # die Schichten
+docker image inspect nginx:1.27 -f '{{.Config.ExposedPorts}} {{.Config.Cmd}}'
+```
+
+Image-Namen vollständig lesen: `docker.io/library/nginx:1.27` = Registry / Namensraum / Repository : Tag. **Podman (Tag 5) verlangt oft den vollständigen Namen.**
+
+### Eigenes Image
+
+```bash
+mkdir -p ~/uebung/tag2/meinweb && cd ~/uebung/tag2/meinweb
+cat > index.html <<'EOF'
+<h1>Mein erstes eigenes Image</h1>
+EOF
+cat > Dockerfile <<'EOF'
+FROM docker.io/library/nginx:1.27-alpine
+LABEL maintainer="schulung" kurs="container-tag2"
+COPY index.html /usr/share/nginx/html/index.html
+RUN apk add --no-cache curl
+HEALTHCHECK --interval=30s CMD curl -fs http://localhost/ || exit 1
+EXPOSE 80
+EOF
+docker build -t meinweb:1.0 .
+docker images meinweb
+docker run -d --name meinweb -p 8082:80 meinweb:1.0
+curl localhost:8082
+docker ps        # Spalte STATUS zeigt (healthy) nach ca. 30 s
+```
+
+| Anweisung | Wirkung |
+|---|---|
+| `FROM` | Basis-Image |
+| `RUN` | Befehl beim **Bauen** ausführen → neue Schicht |
+| `COPY` | Dateien aus dem Build-Verzeichnis ins Image |
+| `ENV` / `ARG` | Umgebungsvariable (Laufzeit) / Build-Variable |
+| `EXPOSE` | Doku: dieser Port wird benutzt (veröffentlicht **nicht**!) |
+| `CMD` / `ENTRYPOINT` | Befehl beim **Start** des Containers |
+| `HEALTHCHECK` | wie Docker prüft, ob der Dienst gesund ist |
+| `USER` | Prozess läuft nicht als root |
+
+**Aufgabe 4.1:** Ändere `index.html`, baue `meinweb:1.1`, starte ihn auf Port 8083. Beobachte beim Build, welche Schritte aus dem **Cache** kommen.
+
+## Hands-on 5 – Volumes, Bind-Mounts, SELinux
+
+```bash
+# Named Volume – Docker verwaltet den Speicherort
+docker volume create webdaten
+docker run -d --name web-vol -p 8084:80 -v webdaten:/usr/share/nginx/html nginx:1.27
+docker exec web-vol sh -c 'echo "<h1>Ich ueberlebe</h1>" > /usr/share/nginx/html/index.html'
+docker rm -f web-vol
+docker run -d --name web-vol -p 8084:80 -v webdaten:/usr/share/nginx/html nginx:1.27
+curl localhost:8084                       # Inhalt ist noch da
+docker volume ls ; docker volume inspect webdaten   # Mountpoint unter /var/lib/docker/volumes
+
+# Bind-Mount – ein Host-Verzeichnis
+mkdir -p ~/uebung/tag2/html && echo "<h1>Vom Host</h1>" > ~/uebung/tag2/html/index.html
+docker run -d --name web-bind -p 8085:80 -v ~/uebung/tag2/html:/usr/share/nginx/html nginx:1.27
+curl localhost:8085                       # 403 Forbidden! Warum?
+docker logs web-bind | tail -3            # Permission denied
+sudo ausearch -m avc -ts recent | tail -5 # SELinux verweigert container_t den Zugriff
+docker rm -f web-bind
+docker run -d --name web-bind -p 8085:80 -v ~/uebung/tag2/html:/usr/share/nginx/html:Z nginx:1.27
+curl localhost:8085                       # jetzt geht es
+ls -Z ~/uebung/tag2/html                  # Label wurde auf container_file_t geändert
+```
+
+> `:Z` = Label nur für **diesen** Container, `:z` = von **mehreren** Containern teilbar. Niemals `:Z` auf Systemverzeichnisse wie `/home` oder `/etc` anwenden!
+
+**Hinweis:** Docker CE auf RHEL hat SELinux-Unterstützung je nach Version/Konfiguration aktiv oder nicht (`docker info | grep -i selinux`, Schalter `"selinux-enabled": true` in `/etc/docker/daemon.json`). Falls der 403 nicht auftritt, Effekt erklären und an Tag 5 mit Podman wiederholen – dort ist SELinux immer aktiv.
+
+## Hands-on 6 – Docker Compose
+
+Viele Container mit vielen Optionen per Hand zu starten ist fehleranfällig. **Compose** beschreibt alles in einer YAML-Datei – Greenbone besteht aus über 20 Diensten und wird genau so betrieben.
+
+YAML-Regeln: **Einrückung mit Leerzeichen (nie Tabs)**, `schluessel: wert`, Listen mit `- `.
+
+```bash
+mkdir -p ~/uebung/tag2/compose-demo && cd ~/uebung/tag2/compose-demo
+cp ~/material/compose-demo/compose.yaml .     # oder abtippen, siehe unten
+```
+
+`compose.yaml` (liegt auch in `material/compose-demo/`):
+
+```yaml
+name: demo
+services:
+  web:
+    image: docker.io/library/nginx:1.27-alpine
+    ports:
+      - "8090:80"
+    volumes:
+      - ./html:/usr/share/nginx/html:ro,Z
+    depends_on:
+      - cache
+    labels:
+      kurs.tag: "2"
+  cache:
+    image: docker.io/library/redis:7-alpine
+    volumes:
+      - redisdaten:/data
+    labels:
+      kurs.tag: "2"
+  werkzeug:
+    image: docker.io/library/alpine:3.20
+    command: ["sleep", "infinity"]
+volumes:
+  redisdaten:
+```
+
+```bash
+mkdir html && echo "<h1>Compose-Demo</h1>" > html/index.html
+docker compose up -d
+docker compose ps
+docker compose logs -f web           # Strg+C
+docker compose exec werkzeug sh
+  apk add --no-cache redis           # im Container
+  redis-cli -h cache ping            # PONG – Namensauflösung über Dienstnamen!
+  wget -qO- http://web               # Port 80 intern, nicht 8090!
+  exit
+docker compose stop ; docker compose start
+docker compose down                  # Container + Netz weg, Volume bleibt
+docker compose down -v               # auch Volumes löschen
+```
+
+> **Wichtige Beobachtung:** Innerhalb des Compose-Netzes sprechen Container sich mit **Dienstnamen** und **Container-Ports** an (`cache:6379`, `web:80`). Die Host-Ports (`8090`) sind nur für den Zugriff **von außen**. Das wird an Tag 4 ausführlich behandelt.
+
+## Hands-on 7 – Den Überblick behalten
+
+Bei 20+ Containern (Greenbone!) braucht man Ordnung:
+
+**1. Sprechende Namen und Projekte.** Compose benennt Container `<projekt>-<dienst>-<nr>` (z. B. `demo-web-1`). Projektname mit `name:` in der Datei oder `-p`.
+
+**2. Formatierte und gefilterte Ausgaben**
+
+```bash
+docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
+docker ps -a --filter status=exited
+docker ps --filter label=kurs.tag=2
+docker ps --filter name=demo
+docker ps -q                                 # nur IDs – für Skripte
+docker compose ls                            # alle Compose-Projekte
+docker compose -p demo ps
+docker ps --format '{{.Label "com.docker.compose.project"}}' | sort | uniq -c   # Container je Projekt
+```
+
+Dauerhaftes Standardformat in `~/.docker/config.json`:
+
+```json
+{ "psFormat": "table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}" }
+```
+
+**3. Ressourcen und Speicher**
+
+```bash
+docker stats                       # CPU/RAM live (Strg+C)
+docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}'
+docker system df                   # Platz für Images, Container, Volumes, Cache
+docker system df -v
+docker events --since 10m          # was ist passiert? (Start, Stop, Die, OOM …)
+```
+
+**4. Aufräumen** (vorsichtig – vorher lesen, was gelöscht wird!)
+
+```bash
+docker container prune             # alle gestoppten Container
+docker image prune                 # unbenutzte "dangling" Images
+docker volume prune                # unbenutzte Volumes  ⚠️ Daten!
+docker system prune                # alles obige außer Volumes
+```
+
+**5. Das Hilfsskript** `material/scripts/container-uebersicht.sh` zeigt Projekte, Container, Ports, Netze und Speicher auf einen Blick (funktioniert mit Docker **und** Podman):
+
+```bash
+bash ~/material/scripts/container-uebersicht.sh
+```
+
+**Aufgabe 7.1 (Abschluss):** Ohne nachzusehen: Starte die Compose-Demo neu, öffne eine Shell im `cache`-Container, setze mit `redis-cli set kurs docker` einen Wert, lösche das Projekt **ohne** Volumes, starte es neu und lies den Wert wieder aus. Zeige danach alle Container mit Label `kurs.tag=2` in einer Tabelle mit Name und Status.
+
+---
+
+## Kontrollfragen Tag 2
+
+1. Was ist der Unterschied zwischen Image und Container?
+2. Warum ist eine Änderung in einem Container nach `docker rm` weg? Wie verhindert man das?
+3. `docker exec -it x bash` meldet „executable file not found“. Was tust du?
+4. Was ist der Unterschied zwischen `docker run -it … bash` und `docker exec -it … bash`?
+5. Was bewirkt `-p 8080:80`? Welcher Port ist auf dem Host, welcher im Container?
+6. Warum braucht ein Bind-Mount auf RHEL oft `:Z`?
+7. Wie findest du heraus, welche Container zu welchem Compose-Projekt gehören?
+8. Warum ist die Gruppe `docker` sicherheitskritisch?
+
+## Tagesabschluss
+
+```bash
+docker compose -p demo down
+docker rm -f $(docker ps -aq)      # alle Übungscontainer löschen (Achtung: wirklich alle!)
+```
+
+Tageslog ergänzen, Snapshot `t2-docker`.
+
+# Tag 3 – Kubernetes-Grundlagen (Hands-on mit k3s)
+
+**Schritt 1 (Teil 3/3)** · System: VM1 `lab-docker`
+
+## Lernziele
+
+- Erklären, **wofür** Kubernetes da ist und wie es sich zu Docker/Podman verhält
+- Ein Ein-Knoten-Cluster (k3s) aufsetzen
+- Pods, Deployments, Services, Namespaces, ConfigMaps mit `kubectl` und YAML verwalten
+- **Shell in einem Pod** öffnen, Logs lesen, Fehler finden
+- Skalieren, Self-Healing und Rolling Updates beobachten
+- Einordnen, warum Greenbone in dieser Schulung mit Compose/Podman und nicht in Kubernetes betrieben wird
+
+## Zeitplan
+
+| Zeit | Block |
+|---|---|
+| 09:00 | Wiederholung Tag 2: TN startet ohne Vorlage einen nginx, öffnet eine Shell, zeigt Logs |
+| 09:20 | Theorie: Orchestrierung, Kubernetes-Architektur und -Objekte |
+| 10:15 | Hands-on 1: k3s installieren, Cluster erkunden |
+| 11:00 | Hands-on 2: Pods, `kubectl exec`, Logs |
+| 12:00 | Mittag |
+| 13:00 | Hands-on 3: Deployments, Skalieren, Self-Healing, Rolling Update |
+| 14:00 | Hands-on 4: Services und Netzwerk im Cluster |
+| 14:45 | Hands-on 5: Namespaces, ConfigMap, Secret, Überblick |
+| 15:30 | Hands-on 6: Fehlersuche-Parcours |
+| 16:00 | Kontrollfragen, k3s deinstallieren, Snapshot `t3-k8s` |
+
+---
+
+## Theorie (55 min)
+
+### Warum Orchestrierung?
+
+Docker startet Container auf **einem** Host. In Produktion braucht man:
+Verteilung auf viele Server, Neustart bei Ausfall, Skalierung, Rolling Updates ohne Ausfall, Service Discovery, Lastverteilung, zentrale Konfiguration und Secrets.
+→ **Kubernetes (K8s)** ist der De-facto-Standard dafür. Man beschreibt den **Soll-Zustand** (YAML), Kubernetes sorgt dauerhaft dafür, dass der **Ist-Zustand** dem entspricht („Reconciliation Loop“).
+
+### Architektur
+
+```text
+┌──────────────────────── Control Plane ─────────────────────────┐
+│ kube-apiserver ◄── kubectl (du)                                │
+│ etcd (Datenbank des Soll-Zustands)                             │
+│ scheduler (welcher Pod auf welchen Node)                       │
+│ controller-manager (sorgt für Soll = Ist)                      │
+└────────────────────────────────────────────────────────────────┘
+          │                               │
+┌──── Worker-Node 1 ─────┐      ┌──── Worker-Node 2 ─────┐
+│ kubelet                │      │ kubelet                │
+│ Container-Runtime      │      │ Container-Runtime      │
+│ (containerd / CRI-O)   │      │                        │
+│ kube-proxy             │      │ kube-proxy             │
+│  [Pod][Pod][Pod]       │      │  [Pod][Pod]            │
+└────────────────────────┘      └────────────────────────┘
+```
+
+**k3s** = leichtgewichtiges, zertifiziertes Kubernetes von SUSE/Rancher, alles in einem Binary – ideal für Labor und Edge. In k3s ist eine VM gleichzeitig Control Plane und Worker.
+
+### Verhältnis zu Docker
+
+- Kubernetes nutzt **nicht** Docker, sondern spricht über das **CRI** mit containerd oder CRI-O (seit K8s 1.24 kein „dockershim“ mehr).
+- **Images sind dieselben** (OCI-Standard): Was mit `docker build` gebaut wurde, läuft in Kubernetes und in Podman.
+- Red Hats Kubernetes-Distribution heißt **OpenShift** (nutzt CRI-O; CRI-O und Podman teilen sich Bibliotheken).
+
+### Die wichtigsten Objekte
+
+| Objekt | Zweck | Docker-Entsprechung |
+|---|---|---|
+| **Pod** | kleinste Einheit; 1..n Container, die sich Netzwerk (IP) und ggf. Volumes teilen | Container (bzw. Podman-Pod, Tag 5) |
+| **Deployment** | hält N identische Pods am Leben, macht Rolling Updates | `docker compose up --scale` + Restart-Policy |
+| **ReplicaSet** | vom Deployment erzeugt, zählt Pods | – |
+| **Service** | stabile IP + DNS-Name + Lastverteilung vor Pods | Dienstname im Compose-Netz |
+| **Service-Typen** | `ClusterIP` (intern), `NodePort` (Port 30000–32767 auf jedem Node), `LoadBalancer` | `-p` Port-Publishing |
+| **Namespace** | logische Trennung (Projekte, Teams) | Compose-Projekt |
+| **ConfigMap / Secret** | Konfiguration / vertrauliche Werte | `environment:`, `.env` |
+| **PersistentVolumeClaim** | Speicheranforderung | Volume |
+| **Ingress** | HTTP-Routing von außen (Hostname/Pfad) | Reverse Proxy (nginx) |
+
+### Warum betreiben wir Greenbone nicht in Kubernetes?
+
+Greenbone liefert für die Community Edition **offiziell** eine Compose-Datei, keinen Helm-Chart. Der Scanner braucht Raw-Sockets (`NET_RAW`, `NET_ADMIN`) und scannt aus dem Pod-Netz heraus durch mehrere NAT-Ebenen – das ist möglich, aber für den Einstieg unnötig komplex. Kubernetes-Wissen ist trotzdem wichtig: Podman kann Kubernetes-YAML direkt ausführen (Tag 5), und in vielen Firmen laufen Scan-Ziele in Kubernetes.
+
+---
+
+## Hands-on 1 – k3s installieren
+
+```bash
+# Firewall für k3s vorbereiten (Pod- und Service-Netz vertrauen, API-Port öffnen)
+sudo firewall-cmd --permanent --add-port=6443/tcp
+sudo firewall-cmd --permanent --add-port=30000-32767/tcp      # NodePorts für Zugriff vom Arbeitsplatz
+sudo firewall-cmd --permanent --zone=trusted --add-source=10.42.0.0/16   # Pods
+sudo firewall-cmd --permanent --zone=trusted --add-source=10.43.0.0/16   # Services
+sudo firewall-cmd --reload
+
+# Installation (installiert auch das Paket k3s-selinux)
+curl -sfL https://get.k3s.io | sh -s - --write-kubeconfig-mode 644
+sudo systemctl status k3s
+kubectl get nodes -o wide            # STATUS Ready nach ca. 30–60 s
+kubectl version
+```
+
+> `curl … | sh` führt ein Skript aus dem Internet aus. In Produktion: Skript vorher herunterladen und lesen. Gute Gelegenheit, das anzusprechen.
+
+Bash-Vervollständigung und Kurzform:
+
+```bash
+echo 'source <(kubectl completion bash)' >> ~/.bashrc
+echo 'alias k=kubectl' >> ~/.bashrc
+echo 'complete -o default -F __start_kubectl k' >> ~/.bashrc
+source ~/.bashrc
+```
+
+Cluster erkunden:
+
+```bash
+kubectl get namespaces
+kubectl get pods -A                  # -A = alle Namespaces – die "Systemcontainer" von k3s
+kubectl get all -n kube-system
+kubectl describe node lab-docker | less
+kubectl api-resources | less         # welche Objekttypen gibt es?
+kubectl explain pod.spec.containers | less   # eingebaute Doku zu jedem YAML-Feld
+sudo k3s crictl ps                   # die Container darunter (containerd) – NICHT in "docker ps"!
+docker ps                            # Docker sieht die k3s-Container nicht: anderer Container-Runtime
+```
+
+> **Aha-Moment:** Auf diesem Host laufen jetzt **zwei** Container-Runtimes nebeneinander (dockerd und das containerd von k3s), die nichts voneinander wissen. Überblick heißt also auch: wissen, *welches* Werkzeug welche Container verwaltet.
+
+## Hands-on 2 – Pods, Shell im Pod, Logs
+
+Imperativ (schnell, zum Ausprobieren):
+
+```bash
+kubectl run testpod --image=docker.io/library/nginx:1.27
+kubectl get pods -o wide             # IP aus 10.42.0.0/16
+kubectl describe pod testpod         # Events unten lesen!
+kubectl logs testpod
+kubectl exec -it testpod -- bash     # "--" trennt kubectl-Optionen vom Befehl
+  curl -s localhost | head -3 ; exit
+kubectl exec testpod -- cat /etc/hostname
+kubectl delete pod testpod
+```
+
+Deklarativ (so arbeitet man richtig): `material/k8s/01-pod.yaml`
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: werkzeug
+  labels:
+    app: werkzeug
+spec:
+  containers:
+    - name: shell
+      image: docker.io/library/alpine:3.20
+      command: ["sleep", "infinity"]
+```
+
+```bash
+cd ~/material/k8s
+kubectl apply -f 01-pod.yaml
+kubectl get pod werkzeug -o yaml | less      # was Kubernetes daraus gemacht hat
+kubectl exec -it werkzeug -- sh
+```
+
+**Mehrere Container in einem Pod** (`02-pod-zwei-container.yaml`): Container teilen sich die IP und erreichen sich über `localhost`.
+
+```bash
+kubectl apply -f 02-pod-zwei-container.yaml
+kubectl exec -it duo -c helfer -- sh          # -c wählt den Container im Pod
+  wget -qO- http://localhost                  # erreicht nginx im ANDEREN Container
+  exit
+kubectl logs duo -c web
+```
+
+## Hands-on 3 – Deployments, Skalieren, Self-Healing, Rolling Update
+
+`material/k8s/03-deployment.yaml`:
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  labels: { app: web }
+spec:
+  replicas: 3
+  selector:
+    matchLabels: { app: web }
+  template:
+    metadata:
+      labels: { app: web }
+    spec:
+      containers:
+        - name: nginx
+          image: docker.io/library/nginx:1.26
+          ports:
+            - containerPort: 80
+          resources:
+            requests: { cpu: 50m, memory: 32Mi }
+            limits:   { cpu: 200m, memory: 128Mi }
+          readinessProbe:
+            httpGet: { path: /, port: 80 }
+```
+
+```bash
+kubectl apply -f 03-deployment.yaml
+kubectl get deploy,rs,pods -l app=web -o wide
+
+# Self-Healing: zweites Terminal mit  kubectl get pods -l app=web -w
+kubectl delete pod <einer der web-Pods>       # sofort entsteht ein neuer
+
+# Skalieren
+kubectl scale deployment web --replicas=5
+kubectl get pods -l app=web
+
+# Rolling Update auf neue Version
+kubectl set image deployment/web nginx=docker.io/library/nginx:1.27
+kubectl rollout status deployment/web
+kubectl rollout history deployment/web
+kubectl rollout undo deployment/web           # zurück auf 1.26
+```
+
+**Aufgabe 3.1:** Setze das Image auf eine nicht existierende Version (`nginx:9.99`). Was zeigt `kubectl get pods`? Finde mit `kubectl describe pod` die Ursache (`ErrImagePull` / `ImagePullBackOff`). Warum bleibt die Anwendung trotzdem erreichbar? Repariere es mit `rollout undo`.
+
+## Hands-on 4 – Services und Netzwerk im Cluster
+
+`material/k8s/04-service.yaml` – ClusterIP **und** NodePort:
+
+```bash
+kubectl apply -f 04-service.yaml
+kubectl get svc,endpoints
+kubectl exec -it werkzeug -- sh
+  wget -qO- http://web-intern              # DNS-Name des Service
+  nslookup web-intern                      # → 10.43.x.x (Service-IP, virtuell)
+  for i in 1 2 3 4 5 6; do wget -qO- http://web-intern/hostname.txt 2>/dev/null; done
+  exit
+curl http://192.168.56.10:30080              # NodePort von außen bzw. vom Arbeitsplatz im Browser
+```
+
+Damit jeder Pod seinen Namen ausgibt (Lastverteilung sichtbar machen):
+
+```bash
+for p in $(kubectl get pods -l app=web -o name); do
+  kubectl exec $p -- sh -c 'hostname > /usr/share/nginx/html/hostname.txt'
+done
+```
+
+**Netzwerk-Ebenen im Überblick** (wird an Tag 4 für Docker vertieft):
+
+| Ebene | Adressbereich (k3s) | erreichbar von |
+|---|---|---|
+| Pod-IP | 10.42.0.0/16 | im Cluster |
+| Service-IP (ClusterIP) | 10.43.0.0/16 | im Cluster, stabil, Lastverteilung |
+| NodePort | Node-IP:30000–32767 | von außen, per **DNAT** auf einen Pod |
+
+```bash
+sudo nft list ruleset | grep -i -m5 30080      # auch Kubernetes arbeitet mit NAT-Regeln
+```
+
+## Hands-on 5 – Namespaces, ConfigMap, Secret, Überblick
+
+```bash
+kubectl create namespace kurs
+kubectl apply -n kurs -f 05-configmap-secret.yaml
+kubectl get all -n kurs
+kubectl exec -n kurs -it konfig-demo -- sh -c 'echo $BEGRUESSUNG; cat /etc/geheim/passwort'
+kubectl get secret -n kurs lab-secret -o jsonpath='{.data.passwort}' | base64 -d ; echo
+```
+
+> Secrets sind nur **base64-kodiert, nicht verschlüsselt** – Zugriff über RBAC schützen.
+
+Den Überblick behalten in Kubernetes:
+
+```bash
+kubectl get pods -A -o wide
+kubectl get pods -A --field-selector=status.phase!=Running   # Problemkinder
+kubectl get events -A --sort-by=.lastTimestamp | tail -20
+kubectl top pods -A                         # k3s bringt metrics-server mit
+kubectl get pods -l app=web --show-labels
+kubectl config set-context --current --namespace=kurs        # Standard-Namespace setzen
+```
+
+**Bonus:** Das Terminal-UI **k9s** (https://k9scli.io) installieren und ausprobieren – `:pods`, `/` filtern, `s` = Shell, `l` = Logs.
+
+## Hands-on 6 – Fehlersuche-Parcours
+
+```bash
+kubectl apply -f 06-kaputt.yaml
+kubectl get pods -n parcours
+```
+
+Drei Pods sind kaputt. Für jeden: Ursache finden (`describe`, `logs`, `logs --previous`, `get events`), Datei korrigieren, erneut `apply`. Erwartete Ursachen: falscher Image-Name, Container beendet sich sofort (CrashLoopBackOff), zu wenig Speicher (OOMKilled). Lösungen in „Lösungen (für den Trainer)“.
+
+## Abschluss: k3s deinstallieren
+
+k3s und Docker schreiben beide NAT-Regeln und kosten RAM. Für Tag 4 (Greenbone braucht viel RAM) wird k3s entfernt:
+
+```bash
+/usr/local/bin/k3s-uninstall.sh
+sudo firewall-cmd --permanent --remove-port=6443/tcp --remove-port=30000-32767/tcp
+sudo firewall-cmd --permanent --zone=trusted --remove-source=10.42.0.0/16 --remove-source=10.43.0.0/16
+sudo firewall-cmd --reload
+sudo systemctl restart docker          # Docker legt seine Regeln neu an
+docker run --rm hello-world            # Docker funktioniert noch
+```
+
+## Kontrollfragen Tag 3
+
+1. Was ist der Unterschied zwischen einem Pod und einem Container?
+2. Du löschst einen Pod eines Deployments. Was passiert und warum?
+3. Wie öffnest du eine Shell im Container `helfer` des Pods `duo`?
+4. Wofür braucht man einen Service, wenn Pods doch eigene IPs haben?
+5. Was ist der Unterschied zwischen ClusterIP und NodePort?
+6. Warum zeigt `docker ps` die k3s-Container nicht an?
+7. Nenne zwei Befehle, mit denen du herausfindest, warum ein Pod nicht startet.
+
+## Tagesabschluss
+
+Tageslog ergänzen, Snapshot `t3-k8s`.
+
+# Tag 4 – Container-Netzwerk & NAT, Scan-Ziel und Greenbone (OpenVAS) unter Docker
+
+**Schritt 2** · System: VM1 `lab-docker`
+
+## Lernziele
+
+- Docker-Netzwerkmodi (bridge, eigene Netze, host, none) erklären und anwenden
+- **NAT bei Docker** verstehen und im Regelwerk nachweisen: MASQUERADE (ausgehend) und DNAT (veröffentlichte Ports)
+- wissen, warum veröffentlichte Ports **an firewalld vorbei** erreichbar sind, und Ports gezielt nur an `127.0.0.1` binden
+- Container-zu-Container-Kommunikation über Netzgrenzen hinweg verstehen (Isolation zwischen Netzen)
+- ein eigenes Scan-Ziel (Apache 2.4.49 + Redis 5) per Compose bauen und betreiben
+- den Greenbone-Community-Stack unter Docker aufsetzen, per SSH-Tunnel erreichen und einen ersten Scan starten
+
+## Zeitplan
+
+| Zeit | Block |
+|---|---|
+| 09:00 | Wiederholung Tag 2/3 (Shell im Container, Compose, Pod vs. Container) |
+| 09:15 | **Hands-on 1: Greenbone-Images ziehen und Stack starten** (läuft im Hintergrund, Feed lädt lange!) |
+| 09:45 | Theorie: Docker-Netzwerk und NAT |
+| 10:30 | Hands-on 2: Netzwerkmodi und Container-DNS |
+| 11:15 | Hands-on 3: **NAT nachweisen** – MASQUERADE, DNAT, firewalld-Bypass |
+| 12:00 | Mittag |
+| 13:00 | Hands-on 4: Scan-Ziel bauen und betreiben |
+| 13:45 | Hands-on 5: Greenbone erkunden – Dienste, Logs, Feed-Status, SSH-Tunnel |
+| 14:45 | Hands-on 6: Welche Ziel-Adresse kann der Scanner erreichen? |
+| 15:30 | Hands-on 7: Erster Scan (falls Feed fertig) |
+| 16:10 | Kontrollfragen, Snapshot `t4-greenbone-docker` |
+
+---
+
+## Hands-on 1 – Greenbone-Stack starten (zuerst, weil der Feed dauert)
+
+Greenbone stellt die Community Edition als Compose-Datei bereit. Sie startet über 20 Container: Feed-Daten-Container, PostgreSQL, Redis, den Manager `gvmd`, den Scanner `ospd-openvas`/`openvasd`, die Weboberfläche `gsa`/`gsad` und einen `nginx` als Einstiegspunkt.
+
+```bash
+mkdir -p ~/greenbone-docker && cd ~/greenbone-docker
+curl -f -O -L https://greenbone.github.io/docs/latest/_static/compose.yaml
+less compose.yaml                     # gemeinsam lesen! Dienste, Volumes, Ports, cap_add
+docker compose -p greenbone-community-edition pull      # mehrere GB, 5–20 min
+docker compose -p greenbone-community-edition up -d
+docker compose -p greenbone-community-edition ps
+```
+
+Ein Alias spart Tipparbeit und Fehler (in `~/.bashrc` eintragen):
+
+```bash
+alias gb='docker compose -p greenbone-community-edition -f ~/greenbone-docker/compose.yaml'
+# danach: gb ps, gb logs -f gvmd, gb exec ...
+```
+
+Beim gemeinsamen Lesen der `compose.yaml` auf diese Stellen achten:
+
+| Stelle | Bedeutung |
+|---|---|
+| `image: registry.community.greenbone.net/community/…` | eigene Registry von Greenbone, nicht Docker Hub |
+| Dienste wie `vulnerability-tests`, `scap-data`, `notus-data` | **Daten-Container**: kopieren den Feed in Volumes und bleiben dann gesund stehen |
+| `volumes:` am Ende | alle Daten liegen in benannten Volumes → `docker compose down` verliert nichts, `down -v` **alles** |
+| `nginx` → `ports: 127.0.0.1:443:443`, `127.0.0.1:9392:9392` | Weboberfläche nur **lokal** auf der VM erreichbar (Sicherheitsentscheidung!) |
+| `ospd-openvas` → `cap_add: NET_ADMIN, NET_RAW` | Scanner braucht Raw-Sockets (Ping, ARP, Portscan) |
+| `depends_on: … condition: service_healthy` | Startreihenfolge |
+| Sockets in Volumes (`gvmd_socket_vol`, `ospd_openvas_socket_vol`) | Dienste sprechen teils über Unix-Sockets statt über das Netz |
+
+Jetzt läuft der Feed-Import im Hintergrund. Wir kommen in Hands-on 5 darauf zurück.
+
+---
+
+## Theorie – Docker-Netzwerk und NAT (45 min)
+
+### Was Docker beim Start eines Containers im Netzwerk tut
+
+```text
+                         Host (VM1)  192.168.56.10 / ens224        10.0.2.15 / ens192 (NAT → Internet)
+ ┌─────────────────────────────────────────────────────────────────────────────────────────────┐
+ │                                                                                             │
+ │   ┌─ Netz-Namespace Container A ─┐       ┌──────── Linux-Bridge docker0 ────────┐            │
+ │   │ eth0 172.17.0.2/16           │◄─veth─►│ 172.17.0.1 (Gateway der Container)   │            │
+ │   │ default via 172.17.0.1       │       │                                      │            │
+ │   └──────────────────────────────┘       └──────────────────────────────────────┘            │
+ │                                                     │                                       │
+ │                                    netfilter (nftables / iptables):                         │
+ │                                    • ausgehend:  MASQUERADE 172.17.0.0/16 → Host-IP         │
+ │                                    • eingehend:  DNAT Host:8080 → 172.17.0.2:80             │
+ │                                    • FORWARD-Regeln + Isolation zwischen Docker-Netzen      │
+ │                                    • net.ipv4.ip_forward = 1                                │
+ └─────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+1. Docker legt einen **Netzwerk-Namespace** für den Container an (eigene Schnittstellen, Routen, Ports).
+2. Ein **veth-Paar** („virtuelles Kabel“) verbindet den Container mit einer **Linux-Bridge** (`docker0` bzw. `br-<id>` bei eigenen Netzen).
+3. Der Container bekommt eine private IP (z. B. 172.17.0.2) und die Bridge als Gateway.
+4. **Ausgehender Verkehr** (Container → Internet): Die Absenderadresse 172.17.0.2 wird durch die Host-IP ersetzt = **Source-NAT / MASQUERADE**. Sonst wüsste niemand im Netz, wohin die Antwort soll.
+5. **Eingehender Verkehr** auf veröffentlichte Ports (`-p 8080:80`): Die Zieladresse Host:8080 wird auf Container:80 umgeschrieben = **Destination-NAT / DNAT** („Port-Forwarding“).
+6. Docker schaltet **IP-Forwarding** im Kernel ein – der Host arbeitet als Router.
+
+### Netzwerkmodi
+
+| Modus | Befehl | Eigenschaft | Typischer Einsatz |
+|---|---|---|---|
+| Standard-Bridge | (kein `--network`) | Netz `bridge`/`docker0`, **kein DNS über Containernamen** | schnelle Tests |
+| Eigenes Bridge-Netz | `docker network create x` | eingebautes **DNS** (Container-/Dienstnamen), isoliert von anderen Netzen | **Standard für Anwendungen**, Compose macht das automatisch |
+| host | `--network host` | kein eigener Netz-Namespace, Container nutzt die Host-Schnittstellen direkt, **kein NAT**, `-p` wirkungslos | Performance, Netzwerk-Tools, manche Scanner |
+| none | `--network none` | nur `lo` | maximale Isolation |
+| container:X | `--network container:web1` | teilt Netz-Namespace eines anderen Containers | Debugging (Tag 2, netshoot), Prinzip des Pods |
+| macvlan/ipvlan | `docker network create -d macvlan …` | Container bekommt eine **eigene IP im physischen Netz** | Container soll wie eigener Host im LAN erscheinen |
+
+### Was bedeutet das für einen Schwachstellenscanner?
+
+- Der Scanner (`ospd-openvas`/`openvas`) läuft **in einem Container hinter NAT**. Seine Pakete verlassen den Host mit der **Host-IP** als Absender. Das Ziel sieht also die VM, nicht den Container.
+- Er kann alles erreichen, was der Host erreichen kann (über MASQUERADE) – **außer** Containern in anderen Docker-Netzen auf **demselben** Host (Isolation, Hands-on 6).
+- `127.0.0.1` / `localhost` im Container ist **der Container selbst**, nicht der Host!
+- Scans durch NAT funktionieren für TCP/UDP-Dienste gut. Funktionen, die Layer 2 brauchen (ARP-Erkennung, MAC-Adressen im Bericht), sehen nur die Bridge, nicht das echte LAN.
+
+---
+
+## Hands-on 2 – Netzwerkmodi und Container-DNS
+
+```bash
+docker network ls                           # bridge, host, none + greenbone-community-edition_default
+ip -br addr | grep -E 'docker0|br-|veth'    # Bridges und veth-Enden auf dem Host
+bridge link 2>/dev/null || ip link show master docker0
+
+# Standard-Bridge: kein DNS
+docker run -d --name a1 docker.io/library/alpine:3.20 sleep infinity
+docker run -d --name a2 docker.io/library/alpine:3.20 sleep infinity
+docker exec a1 ping -c1 a2                  # bad address 'a2'
+docker exec a1 ping -c1 $(docker inspect -f '{{.NetworkSettings.IPAddress}}' a2)   # per IP geht es
+
+# Eigenes Netz: DNS funktioniert
+docker network create labnetz
+docker network connect labnetz a1
+docker network connect labnetz a2
+docker exec a1 ping -c1 a2                  # jetzt aufgelöst
+docker exec a1 cat /etc/resolv.conf         # nameserver 127.0.0.11 = Dockers eingebauter DNS
+docker exec a1 ip addr                      # zwei Schnittstellen: eth0 (bridge) und eth1 (labnetz)
+docker exec a1 ip route
+
+# host-Netz
+docker run --rm --network host docker.io/library/alpine:3.20 ip -br addr   # die Schnittstellen der VM!
+
+# none
+docker run --rm --network none docker.io/library/alpine:3.20 ip -br addr   # nur lo
+```
+
+**Aufgabe 2.1:** Zeichne für `a1` auf: welche Schnittstellen, welche IPs, welches Gateway, welcher DNS-Server.
+
+## Hands-on 3 – NAT nachweisen
+
+### 3a – IP-Forwarding
+
+```bash
+sysctl net.ipv4.ip_forward                  # = 1 (von Docker gesetzt)
+```
+
+### 3b – MASQUERADE (ausgehend)
+
+```bash
+sudo nft list ruleset | less                # Docker-Regeln suchen: Tabellen "ip nat" / "ip filter"
+sudo iptables -t nat -L POSTROUTING -n -v   # (iptables-nft Ansicht, gleiche Regeln)
+#  MASQUERADE  all  --  172.17.0.0/16  0.0.0.0/0
+```
+
+Beweis per Mitschnitt – der Container pingt ins Internet, auf der Außenschnittstelle steht die **Host-IP** als Absender:
+
+```bash
+# Terminal 1 – auf der NAT-Schnittstelle der VM (Name mit ip -br addr ermitteln):
+sudo tcpdump -ni <nat-schnittstelle> icmp
+# Terminal 2:
+docker exec a1 ping -c2 1.1.1.1
+# Terminal 1 zeigt: <Host-IP> > 1.1.1.1 – nicht 172.17.0.x
+# Gegenprobe auf der Bridge:
+sudo tcpdump -ni docker0 icmp               # hier steht 172.17.0.x
+```
+
+### 3c – DNAT (veröffentlichte Ports)
+
+```bash
+docker run -d --name web-nat -p 8080:80 docker.io/library/nginx:1.27-alpine
+sudo iptables -t nat -L DOCKER -n -v
+#  DNAT  tcp  --  0.0.0.0/0  0.0.0.0/0  tcp dpt:8080 to:172.17.0.x:80
+docker port web-nat
+ss -tlnp | grep 8080                        # docker-proxy (für Zugriffe über localhost)
+```
+
+Vom Arbeitsplatz im Browser: `http://192.168.56.10:8080` → erreichbar.
+
+### 3d – Der firewalld-Bypass
+
+```bash
+sudo firewall-cmd --list-all                # Port 8080 ist NICHT freigegeben …
+# … trotzdem ist er vom Arbeitsplatz aus erreichbar! Warum?
+```
+
+Erklärung: Das DNAT passiert in der **PREROUTING**-Kette, also **bevor** der Paketfilter entscheidet. Danach ist das Paket kein Paket „an den Host“ mehr (INPUT, wo firewalld filtert), sondern ein **weitergeleitetes** Paket an den Container (FORWARD), und dort erlaubt Docker es selbst. Docker legt in firewalld außerdem eine eigene Zone `docker` an:
+
+```bash
+sudo firewall-cmd --get-active-zones        # zone "docker" mit docker0 / br-…
+```
+
+**Konsequenz:** Wer einen Port mit `-p` veröffentlicht, macht ihn **für das ganze Netz** auf. Abhilfe:
+
+```bash
+docker rm -f web-nat
+docker run -d --name web-nat -p 127.0.0.1:8080:80 docker.io/library/nginx:1.27-alpine
+curl -s localhost:8080 | head -2            # lokal geht es
+# Arbeitsplatz: http://192.168.56.10:8080 → keine Verbindung
+docker rm -f web-nat
+```
+
+Genau deshalb bindet Greenbone seine Weboberfläche nur an `127.0.0.1` (Ports 443 und 9392). Weitere Möglichkeiten: bestimmte Schnittstellen-IP angeben (`-p 192.168.56.10:8080:80`), Regeln in der Kette `DOCKER-USER` (wird von Docker nie überschrieben) oder in `/etc/docker/daemon.json` `"ip": "127.0.0.1"` als Standard setzen.
+
+### 3e – Kontrolle in einem Bild
+
+```bash
+docker network inspect bridge -f '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}'
+docker network inspect labnetz
+docker rm -f a1 a2 ; docker network rm labnetz
+```
+
+## Hands-on 4 – Scan-Ziel bauen und betreiben
+
+Das Ziel besteht aus zwei absichtlich veralteten bzw. schlecht konfigurierten Diensten:
+
+| Container | Software | erwartete Befunde (Beispiele) |
+|---|---|---|
+| `ziel-web` | Apache httpd **2.4.49** mit `ServerTokens Full` | mehrere CVEs von 2021 (u. a. CVE-2021-41773, CVE-2021-42013), Versionsangabe im Banner |
+| `ziel-redis` | Redis **5.0.14** ohne Passwort, `protected-mode no` | Redis ohne Authentifizierung erreichbar, veraltete Version |
+
+> ⚠️ Das Ziel nur im Labornetz betreiben. Die Ports 8080 und 6379 sind wegen des NAT-Verhaltens aus Hands-on 3 im **gesamten** Netz der VM erreichbar – das ist hier gewollt, damit VM2 an Tag 7 scannen kann.
+
+```bash
+cp -r ~/material/ziel ~/ziel && cd ~/ziel
+cat compose.yaml web/Dockerfile          # gemeinsam lesen
+docker compose build
+docker compose up -d
+docker compose ps
+docker network inspect zielnetz -f '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}'
+curl -sI http://localhost:8080 | grep -i server      # Server: Apache/2.4.49 (Unix)
+docker exec -it ziel-redis redis-cli INFO server | grep redis_version
+```
+
+Vom Arbeitsplatz aus:
+
+- Browser: `http://192.168.56.10:8080`
+- PowerShell: `Test-NetConnection 192.168.56.10 -Port 6379`
+
+**Aufgabe 4.1:** Die beiden Ziel-Container haben **feste** IPs (`172.30.0.10/.11`). Wo ist das festgelegt? Was passiert, wenn du eine IP außerhalb des Subnetzes einträgst?
+
+**Aufgabe 4.2:** Öffne eine Shell in `ziel-web`. Welche Shell gibt es? Wo liegt die Konfiguration? Finde die Zeile `ServerTokens`.
+
+## Hands-on 5 – Greenbone erkunden
+
+### Den Überblick über ~25 Container behalten
+
+```bash
+gb ps --format 'table {{.Service}}\t{{.Status}}'
+docker ps --filter label=com.docker.compose.project=greenbone-community-edition --format 'table {{.Names}}\t{{.Status}}' | sort
+docker ps -a --filter label=com.docker.compose.project=greenbone-community-edition --filter status=exited --format '{{.Names}} {{.Status}}'
+```
+
+Das ist normal: Einige Container sind **beendet** („Exited (0)“) – das sind Einmal-Jobs (z. B. `configure-openvas`, `gpg-data`, `pg-gvm-migrator`, `gvm-config`). „Exited“ mit einem Code ≠ 0 dagegen ist ein Fehler.
+
+```bash
+bash ~/material/scripts/container-uebersicht.sh
+docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' | sort -k3 -h
+```
+
+### Logs lesen – wo steht der Feed?
+
+```bash
+gb logs -f ospd-openvas          # lädt die VTs (Vulnerability Tests) in Redis
+#   … "Loading VTs. This might take a while"  →  "Finished loading VTs"
+gb logs -f gvmd                   # übernimmt VTs, SCAP, CERT in die Datenbank
+gb logs --since 10m gvmd | grep -iE 'error|fail|update'
+```
+
+Die Feed-Übernahme dauert beim ersten Start 20 Minuten bis mehrere Stunden. Solange sind Scan-Konfigurationen und Portlisten in der Oberfläche teilweise leer.
+
+### Admin-Passwort setzen (Shell-Befehl im Container!)
+
+```bash
+gb exec -u gvmd gvmd gvmd --user=admin --new-password='Labor-Greenbone-2026!'
+```
+
+Aufgeschlüsselt: `gb exec` (= `docker compose … exec`) · `-u gvmd` (als Benutzer gvmd) · `gvmd` (Dienst) · `gvmd --user=admin --new-password=…` (Befehl im Container).
+
+### Zugriff auf die Weboberfläche per SSH-Tunnel
+
+`nginx` lauscht nur auf `127.0.0.1` der VM: auf **443 (HTTPS, eigentliche Oberfläche)** und auf **9392**, das nur auf `https://127.0.0.1:443/` weiterleitet. Erst selbst herausfinden lassen:
+
+```bash
+curl -sI http://127.0.0.1:9392/ | grep -iE '^(HTTP|location)'    # 301 → https://127.0.0.1:443/
+curl -skI https://127.0.0.1/ | head -1                           # 200 (-k: selbstsigniertes Zertifikat)
+```
+
+Vom Arbeitsplatz aus baut der TN einen **SSH-Tunnel** auf den HTTPS-Port:
+
+```powershell
+ssh -L 8443:127.0.0.1:443 schulung@192.168.56.10
+```
+
+Dann im Browser des Arbeitsplatzes: **https://127.0.0.1:8443** → Zertifikatswarnung bestätigen (selbstsigniert, von `gvm-config` erzeugt) → Login `admin` / gesetztes Passwort.
+
+```text
+Browser ──► 127.0.0.1:8443 (Arbeitsplatz) ══SSH-Verbindung Port 22══► VM1 ──► 127.0.0.1:443 ──DNAT──► nginx-Container :443
+```
+
+> Warum nicht `-L 9392:127.0.0.1:9392`? Der Browser würde zwar die Weiterleitung erhalten, aber auf `https://127.0.0.1:443/` **des Arbeitsplatzes** landen, wohin kein Tunnel führt. Weiterleitungen beim Tunneln immer mitdenken!
+
+Erklären: Ein Tunnel ist eine sichere Alternative zum Öffnen des Ports, weil nur wer sich per SSH anmelden kann, die Oberfläche erreicht.
+
+### Feed-Status in der Oberfläche
+
+**Administration → Feed Status**: Alle Einträge (NVT, SCAP, CERT, GVMD_DATA) müssen „Current“ zeigen, bevor Scan-Konfigurationen wie „Full and fast“ vollständig sind. „Update in progress…“ → warten (in der Zwischenzeit Hands-on 6).
+
+## Hands-on 6 – Welche Ziel-Adresse kann der Scanner erreichen?
+
+Der Scanner steckt im Container `ospd-openvas` im Netz `greenbone-community-edition_default`. Das Ziel steckt im Netz `zielnetz`. Wir testen aus dem Scanner-Container heraus (Werkzeuge im Container prüfen: `bash`/`sh`?):
+
+```bash
+SCANNER=$(docker ps --filter name=ospd-openvas --format '{{.Names}}')
+docker exec -it $SCANNER bash
+  # (falls curl fehlt: bash-Builtin /dev/tcp verwenden)
+  timeout 3 bash -c '</dev/tcp/172.30.0.10/80'    && echo "offen" || echo "zu"   # A: Container-IP im anderen Netz
+  timeout 3 bash -c '</dev/tcp/127.0.0.1/8080'    && echo "offen" || echo "zu"   # B: localhost
+  timeout 3 bash -c '</dev/tcp/192.168.56.10/8080' && echo "offen" || echo "zu"  # C: Host-IP + veröffentlichter Port
+  exit
+```
+
+| Variante | Ergebnis | Begründung |
+|---|---|---|
+| A: `172.30.0.10:80` | **zu** | Docker isoliert verschiedene Bridge-Netze voneinander (Isolationsregeln in den FORWARD-Ketten) |
+| B: `127.0.0.1:8080` | **zu** | localhost ist der Scanner-Container selbst |
+| C: `192.168.56.10:8080` | **offen** | Weg über die Host-IP und das DNAT des veröffentlichten Ports |
+
+Bonus-Variante D – Scanner zusätzlich in das Zielnetz hängen:
+
+```bash
+docker network connect zielnetz $SCANNER
+docker exec $SCANNER bash -c 'timeout 3 bash -c "</dev/tcp/172.30.0.10/80" && echo offen'
+docker network disconnect zielnetz $SCANNER
+```
+
+Nachweis der Isolationsregeln:
+
+```bash
+sudo iptables -L DOCKER-ISOLATION-STAGE-1 -n -v 2>/dev/null || sudo nft list ruleset | grep -i -A3 isolation
+```
+
+**Diskussion:** Was ist für einen realistischen Scan besser – über die Host-IP (C) oder direkt im Container-Netz (D)? (C entspricht dem, was ein Angreifer aus dem Netz sieht: nur veröffentlichte Ports. D sieht alle Ports des Containers, auch nicht veröffentlichte.)
+
+## Hands-on 7 – Erster Scan (wenn der Feed fertig ist)
+
+Dieser Scan dient dem Kennenlernen. Der „offizielle“ Abschluss-Scan läuft an Tag 7 über Podman.
+
+1. **Configuration → Targets → New Target** (Sternsymbol)
+   - Name: `ziel-vm1-docker`, Hosts: `192.168.56.10`
+   - Port List: „All IANA assigned TCP“
+   - Alive Test: „Scan Config Default“ (oder „Consider Alive“, falls ICMP blockiert ist)
+2. **Scans → Tasks → New Task**: Name `erster-scan`, Target `ziel-vm1-docker`, Scan Config „Full and fast“, Scanner „OpenVAS Default“ → Speichern
+3. In der Liste auf **Start** (Play-Symbol) klicken. Status: Requested → Queued → 1 % … → Done (10–40 Minuten)
+4. Währenddessen auf der Kommandozeile beobachten:
+
+```bash
+gb logs -f ospd-openvas | grep -iE 'start|finish|192.168'
+docker stats --no-stream | grep -iE 'openvas|redis|gvmd'
+```
+
+Falls der Feed noch nicht fertig ist: Ziel und Aufgabe trotzdem anlegen, Scan am Morgen von Tag 5 starten.
+
+---
+
+## Kontrollfragen Tag 4
+
+1. Was ist der Unterschied zwischen MASQUERADE und DNAT? Wann wird was bei Docker verwendet?
+2. Warum ist ein mit `-p 8080:80` veröffentlichter Port erreichbar, obwohl firewalld ihn nicht freigibt? Wie verhinderst du das?
+3. Ein Container im Netz `A` erreicht einen Container im Netz `B` auf demselben Host nicht. Nenne zwei Lösungen.
+4. Warum scannt man im Container mit `127.0.0.1` nicht den Host?
+5. Welche Absender-IP sieht das Ziel, wenn der Greenbone-Scanner unter Docker scannt?
+6. Wie setzt du das Admin-Passwort von Greenbone? Was bedeuten die einzelnen Teile des Befehls?
+7. Warum sind manche Greenbone-Container „Exited (0)“ und das ist in Ordnung?
+
+## Tagesabschluss
+
+- Ziel-Container **laufen lassen** (`restart: unless-stopped` → sie starten auch nach einem Neustart wieder)
+- Greenbone-Stack unter Docker stoppen, um RAM zu sparen: `gb stop` (Daten bleiben in den Volumes)
+- Tageslog, Snapshot `t4-greenbone-docker`
+
+# Tag 5 – Podman: Docker-Wissen übertragen und erweitern
+
+**Schritt 3** · System: VM2 `lab-podman` (neu) · VM1 läuft weiter als Scan-Ziel
+
+## Lernziele
+
+- RHEL 9 selbstständig aufsetzen (Wiederholung Tag 1 im Schnelldurchlauf)
+- Podman installieren und erklären, was es von Docker unterscheidet (daemonlos, rootless, Pods, systemd)
+- Alle Docker-Befehle der Tage 2 und 4 mit Podman ausführen, inkl. **Shell im Container**
+- rootless und rootful bewusst wählen und die Folgen fürs Netzwerk (pasta vs. Bridge/NAT) kennen
+- Pods anlegen, Kubernetes-YAML mit `podman kube` erzeugen und abspielen
+- Container per **Quadlet/systemd** automatisch starten
+- Container mit **Cockpit** im Browser überblicken
+- Compose-Dateien mit Podman betreiben (Vorbereitung für Tag 6)
+
+## Zeitplan
+
+| Zeit | Block |
+|---|---|
+| 09:00 | Wiederholung Tag 4 (NAT an der Tafel erklären lassen) |
+| 09:15 | Hands-on 1: VM2 installieren (TN allein, Trainer beobachtet) |
+| 10:15 | Theorie: Podman vs. Docker |
+| 10:45 | Hands-on 2: Podman installieren, erste Container, Shell, Registries |
+| 11:30 | Hands-on 3: rootless vs. rootful – Benutzer, Ports, Netzwerk |
+| 12:00 | Mittag |
+| 13:00 | Hands-on 4: Pods und `podman kube` |
+| 13:45 | Hands-on 5: Volumes und SELinux unter Podman |
+| 14:15 | Hands-on 6: Compose mit Podman |
+| 15:00 | Hands-on 7: Quadlet/systemd und Cockpit |
+| 15:50 | Kontrollfragen, Snapshot `t5-podman` |
+
+---
+
+## Hands-on 1 – VM2 installieren
+
+Wie Tag 1, Hands-on 1–2, mit diesen Werten:
+
+- Hostname `lab-podman`, Host-Only-IP `192.168.56.20/24`
+- Software Selection „Server“, Benutzer `schulung` (Administrator)
+- registrieren, `sudo dnf -y update`, Neustart, SSH vom Arbeitsplatz testen
+- Prüfen: `ping -c2 192.168.56.10` (VM1) und `curl -sI http://192.168.56.10:8080 | head -3` (Ziel erreichbar)
+- Material übertragen: `scp -r material schulung@192.168.56.20:~/`
+
+## Theorie – Podman vs. Docker (30 min)
+
+```text
+Docker:   docker (CLI) ──Socket──► dockerd (root, Daemon) ──► containerd ──► runc ──► Container
+Podman:   podman (CLI) ─────────── fork/exec ─────────────► conmon ──► crun ──► Container
+```
+
+| Eigenschaft | Docker | Podman |
+|---|---|---|
+| Daemon | ja, `dockerd` läuft dauerhaft als root | **nein** – jeder Container ist Kindprozess von `conmon` |
+| Rootless | möglich, aber Sonderfall | **Standard**, Container gehören dem Benutzer |
+| Kommandozeile | `docker …` | identisch: `podman …` (`alias docker=podman` funktioniert weitgehend) |
+| Pods | nein | **ja**, wie in Kubernetes |
+| Kubernetes-YAML | nein | `podman kube generate` / `podman kube play` |
+| Autostart | Restart-Policy über den Daemon | **systemd** (Quadlet) |
+| Compose | `docker compose` | `podman compose` (ruft `podman-compose` oder `docker-compose` auf) |
+| Images | OCI | OCI – **dieselben Images** |
+| Speicherort | `/var/lib/docker` | root: `/var/lib/containers`, rootless: `~/.local/share/containers` |
+| Netzwerk (rootful) | Bridge + iptables/nftables NAT | Bridge (`podman0`) + NAT über **netavark** |
+| Netzwerk (rootless) | – | **pasta** (Podman 5): Netzwerkstack im Benutzerraum, kein echtes NAT im Kernel |
+| Bei Red Hat | nicht im Lieferumfang, nicht unterstützt | **Standard-Container-Werkzeug**, von Red Hat unterstützt |
+
+Werkzeug-Familie: **Podman** (Container betreiben), **Buildah** (Images bauen), **Skopeo** (Images kopieren/inspizieren ohne Pull).
+
+## Hands-on 2 – Podman installieren, erste Container, Shell
+
+```bash
+sudo dnf -y install container-tools        # podman, buildah, skopeo, crun, netavark, aardvark-dns …
+sudo dnf -y install bash-completion tcpdump bind-utils jq git
+podman version
+podman info | less                          # rootless? Speicherpfad? Netzwerk-Backend?
+podman info --format '{{.Host.NetworkBackend}} {{.Host.OCIRuntime.Name}} rootless={{.Host.Security.Rootless}}'
+```
+
+Die bekannten Befehle – diesmal **ohne sudo und ohne Daemon**:
+
+```bash
+podman run -d --name web1 -p 8080:80 docker.io/library/nginx:1.27
+podman ps
+curl localhost:8080
+podman logs web1
+podman exec -it web1 bash                   # Shell im Container – genau wie bei Docker
+  cat /etc/os-release ; exit
+podman exec -it -u root web1 bash
+podman run -it --rm registry.access.redhat.com/ubi9/ubi bash   # Red Hats Universal Base Image
+  dnf -y install procps-ng && ps aux ; exit
+podman stop web1 ; podman rm web1
+```
+
+### Kurznamen und Registries
+
+```bash
+podman pull nginx                           # Frage: welche Registry? (interaktiv) oder Fehler
+cat /etc/containers/registries.conf | grep -v '^#' | grep -v '^$'
+ls /etc/containers/registries.conf.d/       # Aliase für bekannte Kurznamen
+```
+
+**Regel für diese Schulung: Images immer voll qualifiziert angeben** (`docker.io/library/nginx:1.27`). Das vermeidet Rückfragen in Skripten und schützt vor gleichnamigen Images in anderen Registries (Sicherheitsaspekt „Image-Spoofing“).
+
+### Wo ist der Daemon?
+
+```bash
+ps aux | grep -E 'dockerd|podman' | grep -v grep     # kein Daemon
+podman run -d --name web2 docker.io/library/nginx:1.27-alpine
+ps -ef --forest | grep -B1 -A2 conmon                # conmon ist der Elternprozess
+```
+
+## Hands-on 3 – rootless vs. rootful
+
+```bash
+podman ps                    # Container von schulung
+sudo podman ps               # Container von root – eine VÖLLIG getrennte Welt!
+podman images ; sudo podman images
+```
+
+> **Überblick-Falle Nr. 1 bei Podman:** Jeder Benutzer hat seine eigenen Container, Images, Volumes und Netze. „Mein Container ist weg“ heißt oft: mit bzw. ohne `sudo` gestartet. Deshalb zeigt `container-uebersicht.sh` beide Welten an.
+
+### User-Namespaces (rootless)
+
+```bash
+podman run --rm docker.io/library/alpine:3.20 id          # uid=0(root) – im Container
+podman run -d --name schlaf docker.io/library/alpine:3.20 sleep 600
+ps -o user,pid,cmd -C sleep                               # auf dem Host: Benutzer schulung!
+grep schulung /etc/subuid /etc/subgid                     # zugewiesener UID-Bereich
+podman unshare cat /proc/self/uid_map
+podman rm -f schlaf
+```
+
+Root im Container ist bei rootless **kein** root auf dem Host → Ausbruch aus dem Container ist deutlich weniger gefährlich.
+
+### Grenzen von rootless
+
+```bash
+podman run -d --name web80 -p 80:80 docker.io/library/nginx:1.27-alpine
+# Error: … cannot expose privileged port 80 …
+sysctl net.ipv4.ip_unprivileged_port_start          # 1024
+```
+
+Netzwerk-Vergleich:
+
+```bash
+# rootless: pasta – der Container übernimmt die Adressen des Hosts, kein podman0-Bridge im Host
+podman run --rm docker.io/library/alpine:3.20 ip -br addr
+podman network ls
+
+# rootful: Bridge podman0 + NAT wie bei Docker
+sudo podman run --rm docker.io/library/alpine:3.20 ip -br addr      # 10.88.0.x
+sudo podman network ls ; sudo podman network inspect podman
+ip -br addr | grep podman0                                          # existiert nur, solange ein rootful Container läuft
+sudo nft list ruleset | grep -i -B2 -A5 netavark | head -40         # NAT-Regeln von netavark
+```
+
+| | rootless (pasta) | rootful (netavark-Bridge) |
+|---|---|---|
+| Container-IP | übernimmt Host-Adresse / eigenes kleines Netz im Namespace | eigene IP im Netz `10.88.0.0/16` bzw. eigenem Netz |
+| Ports < 1024 | nein (ohne sysctl-Änderung) | ja |
+| Raw-Sockets / Ping-Scans / ARP | eingeschränkt | voll (mit `NET_RAW`) |
+| Quell-IP beim Ziel | Host-IP | Host-IP (MASQUERADE) |
+| Sicherheit | **höher** | wie Docker |
+
+**Entscheidung für Tag 6:** Den Greenbone-Scanner betreiben wir **rootful**. Gründe: Der Scanner braucht Raw-Sockets (`NET_RAW`, `NET_ADMIN`) für Alive-Tests und Portscans, die Compose-Datei bindet Port 443, und Scan-Ergebnisse durch die Benutzerraum-Netzwerkschicht sind schlechter vergleichbar. Alles andere (Testcontainer, Übungen) bleibt rootless.
+
+## Hands-on 4 – Pods und `podman kube`
+
+Ein **Pod** ist wie an Tag 3: mehrere Container teilen sich einen Netz-Namespace. Podman startet dazu einen kleinen **Infra-Container**, der den Namespace hält.
+
+```bash
+podman pod create --name webpod -p 8088:80
+podman run -d --pod webpod --name webpod-nginx docker.io/library/nginx:1.27-alpine
+podman run -d --pod webpod --name webpod-helfer docker.io/library/alpine:3.20 sleep infinity
+podman pod ps
+podman ps --pod                                     # Spalte POD NAME
+podman exec -it webpod-helfer sh -c 'wget -qO- http://localhost | head -3'   # über localhost!
+curl localhost:8088
+```
+
+Von Podman nach Kubernetes – und zurück:
+
+```bash
+podman kube generate webpod > webpod.yaml
+less webpod.yaml                                   # gültiges Kubernetes-Manifest (vgl. Tag 3)
+podman pod rm -f webpod
+podman kube play webpod.yaml                       # aus YAML wieder starten
+podman pod ps
+podman kube down webpod.yaml
+
+podman kube play ~/material/k8s/02-pod-zwei-container.yaml   # Manifest von Tag 3 direkt in Podman
+podman ps --pod
+podman kube down ~/material/k8s/02-pod-zwei-container.yaml
+```
+
+> Damit ist der Kreis zu Tag 3 geschlossen: Dasselbe YAML läuft in Kubernetes und in Podman.
+
+## Hands-on 5 – Volumes und SELinux unter Podman
+
+```bash
+mkdir -p ~/uebung/tag5/html && echo '<h1>Podman + SELinux</h1>' > ~/uebung/tag5/html/index.html
+podman run -d --name sel1 -p 8085:80 -v ~/uebung/tag5/html:/usr/share/nginx/html docker.io/library/nginx:1.27-alpine
+curl -s localhost:8085 | head -2           # 403 – SELinux (Podman setzt SELinux immer durch)
+sudo ausearch -m avc -ts recent | grep -m2 nginx
+podman rm -f sel1
+podman run -d --name sel1 -p 8085:80 -v ~/uebung/tag5/html:/usr/share/nginx/html:Z docker.io/library/nginx:1.27-alpine
+curl -s localhost:8085
+ls -Z ~/uebung/tag5/html
+
+podman volume create daten ; podman volume inspect daten     # rootless: ~/.local/share/containers/storage/volumes
+podman volume export daten > daten.tar                       # Sicherung eines Volumes (wichtig für Tag 7)
+podman rm -f sel1
+```
+
+## Hands-on 6 – Compose mit Podman
+
+```bash
+sudo subscription-manager repos --enable codeready-builder-for-rhel-9-$(arch)-rpms
+sudo dnf -y install https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm
+sudo dnf -y install podman-compose
+podman compose version          # "podman compose" ruft den installierten Provider auf
+```
+
+Die Compose-Demo von Tag 2 unverändert mit Podman:
+
+```bash
+cp -r ~/material/compose-demo ~/uebung/tag5/ && cd ~/uebung/tag5/compose-demo
+podman compose up -d
+podman compose ps
+podman ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}\t{{.Labels}}'
+podman compose exec werkzeug sh -c 'apk add -q redis && redis-cli -h cache ping'
+podman compose logs web
+podman compose down
+```
+
+Unterschiede beobachten: Containernamen (`demo_web_1` vs. `demo-web-1` je nach Provider), Netzname, Labels (`io.podman.compose.project`).
+
+**Aufgabe 6.1:** Was passiert mit `depends_on`, `restart:` und Healthchecks? Lies dazu `podman compose up` aufmerksam mit. (Hinweis: Restart-Policies benötigen bei Podman für den Neustart nach einem Reboot zusätzlich `podman-restart.service` – siehe Tag 6.)
+
+## Hands-on 7 – Autostart mit Quadlet/systemd, Überblick mit Cockpit
+
+### Quadlet
+
+Statt eines Daemons übernimmt **systemd** das Starten und Überwachen. Man beschreibt einen Container in einer `.container`-Datei, systemd erzeugt daraus einen Dienst.
+
+```bash
+mkdir -p ~/.config/containers/systemd
+cp ~/material/podman/kursweb.container ~/.config/containers/systemd/
+cat ~/.config/containers/systemd/kursweb.container
+systemctl --user daemon-reload
+systemctl --user start kursweb
+systemctl --user status kursweb
+podman ps                                   # Container "kursweb" läuft
+curl localhost:8086
+journalctl --user -u kursweb -n 20
+loginctl enable-linger schulung             # Benutzerdienste laufen auch ohne Anmeldung / nach Reboot
+sudo reboot
+# nach dem Neustart:
+podman ps                                   # kursweb läuft wieder
+```
+
+Inhalt von `material/podman/kursweb.container`:
+
+```text
+[Unit]
+Description=Kurs-Webserver per Quadlet
+
+[Container]
+ContainerName=kursweb
+Image=docker.io/library/nginx:1.27-alpine
+PublishPort=8086:80
+Label=kurs.tag=5
+AutoUpdate=registry
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target
+```
+
+Bonus: `podman auto-update --dry-run` zeigt, ob es neuere Images gibt (wegen `AutoUpdate=registry`).
+
+### Cockpit – grafischer Überblick
+
+```bash
+sudo dnf -y install cockpit cockpit-podman
+sudo systemctl enable --now cockpit.socket
+sudo firewall-cmd --permanent --add-service=cockpit && sudo firewall-cmd --reload
+```
+
+Browser am Arbeitsplatz: **https://192.168.56.20:9090** (Zertifikatswarnung bestätigen), anmelden als `schulung`. Menüpunkt **Podman containers**: Container, Pods, Images, Logs, **Konsole im Container**, CPU/RAM – getrennt nach Benutzer- und System-Containern (rootless/rootful).
+
+## Abschlussübung Tag 5 (ohne Vorlage)
+
+1. Baue das Ziel-Image von Tag 4 (`~/material/ziel/web`) mit **Podman** als `localhost/lab-ziel-web:test`.
+2. Starte es **rootless** auf Port 8180.
+3. Öffne eine Shell darin und zeige die Apache-Version an (`httpd -v`).
+4. Zeige alle deine Container mit Name, Image und Ports in einer Tabelle.
+5. Räume alles wieder auf.
+
+## Kontrollfragen Tag 5
+
+1. Nenne drei Unterschiede zwischen Podman und Docker.
+2. Ein Kollege sagt: „Mein Podman-Container ist verschwunden.“ Was fragst du als Erstes?
+3. Warum kann ein rootless Container nicht auf Port 80 lauschen?
+4. Was ist der Infra-Container eines Pods?
+5. Wie bringst du einen Container dazu, nach einem Neustart des Servers automatisch zu starten (Podman-Weg)?
+6. Warum betreiben wir den Greenbone-Scanner rootful?
+
+## Tagesabschluss
+
+`systemctl --user stop kursweb`, Übungscontainer löschen, Tageslog, Snapshot `t5-podman`.
+
+# Tag 6 – Greenbone Community Edition auf Podman
+
+**Schritt 4** · System: VM2 `lab-podman` (rootful Podman) · VM1 läuft als Ziel weiter
+
+## Lernziele
+
+- den Greenbone-Community-Stack mit **rootful Podman** betreiben
+- erklären, wie `podman compose` funktioniert (Provider `docker-compose` bzw. `podman-compose`, Podman-API-Socket)
+- einen typischen Start-Fehler (Volume-Rechte, Startreihenfolge) an den Logs erkennen und beheben
+- den Stack von außen sicher erreichen (SSH-Tunnel), Admin-Passwort setzen, Feed-Status prüfen
+- Autostart nach Reboot einrichten, Ressourcen und Container im Blick behalten
+- Netzwerk und NAT unter Podman/netavark nachweisen und mit Docker vergleichen
+- die Erreichbarkeit des Ziels auf VM1 aus dem Scanner-Container heraus prüfen
+
+## Zeitplan
+
+| Zeit | Block |
+|---|---|
+| 09:00 | Wiederholung Tag 5 (rootless vs. rootful, Quadlet) |
+| 09:15 | Hands-on 1: Vorbereitung – Podman-Socket, Compose-Provider, Verzeichnis |
+| 09:45 | Hands-on 2: Images ziehen, Stack starten (**Feed lädt im Hintergrund**) |
+| 10:30 | Hands-on 3: Fehlerbild „gvmd startet nicht“ – Diagnose (geführt) |
+| 11:15 | Hands-on 4: Überblick: Container, Volumes, Netz, Ressourcen |
+| 12:00 | Mittag |
+| 13:00 | Hands-on 5: Netzwerk und NAT unter Podman, Scanner → Ziel |
+| 13:45 | Hands-on 6: Zugriff per SSH-Tunnel, Passwort, Feed-Status |
+| 14:30 | Hands-on 7: Autostart, Neustarttest, Sicherung |
+| 15:30 | Puffer: Feed-Wartezeit, Wiederholung, Vorbereitung Tag 7 |
+| 16:00 | Kontrollfragen, **Snapshot `t6-greenbone-podman`** (mit geladenem Feed!) |
+
+---
+
+## Theorie – Wie läuft eine Compose-Datei unter Podman? (15 min)
+
+`podman compose` ist ein **Wrapper**. Er ruft einen „Compose-Provider“ auf, und zwar den ersten, den er findet:
+
+1. `docker-compose` (das offizielle Compose von Docker, als Programm oder Plugin unter `/usr/libexec/docker/cli-plugins/`)
+2. `podman-compose` (Python-Nachbau aus EPEL)
+
+Wird **`docker-compose`** verwendet, braucht es **keinen Docker-Daemon**. Podman stellt über `podman.socket` eine **Docker-kompatible API** bereit, und `podman compose` setzt dafür automatisch `DOCKER_HOST` auf diesen Socket:
+
+```text
+podman compose ──► docker-compose ──(Docker-API)──► /run/podman/podman.sock ──► Podman ──► Container
+```
+
+**Empfehlung für Greenbone:** `docker-compose` als Provider. Es setzt die Compose-Spezifikation vollständig um: Startreihenfolge mit `condition: service_healthy/service_completed_successfully`, `deploy.restart_policy` und Volume-Rechte. Mit `podman-compose` 1.5 (EPEL, Stand Dez. 2026) startet `gvmd` in diesem Stack nicht. Das zeigen wir in Hands-on 3 bewusst als Lernbeispiel.
+
+Und warum **rootful** (siehe Tag 5)? Raw-Sockets und Capabilities für den Scanner, Port 443, und echtes Bridge-Netz mit NAT wie unter Docker.
+
+---
+
+## Hands-on 1 – Vorbereitung
+
+```bash
+# 1. Docker-Paketquelle NUR für das Compose-Plugin (keine Docker-Engine!)
+sudo dnf -y install dnf-plugins-core
+sudo dnf config-manager --add-repo https://download.docker.com/linux/rhel/docker-ce.repo
+sudo dnf -y install docker-compose-plugin
+rpm -q docker-ce || echo "gut so: keine Docker-Engine installiert"
+
+# 2. Podman-API-Socket für root aktivieren
+sudo systemctl enable --now podman.socket
+sudo ls -l /run/podman/podman.sock
+sudo curl -s --unix-socket /run/podman/podman.sock http://d/_ping ; echo     # OK
+
+# 3. Welcher Provider wird verwendet?
+sudo podman compose version
+#   >>>> Executing external compose provider "/usr/libexec/docker/cli-plugins/docker-compose" <<<<
+#   Docker Compose version v5.x
+
+# 4. Ressourcen prüfen (mind. 4 CPU / 8 GB / 60 GB frei)
+nproc ; free -h ; df -h /var/lib/containers 2>/dev/null || df -h /var
+
+# 5. Arbeitsverzeichnis
+sudo mkdir -p /opt/greenbone && cd /opt/greenbone
+sudo curl -f -L -o compose.yaml https://greenbone.github.io/docs/latest/_static/compose.yaml
+```
+
+Alias für diesen Tag (in `~/.bashrc`):
+
+```bash
+alias gb='sudo podman compose -p greenbone-community-edition -f /opt/greenbone/compose.yaml'
+```
+
+> Die Hinweiszeile „Executing external compose provider …“ kann man in `/etc/containers/containers.conf` unter `[engine]` mit `compose_warning_logs = false` abschalten.
+
+## Hands-on 2 – Images ziehen und Stack starten
+
+**Erst ziehen, dann starten.** Die Feed-Images sind groß (Vulnerability-Tests ~3 GB, SCAP ~1,8 GB, gesamt rund 9 GB). Bricht ein Download ab, wiederholt man nur `pull`.
+
+```bash
+gb pull
+sudo podman images --format 'table {{.Repository}}\t{{.Tag}}\t{{.Size}}' | sed 's#registry.community.greenbone.net/community/##'
+gb up -d
+gb ps --format 'table {{.Service}}\t{{.Status}}'
+```
+
+**Erwartetes Ergebnis nach 1–2 Minuten:**
+
+| Zustand | Dienste |
+|---|---|
+| `Up … (healthy)` | vulnerability-tests, notus-data, scap-data, cert-bund-data, dfn-cert-data, data-objects, report-formats, gsa |
+| `Up` | redis-server, pg-gvm, gvmd, gsad, nginx, ospd-openvas, openvasd, openvas |
+| `Exited (0)` (Einmal-Jobs, korrekt) | gpg-data, gvm-config, configure-openvas, pg-gvm-migrator, gvm-tools |
+
+```bash
+gb logs -f ospd-openvas    # "Loading VTs …"  →  "Finished loading VTs. The VT cache has been updated …"
+gb logs -f gvmd            # danach: Übernahme von NVTs, SCAP- und CERT-Daten in PostgreSQL (dauert am längsten)
+```
+
+> **Healthchecks unter Podman** werden von **systemd-Timern** ausgeführt (`systemctl list-timers | grep -c podman`). Ohne systemd (z. B. Podman in einem Container) bleiben Container auf „starting“ hängen und abhängige Dienste starten nie.
+
+## Hands-on 3 – Fehlerbild „gvmd startet nicht“ (geführte Diagnose)
+
+Ziel: Fehlersuche an einem echten Fall üben. Der Trainer baut den Fehler nach, indem er den Stack mit dem anderen Provider startet:
+
+```bash
+gb down                                               # Container weg, Volumes bleiben (noch)
+sudo dnf -y install podman-compose                    # EPEL ist seit Tag 5 aktiv
+sudo podman volume rm greenbone-community-edition_gvmd_socket_vol
+cd /opt/greenbone
+sudo PODMAN_COMPOSE_PROVIDER=podman-compose podman compose -p greenbone-community-edition -f compose.yaml up -d
+```
+
+Aufgabe für den TN mit den Werkzeugen der letzten Tage:
+
+```bash
+sudo podman ps -a --format 'table {{.Names}}\t{{.Status}}' | grep -v 'Exited (0)'
+#   …gvmd_1   Exited (1)   ← Problem!
+sudo podman logs greenbone-community-edition_gvmd_1 | tail -5
+#   CRITICAL … Could not write PID file at /run/gvmd/gvmd.pid
+#   Starting gvmd failed
+sudo podman run --rm --entrypoint id registry.community.greenbone.net/community/gvmd:stable gvmd
+#   uid=1001(gvmd)
+sudo ls -land $(sudo podman volume inspect greenbone-community-edition_gvmd_socket_vol --format '{{.Mountpoint}}')
+#   drwxr-xr-x … 0 0 …   ← gehört root, gvmd (1001) darf nicht schreiben
+sudo podman inspect greenbone-community-edition_gvmd_1 --format '{{.HostConfig.RestartPolicy.Name}}'
+#   no / leer           ← deploy.restart_policy wurde nicht übernommen, daher kein Neustart
+```
+
+**Ursachen:**
+
+1. Ein Volume übernimmt Besitzer und Rechte vom **ersten** Container, der es einhängt. podman-compose startet die Container hier in einem Pod fast gleichzeitig, dadurch hängt ein anderer Dienst `gvmd_socket_vol` zuerst ein und das Volume gehört root.
+2. podman-compose übernimmt `deploy.restart_policy` nicht. `gvmd` wird also nach dem Fehler nicht neu gestartet.
+
+**Lösung:** zurück zum empfohlenen Provider, mit frischem Volume:
+
+```bash
+sudo PODMAN_COMPOSE_PROVIDER=podman-compose podman compose -p greenbone-community-edition -f compose.yaml down
+sudo podman pod rm -f pod_greenbone-community-edition 2>/dev/null
+sudo podman volume rm greenbone-community-edition_gvmd_socket_vol
+gb up -d                                     # wieder mit docker-compose
+gb ps --format 'table {{.Service}}\t{{.Status}}' | grep gvmd
+sudo ls -land $(sudo podman volume inspect greenbone-community-edition_gvmd_socket_vol --format '{{.Mountpoint}}')   # 1001 1001
+sudo dnf -y remove podman-compose            # damit nicht versehentlich der falsche Provider greift
+```
+
+> Lehre: **Logs → Benutzer im Image → Rechte am Volume → Restart-Policy.** Diese Reihenfolge funktioniert bei fast allen „Container startet nicht“-Fehlern.
+
+*(Falls die Zeit knapp ist: Hands-on 3 nur am Whiteboard besprechen und die Diagnosebefehle am laufenden, gesunden Stack zeigen.)*
+
+## Hands-on 4 – Überblick behalten
+
+```bash
+bash ~/material/scripts/container-uebersicht.sh greenbone
+sudo podman ps --format 'table {{.Names}}\t{{.Status}}' --filter label=com.docker.compose.project=greenbone-community-edition
+sudo podman ps -a --filter status=exited --format '{{.Names}} {{.Status}}'
+sudo podman stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' | sort -k3 -h | tail -8
+sudo podman volume ls --filter name=greenbone
+sudo podman system df
+```
+
+**Cockpit** (`https://192.168.56.20:9090` → *Podman containers*): Filter auf „System“-Container stellen. Dort erscheinen die rootful Greenbone-Container, Logs und eine Konsole für jeden Container.
+
+**Aufgabe 4.1:** Welche drei Container brauchen am meisten RAM? (Typisch: redis-server mit den VTs, gvmd/pg-gvm während der Feed-Übernahme, ospd-openvas.) Was folgt daraus für die VM-Größe?
+
+**Aufgabe 4.2:** Öffne eine Shell
+- im `gvmd`-Container als Benutzer `gvmd` und zeige `gvmd --version`
+- im `pg-gvm`-Container als Benutzer `postgres` und liste die Datenbanken (`psql -l`)
+- im `redis-server`-Container: Gibt es eine Shell? Welche?
+
+## Hands-on 5 – Netzwerk und NAT unter Podman
+
+```bash
+sudo podman network ls
+sudo podman network inspect greenbone-community-edition_default | jq '.[0] | {name, driver, subnets, dns_enabled}'
+ip -br addr | grep -E 'podman|veth'           # Bridge podman1 (Netz 10.89.0.0/24) + veth-Enden
+sysctl net.ipv4.ip_forward
+sudo podman info --format '{{.Host.NetworkBackend}}'   # netavark
+sudo nft list tables                          # RHEL 9: "ip nat" / "ip filter" (netavark schreibt über iptables-nft)
+sudo iptables -t nat -S | grep -i netavark | head    # Ketten NETAVARK-HOSTPORT-DNAT, NETAVARK-… 
+sudo nft list ruleset | grep -E 'dnat|masquerade' | head
+#   ip daddr 127.0.0.1 tcp dport 443  … dnat to 10.89.0.x:443     ← nginx-Container
+#   … masquerade                                                   ← ausgehend
+```
+
+Vergleich mit Tag 4 (Docker):
+
+| | Docker (VM1) | Podman rootful (VM2) |
+|---|---|---|
+| Regeln geschrieben von | `dockerd` | `netavark` (bei jedem Container-Start; auf RHEL 9 über iptables-nft, neuere Versionen mit eigener nftables-Tabelle `netavark`) |
+| Bridge | `docker0` / `br-<id>` | `podman0` (Standardnetz 10.88.0.0/16), `podman1` … für eigene Netze (Greenbone: 10.89.0.0/24) |
+| DNS im Netz | eingebaut (`127.0.0.11`) | `aardvark-dns` (Gateway-IP des Netzes) |
+| MASQUERADE ausgehend | ja | ja |
+| DNAT für `-p` | ja | ja |
+| `127.0.0.1:443` gebunden | ja | ja |
+
+**Aufgabe 5.1 – firewalld und Podman:** Gibt es die Docker-Falle aus Tag 4 auch hier? Starte testweise einen rootful Container mit offenem Port und teste von VM1 aus:
+
+```bash
+sudo podman run -d --name fwtest -p 8099:80 docker.io/library/nginx:1.27-alpine
+sudo firewall-cmd --list-ports            # 8099 nicht freigegeben
+# auf VM1:  curl -s -m3 http://192.168.56.20:8099 | head -2   → erreichbar oder nicht?
+sudo podman rm -f fwtest
+```
+
+Ergebnis notieren und begründen (Regeln mit `nft list ruleset` nachsehen). Kernaussage: **Nie annehmen, sondern testen**, ob ein veröffentlichter Port von außen erreichbar ist.
+
+### Erreicht der Scanner das Ziel?
+
+```bash
+SCANNER=$(sudo podman ps --filter name=ospd-openvas --format '{{.Names}}')
+sudo podman exec -it $SCANNER bash
+  timeout 3 bash -c '</dev/tcp/192.168.56.10/8080' && echo "Web offen"
+  timeout 3 bash -c '</dev/tcp/192.168.56.10/6379' && echo "Redis offen"
+  timeout 3 bash -c '</dev/tcp/192.168.56.10/22'   && echo "SSH offen"
+  exit
+```
+
+Mitschnitt auf **VM1** während des Tests: Welche Absender-IP sieht das Ziel?
+
+```bash
+# VM1:
+sudo tcpdump -ni any 'tcp port 8080 and tcp[tcpflags] & tcp-syn != 0'
+#   192.168.56.20.xxxxx > 192.168.56.10.8080   ← die IP von VM2 (MASQUERADE), nicht die Container-IP
+```
+
+## Hands-on 6 – Zugriff, Passwort, Feed-Status
+
+```bash
+gb exec -u gvmd gvmd gvmd --user=admin --new-password='Labor-Greenbone-2026!'
+gb exec -u gvmd gvmd gvmd --get-users
+curl -sI http://127.0.0.1:9392/ | grep -i location      # → https://127.0.0.1:443/
+curl -skI https://127.0.0.1/ | head -1                   # HTTP/1.1 200 OK
+```
+
+Vom Arbeitsplatz:
+
+```powershell
+ssh -L 8443:127.0.0.1:443 schulung@192.168.56.20
+```
+
+Browser: **https://127.0.0.1:8443** → Zertifikatswarnung bestätigen → `admin` / Passwort.
+
+**Feed-Status prüfen:** *Administration → Feed Status*. Alle vier Feeds (NVT, SCAP, CERT, GVMD_DATA) müssen den Status **Current** haben. Kontrolle auf der Kommandozeile:
+
+```bash
+gb logs ospd-openvas | grep -E 'Finished loading VTs'
+gb logs gvmd | grep -iE 'update_nvt_cache|Updating|finished' | tail -10
+```
+
+Erst wenn alles „Current“ ist, sind unter *Configuration → Scan Configs* „Full and fast“ & Co. mit Tausenden NVTs gefüllt und unter *Port Lists* die Standardlisten vorhanden.
+
+**Option (nur Labor!):** Oberfläche direkt im Labornetz statt per Tunnel. In `/opt/greenbone/compose.override.yaml`:
+
+```yaml
+services:
+  nginx:
+    ports: !override
+      - 192.168.56.20:443:443
+```
+
+`gb` muss dann zusätzlich `-f /opt/greenbone/compose.override.yaml` bekommen. Danach `gb up -d nginx`. Diskutieren: Warum ist der Tunnel die bessere Lösung?
+
+## Hands-on 7 – Autostart, Neustarttest, Sicherung
+
+Podman hat keinen Daemon, der nach einem Reboot Container wieder startet. Dafür gibt es `podman-restart.service`. Es startet beim Booten alle Container mit Restart-Policy `always`. Die Compose-Datei setzt diese Policy über `deploy.restart_policy: condition: any`.
+
+```bash
+sudo podman inspect greenbone-community-edition-gvmd-1 --format '{{.HostConfig.RestartPolicy.Name}}'   # always
+sudo systemctl enable podman-restart.service
+sudo reboot
+# nach dem Neustart:
+gb ps --format 'table {{.Service}}\t{{.Status}}'
+```
+
+Wenn einzelne Dienste nach dem Reboot fehlen: `gb up -d` stellt den Soll-Zustand wieder her (Compose ist idempotent). Für Produktion wäre ein eigener systemd-Dienst sauberer, der `podman compose up -d` nach `podman.socket` aufruft (Bonus-Aufgabe, Vorlage in `material/greenbone/greenbone-compose.service`).
+
+**Sicherung** der wichtigsten Daten (Datenbank mit Zielen, Aufgaben, Berichten):
+
+```bash
+gb exec -T -u postgres pg-gvm pg_dump -Fc gvmd > ~/gvmd-$(date +%F).dump
+ls -lh ~/gvmd-*.dump
+```
+
+Alternativ ganze Volumes: `sudo podman volume export greenbone-community-edition_psql_data_vol > psql.tar` (nur bei gestopptem Stack konsistent).
+
+## Kontrollfragen Tag 6
+
+1. Was passiert technisch, wenn du `sudo podman compose up -d` aufrufst? Welche Rolle spielt `podman.socket`?
+2. Warum verwenden wir `docker-compose` als Provider, obwohl keine Docker-Engine installiert ist?
+3. `gvmd` startet nicht. Nenne die Diagnose-Schritte in sinnvoller Reihenfolge.
+4. Woran erkennst du, dass der Feed vollständig geladen ist? (zwei Wege)
+5. Welche Absender-IP sieht das Ziel bei einem Scan von VM2 aus, und warum?
+6. Wie sorgst du dafür, dass der Stack nach einem Reboot wieder läuft?
+7. Warum macht man den Snapshot heute erst **nach** dem Laden des Feeds?
+
+## Tagesabschluss
+
+- Feed-Status „Current“ für alle Feeds sicherstellen (notfalls bis zum Morgen laufen lassen)
+- Tageslog, **Snapshot `t6-greenbone-podman`**
+
+# Tag 7 – Schwachstellenscan, Auswertung, Behebung, Betrieb und Abschluss
+
+**Schritt 5** · Scanner: VM2 `lab-podman` · Ziel: VM1 `lab-docker` (192.168.56.10)
+
+## Lernziele
+
+- Ziel, Portliste und Aufgabe in Greenbone anlegen und einen Scan starten
+- den Scan auf Container-Ebene beobachten (Logs, Ressourcen, Netzwerk)
+- einen Bericht lesen: Severity, QoD, CVE, Lösungsvorschlag
+- Befunde **ohne Ausnutzung** nachvollziehen (Banner, unauthentifizierter Zugriff)
+- das Ziel „patchen“ (neues Image) und die Behebung per Re-Scan und Delta-Bericht nachweisen
+- Greenbone im Alltag betreiben: Feed-Update, Sicherung, Updates, Aufräumen
+- die Abschlussprüfung selbstständig bestehen
+
+## Zeitplan
+
+| Zeit | Block |
+|---|---|
+| 09:00 | Kontrolle: Feed-Status „Current“, alle Container gesund, Ziel auf VM1 erreichbar |
+| 09:20 | Hands-on 1: Portliste, Ziel und Aufgabe anlegen |
+| 09:50 | Hands-on 2: Scan starten und auf Container-Ebene beobachten |
+| 10:45 | Theorie: Wie liest man einen Schwachstellenbericht? |
+| 11:15 | Hands-on 3: Bericht auswerten, Befunde nachvollziehen |
+| 12:00 | Mittag |
+| 13:00 | Hands-on 4: Ziel patchen, Re-Scan, Delta-Bericht |
+| 13:45 | Hands-on 5: Betrieb – Feed-Update, Sicherung, GMP auf der Kommandozeile |
+| 14:30 | **Abschlussprüfung** (praktisch, ca. 60 min) |
+| 15:30 | Prüfungsfragen mündlich, Feedback, Ausblick, Zertifikat |
+
+---
+
+## Vorab-Kontrolle (09:00)
+
+Auf **VM2**:
+
+```bash
+bash ~/material/greenbone/gb-status.sh podman 2>/dev/null || sudo bash ~/material/greenbone/gb-status.sh podman
+SCANNER=$(sudo podman ps --filter name=ospd-openvas --format '{{.Names}}')
+sudo podman exec $SCANNER bash -c 'for p in 22 8080 6379; do timeout 3 bash -c "</dev/tcp/192.168.56.10/$p" && echo "Port $p offen" || echo "Port $p zu"; done'
+```
+
+Auf **VM1**:
+
+```bash
+docker ps --filter label=kurs.rolle=scan-ziel --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'
+```
+
+In der Oberfläche (Tunnel `ssh -L 8443:127.0.0.1:443 schulung@192.168.56.20`, Browser `https://127.0.0.1:8443`): *Administration → Feed Status* zeigt überall **Current**.
+
+## Hands-on 1 – Portliste, Ziel, Aufgabe
+
+### Portliste
+
+Die Standardliste „All IANA assigned TCP“ enthält 8080 und 6379. Zum Üben legen wir eine eigene, kleine Liste an. Das macht den Scan schneller und zeigt, wie Portlisten funktionieren:
+
+*Configuration → Port Lists → New Port List*
+
+- Name: `labor-ports`
+- Port Ranges: `T:1-1024,6379,8080`
+
+### Ziel
+
+*Configuration → Targets → New Target*
+
+| Feld | Wert | Begründung |
+|---|---|---|
+| Name | `vm1-lab-docker` | |
+| Hosts | `192.168.56.10` | **IP der VM**, nicht die Container-IP 172.30.0.x (Tag 4: Netze sind isoliert, von VM2 aus ohnehin nicht routbar) |
+| Port List | `labor-ports` | |
+| Alive Test | `ICMP Ping` | VM1 antwortet auf Ping. Blockiert eine Firewall ICMP: „Consider Alive“ |
+| Credentials | keine | Unauthentifizierter Scan = Sicht eines Angreifers im Netz |
+
+### Aufgabe
+
+*Scans → Tasks → New Task*
+
+| Feld | Wert |
+|---|---|
+| Name | `scan-vm1-vorher` |
+| Scan Targets | `vm1-lab-docker` |
+| Scanner | `OpenVAS Default` |
+| Scan Config | `Full and fast` |
+| Min QoD | 70 % (Standard) |
+
+Speichern.
+
+## Hands-on 2 – Scan starten und beobachten
+
+In der Task-Liste auf **Start** (▶) klicken. Status: *Requested → Queued → 1 % … → Done*. Bei der kleinen Portliste dauert das ca. 10–30 Minuten.
+
+Währenddessen in **drei SSH-Fenstern** auf Container-Ebene zusehen (genau dafür war die Woche da):
+
+```bash
+# Fenster 1 (VM2): Scanner-Logs
+gb logs -f --since 1m ospd-openvas openvas
+#   "Starting scan …", "Vulnerability scan … started for host: 192.168.56.10", "… finished"
+
+# Fenster 2 (VM2): Ressourcen
+watch -n5 "sudo podman stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' | grep -E 'NAME|openvas|redis|gvmd|pg-gvm'"
+
+# Fenster 3 (VM1): Was kommt beim Ziel an?
+sudo tcpdump -ni any host 192.168.56.20 -c 50
+docker logs -f ziel-web          # Zugriffe des Scanners im Apache-Log
+```
+
+Fragen an den TN während des Scans:
+
+- Welche **Absender-IP** steht im Apache-Log von `ziel-web`? Erwartet: `192.168.56.20` (VM2). Warum nicht die Container-IP des Scanners (10.89.0.x)? → MASQUERADE auf VM2 ersetzt die Quelle. Das DNAT auf VM1 ändert danach nur das **Ziel** (192.168.56.10:8080 → 172.30.0.10:80), die Quelle bleibt erhalten.
+- Gegenprobe: Ein `curl localhost:8080` **auf VM1** erscheint im Log mit `172.30.0.1` (Gateway des Zielnetzes). Lokale Zugriffe laufen über den `docker-proxy`.
+- Welcher Container braucht jetzt am meisten CPU?
+
+## Theorie – Einen Schwachstellenbericht lesen (30 min)
+
+| Begriff | Bedeutung |
+|---|---|
+| **Severity (CVSS)** | 0–10. Bei Greenbone: Log (0), Low (0,1–3,9), Medium (4,0–6,9), High (7,0–8,9), Critical (9,0–10) |
+| **QoD** (Quality of Detection) | Wie sicher ist der Befund? 99–100 % = aktiv nachgewiesen, 80 % = Versions-/Bannerprüfung, 30 % = Vermutung |
+| **NVT / VT** | einzelner Test aus dem Feed, mit OID |
+| **CVE** | weltweit eindeutige Kennung einer Schwachstelle (z. B. CVE-2021-41773) |
+| **Detection Method** | wie der Befund zustande kam (z. B. „Version check“) |
+| **Solution Type** | VendorFix (Update), Mitigation, Workaround, WillNotFix |
+| **Override** | Befund bewusst umbewerten (z. B. False Positive) – mit Begründung |
+| **Delta-Bericht** | Vergleich zweier Berichte: neu / behoben / unverändert |
+
+**Wichtig:** Ein Scan ist eine Momentaufnahme. Kein Befund heißt nicht „sicher“, sondern „nichts gefunden mit diesen Tests, Ports und Rechten“.
+
+## Hands-on 3 – Bericht auswerten
+
+*Scans → Reports* → neuester Bericht → Reiter **Results**, nach Severity sortieren.
+
+**Erwartete Befunde (Beispiele, Namen variieren mit dem Feed-Stand):**
+
+| Port | Befund (sinngemäß) | Severity | Herkunft |
+|---|---|---|---|
+| 8080/tcp | Apache HTTP Server 2.4.49 – mehrere Schwachstellen (u. a. CVE-2021-41773, CVE-2021-42013 und weitere 2.4.x-CVEs) | High/Critical | Version 2.4.49 aus dem Banner |
+| 6379/tcp | Redis-Server ohne Passwort / unauthentifizierter Zugriff | High | Verbindungstest |
+| 6379/tcp | veraltete Redis-Version mit bekannten CVEs | Medium–High | Version |
+| 8080/tcp | Webserver gibt detaillierte Versionsinformationen preis | Log/Low | `ServerTokens Full` |
+| 22/tcp | Informationen zum SSH-Server, unterstützte Algorithmen | Log/Low | Banner/Handshake |
+| general | TCP-Timestamps, OS-Erkennung | Low/Log | Netzwerk-Stack von VM1 |
+
+Für jeden der drei wichtigsten Befunde füllt der TN eine Zeile dieser Tabelle aus (Tageslog):
+
+| Befund | CVE(s) | Severity | QoD | Lösungsvorschlag laut Bericht | eigene Prüfung (Befehl + Ergebnis) |
+|---|---|---|---|---|---|
+
+### Befunde nachvollziehen – ohne etwas auszunutzen
+
+Ein Scanner kann irren. Deshalb prüft man die **Grundlage** eines Befunds selbst nach, ohne die Schwachstelle anzugreifen:
+
+```bash
+# Von VM2 aus: welche Version meldet der Webserver?
+curl -sI http://192.168.56.10:8080 | grep -i '^server'
+#   Server: Apache/2.4.49 (Unix)       → bestätigt die Versionsprüfung
+
+# Auf VM1: die Version direkt im Container ablesen (Shell im Container!)
+docker exec -it ziel-web httpd -v
+
+# Von VM2 aus: verlangt Redis eine Anmeldung?
+sudo podman run --rm docker.io/library/redis:7.4 redis-cli -h 192.168.56.10 ping
+#   PONG                               → keine Authentifizierung nötig (Befund bestätigt)
+```
+
+Die CVE-Beschreibungen liest der TN in der Oberfläche (*SecInfo → CVEs*, dort ist die CVE-Datenbank aus dem SCAP-Feed) oder bei der NVD (nvd.nist.gov). Frage: Welche Apache-Version behebt die Lücken laut Bericht?
+
+### Bericht exportieren
+
+Oben im Bericht **Download** → Format „PDF“ bzw. „Anonymous XML“/„CSV Results“. Kurz besprechen, wer in der Praxis welches Format braucht (Management: PDF, Ticketsystem: CSV/XML).
+
+## Hands-on 4 – Patchen, Re-Scan, Delta-Bericht
+
+Auf **VM1** wird das Ziel mit einem **Override-Compose-File** aktualisiert (`material/ziel/compose.patch.yaml`):
+
+```yaml
+services:
+  web:
+    build:
+      args:
+        HTTPD_VERSION: "2.4"          # aktuelle 2.4.x-Version
+        SERVER_TOKENS: "Prod"         # nur noch "Server: Apache"
+        SERVER_SIGNATURE: "Off"
+    image: localhost/lab-ziel-web:2.4-gepatcht
+  redis:
+    image: docker.io/library/redis:7.4
+    command: ["redis-server", "--requirepass", "Labor-Redis-2026!", "--protected-mode", "yes"]
+```
+
+```bash
+cd ~/ziel
+cp ~/material/ziel/compose.patch.yaml .
+docker compose -f compose.yaml -f compose.patch.yaml config | less     # das zusammengeführte Ergebnis ansehen
+docker compose -f compose.yaml -f compose.patch.yaml up -d --build
+docker ps --filter label=kurs.rolle=scan-ziel --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
+curl -sI http://localhost:8080 | grep -i '^server'       # Server: Apache
+docker exec ziel-web httpd -v | head -1                  # Apache/2.4.7x
+docker exec ziel-redis redis-cli ping                    # NOAUTH Authentication required.
+```
+
+> **Container sind Wegwerfware (Tag 2):** Wir haben nichts im laufenden Container verändert, sondern ein **neues Image** gebaut und den Container ersetzt. So patcht man Container: neues Image, neuer Container, alter wird verworfen.
+
+Auf **VM2** in Greenbone:
+
+1. Die Aufgabe `scan-vm1-vorher` **klonen** (Klon-Symbol) und in `scan-vm1-nachher` umbenennen, starten
+2. Nach Abschluss: *Scans → Reports*, beide Berichte markieren bzw. im neuen Bericht **Delta** wählen und mit dem alten vergleichen
+3. Ergebnis: Die Apache- und Redis-Befunde sind als **„Gone“** (behoben) markiert
+
+**Aufgabe 4.1:** Welche Befunde sind geblieben? Sind sie relevant oder akzeptabel? Lege für einen akzeptierten Befund testweise einen **Override** mit Begründung an.
+
+**Aufgabe 4.2 (Rückweg):** Setze das Ziel wieder auf den verwundbaren Stand zurück (für spätere Übungen):
+
+```bash
+docker compose -f compose.yaml up -d --build --force-recreate
+```
+
+## Hands-on 5 – Betrieb
+
+### Feed-Update (der TN führt es selbst durch)
+
+Greenbone veröffentlicht täglich neue Schwachstellentests. Ein Scanner mit altem Feed findet neue Lücken nicht. **Das Feed-Update gehört deshalb zum Pflichtprogramm des Betriebs.**
+
+**Wichtig zu wissen:**
+
+- In der Community Edition gibt es **keinen „Update“-Knopf** in der Oberfläche. *Administration → Feed Status* zeigt den Stand nur an.
+- Der Feed kommt als **Container-Images** aus `registry.community.greenbone.net` (nicht per rsync). Update heißt: Daten-Images neu ziehen, Daten-Container neu erzeugen (sie kopieren den Feed in die Volumes), Scanner neu laden lassen.
+- **Falle:** ospd-openvas nicht neu starten, während er VTs lädt oder gvmd gerade Feeds übernimmt, sonst beginnt alles von vorn. Während der Übernahme keine Scans starten.
+
+#### Teil A – Schritt für Schritt von Hand (verstehen)
+
+```bash
+DATA="vulnerability-tests notus-data scap-data cert-bund-data dfn-cert-data data-objects report-formats gpg-data"
+
+# 1. Stand vorher: Oberfläche → Administration → Feed Status (Versionen notieren)
+# 2. Neue Feed-Images holen
+gb pull $DATA
+sudo podman images --format '{{.Repository}} {{.Created}}' | grep -E 'vulnerability-tests|scap-data'
+
+# 3. Lädt der Scanner gerade? Die letzte Meldung muss "Finished loading VTs" oder "VTs were up to date" sein:
+gb logs ospd-openvas | grep -E 'Loading VTs|Finished loading VTs|VTs were up to date' | tail -1
+
+# 4. Daten-Container mit den neuen Images neu erzeugen (nur diese, ohne Abhängigkeiten!)
+gb up -d --no-deps $DATA
+gb ps --format 'table {{.Service}}\t{{.Status}}' | grep -E 'data|tests|formats'   # auf (healthy) warten
+
+# 5. Scanner neu starten, damit er die neuen VTs lädt
+gb restart ospd-openvas openvasd
+gb logs -f ospd-openvas            # "Loading VTs …" → "Finished loading VTs. The VT cache has been updated from version X to Y"
+                                   # (ohne neue VTs stattdessen: "VTs were up to date. Feed version is …")
+
+# 6. gvmd übernimmt die neuen Daten selbst (kann bei SCAP 10–30 min dauern):
+gb logs -f gvmd | grep -iE 'update|sync'
+# 7. Stand nachher: Feed Status → alle Einträge "Current", neue Versionsnummern
+```
+
+Fragen an den TN: Warum `--no-deps`? (Sonst prüft Compose auch gvmd & Co. und erzeugt sie womöglich neu.) Warum gehen beim Neuerzeugen der Daten-Container keine Scan-Ergebnisse verloren? (Ergebnisse liegen in PostgreSQL im Volume `psql_data_vol`; die Daten-Container füllen nur die Feed-Volumes.)
+
+#### Teil B – mit dem Skript (Alltag)
+
+`material/greenbone/feed-update.sh` macht dieselben Schritte und prüft dabei, ob überhaupt neue Daten da sind, ob der Scanner gerade lädt und ob gvmd noch übernimmt:
+
+```bash
+sudo cp ~/material/greenbone/feed-update.sh /opt/greenbone/
+sudo GMP_PASSWORD='Labor-Greenbone-2026!' bash /opt/greenbone/feed-update.sh
+```
+
+Typische Ausgabe:
+
+```text
+==> Feed-Stand vorher
+    NVT        202612140553
+    SCAP       202612140222
+    ...
+==> 1/5 Neue Feed-Images ziehen
+    neu:      vulnerability-tests
+    aktuell:  scap-data
+    ...
+==> 2/5 Prüfen, ob ospd-openvas gerade VTs lädt
+==> 3/5 Daten-Container neu erzeugen: vulnerability-tests notus-data
+==> 4/5 Scanner neu starten (neue VTs/Notus-Daten)
+==> 5/5 Warten, bis ospd-openvas die VTs geladen hat (einige Minuten)
+    … Finished loading VTs. The VT cache has been updated from version … to …
+==> Feed-Stand nachher
+```
+
+Gibt es nichts Neues, endet das Skript mit „Keine neuen Feed-Daten – nichts zu tun“. Zum Üben erzwingt `FORCE=1` den kompletten Durchlauf:
+
+```bash
+sudo FORCE=1 GMP_PASSWORD='Labor-Greenbone-2026!' bash /opt/greenbone/feed-update.sh
+```
+
+Ohne `GMP_PASSWORD` funktioniert das Skript auch. Es zeigt dann nur keine Versionen an und wartet nicht auf die Übernahme durch gvmd.
+
+#### Teil C – automatisch jede Woche (Bonus)
+
+Vorlagen: `material/greenbone/greenbone-feed-update.service` und `.timer` (Sonntag 03:00). Die Installationsschritte stehen im Kopf der `.timer`-Datei. Danach:
+
+```bash
+systemctl list-timers greenbone-feed-update.timer
+sudo systemctl start greenbone-feed-update.service     # sofort einmal auslösen
+journalctl -u greenbone-feed-update.service -f          # Protokoll
+```
+
+### Software-Update des Stacks
+
+```bash
+cd /opt/greenbone
+sudo curl -f -L -o compose.yaml.neu https://greenbone.github.io/docs/latest/_static/compose.yaml
+diff compose.yaml compose.yaml.neu        # Änderungen lesen!
+sudo mv compose.yaml.neu compose.yaml
+gb pull && gb up -d
+```
+
+Vorher Snapshot bzw. Datenbanksicherung (Tag 6, Hands-on 7).
+
+### Greenbone über die Kommandozeile (GMP)
+
+Der Dienst `gvm-tools` in der Compose-Datei enthält `gvm-cli`. Er spricht über den Unix-Socket von gvmd:
+
+```bash
+GMP='--gmp-username admin --gmp-password Labor-Greenbone-2026!'
+gb run --rm --no-deps gvm-tools gvm-cli $GMP socket --xml '<get_version/>'
+gb run --rm --no-deps gvm-tools gvm-cli $GMP socket --pretty --xml '<get_tasks/>' | grep -E '<name>|<status>|<progress>'
+gb run --rm --no-deps gvm-tools gvm-cli $GMP socket --pretty --xml '<get_feeds/>' | grep -E '<type>|<version>|currently_syncing'
+```
+
+> **Immer `--no-deps`!** Ohne diese Option prüft Compose die Abhängigkeiten von `gvm-tools` (gvmd, ospd-openvas) und kann sie dabei **neu anlegen**. Im Test hat das einen laufenden gvmd ersetzt; er war danach etwa eine Minute nicht erreichbar.
+
+Das Passwort steht hier im Klartext in der Kommandozeile (in `ps` und der History sichtbar). Für Skripte daher `~/.config/gvm-tools.conf` verwenden. Diskussion: Wo sonst landen Passwörter versehentlich?
+
+### Aufräumen (Übersicht behalten!)
+
+```bash
+sudo podman image prune                  # alte Feed-Images nach Updates
+sudo podman system df
+docker image prune                       # VM1
+```
+
+## Abschlussprüfung (praktisch, ca. 60 min, TN arbeitet allein)
+
+Der Trainer setzt VM2 auf den Snapshot `t5-podman` zurück (Podman installiert, kein Greenbone). Wegen der Feed-Ladezeit gibt es alternativ den Snapshot `t6-greenbone-podman`, dann entfallen die Aufgaben 1–3 und werden mündlich erklärt.
+
+| Nr. | Aufgabe | Punkte |
+|---|---|---|
+| 1 | Greenbone-Compose-Datei nach `/opt/greenbone` holen, Podman-Socket und Compose-Provider prüfen, Stack starten | 10 |
+| 2 | Zeigen, welche Container laufen, welche sauber beendet sind und welche ein Problem haben (eine Ausgabe, gefiltert) | 10 |
+| 3 | Admin-Passwort auf einen selbst gewählten Wert setzen | 5 |
+| 4 | Eine Shell im `ospd-openvas`-Container öffnen und nachweisen, dass Port 8080 auf VM1 erreichbar ist | 10 |
+| 5 | Auf VM1 zeigen: die NAT-Regel (DNAT) für Port 8080 und die MASQUERADE-Regel des Zielnetzes | 10 |
+| 6 | Oberfläche per SSH-Tunnel öffnen und den Feed-Status zeigen | 10 |
+| 7 | Ziel (VM1, eigene Portliste) und Aufgabe anlegen, Scan starten | 15 |
+| 8 | Den höchsten Befund benennen und seine Grundlage ohne Ausnutzung nachprüfen | 10 |
+| 9 | Auf VM1 einen neuen Container `pruefung-web` aus `docker.io/library/nginx:1.27-alpine` nur auf `127.0.0.1:8888` veröffentlichen und begründen, warum ihn der Scanner nicht findet | 10 |
+| 10 | Alle Container auf beiden VMs in einer übersichtlichen Tabelle zeigen (Name, Status, Ports) und erklären, wer sie verwaltet (Docker / Podman root / Podman Benutzer) | 10 |
+| 11 | Ein Feed-Update starten (von Hand oder mit `feed-update.sh`), erklären, was dabei passiert, und den Feed-Status vorher/nachher zeigen | 10 |
+| | **Bestanden ab 77 Punkten (70 %)** | **110** |
+
+### Mündliche Prüfungsfragen (Auswahl)
+
+1. Erkläre einem Kollegen in drei Sätzen, was ein Container ist und was er nicht ist.
+2. `docker run -it` vs. `docker exec -it` – wann was?
+3. Ein Container startet nicht. Wie gehst du vor?
+4. Zeichne den Weg eines Scan-Pakets vom `openvas`-Prozess im Container auf VM2 bis zum Apache im Container auf VM1, mit allen NAT-Stellen.
+5. Warum hat der Scanner an Tag 4 die Container-IP 172.30.0.10 nicht erreicht?
+6. Rootless oder rootful für den Scanner – und warum?
+7. Wie hältst du den Feed aktuell, und was ist dabei die Falle? Warum gibt es dafür keinen Knopf in der Oberfläche?
+8. Wann würdest du Kubernetes statt Podman/Compose einsetzen?
+
+### Musterlösung (Trainer)
+
+1. `sudo mkdir -p /opt/greenbone && cd /opt/greenbone && sudo curl -f -L -o compose.yaml https://greenbone.github.io/docs/latest/_static/compose.yaml` · `sudo systemctl enable --now podman.socket` · `sudo podman compose version` (Provider docker-compose) · `gb pull && gb up -d`
+2. `sudo podman ps -a --filter label=com.docker.compose.project=greenbone-community-edition --format 'table {{.Names}}\t{{.Status}}'`, Exit 0 = Einmal-Job, Exit ≠ 0 / unhealthy = Problem, oder `container-uebersicht.sh greenbone`
+3. `gb exec -u gvmd gvmd gvmd --user=admin --new-password='…'`
+4. `sudo podman exec -it <ospd-openvas> bash` → `timeout 3 bash -c '</dev/tcp/192.168.56.10/8080' && echo offen`
+5. `sudo iptables -t nat -L DOCKER -n -v | grep 8080` (DNAT … to:172.30.0.10:80) · `sudo iptables -t nat -L POSTROUTING -n -v | grep 172.30` (MASQUERADE 172.30.0.0/24), alternativ `sudo nft list ruleset | grep -E 'dnat|masquerade'`
+6. `ssh -L 8443:127.0.0.1:443 schulung@192.168.56.20` → `https://127.0.0.1:8443` → Administration → Feed Status
+7. siehe Hands-on 1/2
+8. z. B. Apache-Version: `curl -sI http://192.168.56.10:8080 | grep -i server`, `docker exec ziel-web httpd -v`; Redis: `redis-cli -h 192.168.56.10 ping` → PONG
+9. `docker run -d --name pruefung-web -p 127.0.0.1:8888:80 docker.io/library/nginx:1.27-alpine` – lauscht nur auf Loopback von VM1, es gibt kein DNAT für Pakete an 192.168.56.10:8888
+10. VM1: `docker ps -a --format 'table …'` · VM2: `podman ps -a …` und `sudo podman ps -a …` bzw. `container-uebersicht.sh`
+11. `sudo GMP_PASSWORD='…' bash /opt/greenbone/feed-update.sh` (ggf. `FORCE=1`) oder Teil A von Hand. Erklärung: Feed = Container-Images; pull → Daten-Container neu erzeugen (kopieren in Volumes) → ospd-openvas lädt VTs neu → gvmd übernimmt selbst; nicht während „Loading VTs“ neu starten
+
+## Feedback und Ausblick (15:30)
+
+- Tageslog als persönliches Handbuch durchgehen. Was fehlt noch?
+- Weiterführend:
+  - **Authentifizierte Scans** (SSH-Zugangsdaten für das Ziel → Local Security Checks, viel genauere Ergebnisse)
+  - **Zeitgesteuerte Scans** (Schedules) und **Alerts** (E-Mail bei neuen High-Befunden)
+  - **Image-Scanning** in der Pipeline (z. B. Trivy) als Ergänzung zum Netzwerkscan
+  - **Kubernetes vertiefen** (Ingress, PersistentVolumes, Helm, OpenShift)
+  - Härtung von Containern: rootless, read-only Root-FS, Capabilities reduzieren, signierte Images
+- Teilnahmebestätigung
+
+## Aufräumen nach der Schulung
+
+```bash
+# VM2
+gb down            # Container weg, Daten bleiben
+gb down -v         # ⚠️ inkl. Datenbank und Feed (~10 GB)
+# VM1
+cd ~/ziel && docker compose down --rmi local     # verwundbares Ziel entfernen!
+```
+
+Das verwundbare Ziel **nicht** dauerhaft laufen lassen.
+
+# Spickzettel – Linux · Docker · Podman · Kubernetes · Greenbone
+
+## 1. Linux-Grundbefehle
+
+| Zweck | Befehl |
+|---|---|
+| Wo bin ich / was liegt hier | `pwd`, `ls -la` |
+| Datei lesen / blättern / live | `cat`, `less`, `tail -f` |
+| Suchen in Dateien / nach Dateien | `grep -ri text /pfad`, `find / -name "*.conf"` |
+| Rechte / Besitzer | `chmod 640 datei`, `chown user:gruppe datei` |
+| Pakete | `dnf install/remove/search/provides`, `rpm -qa` |
+| Dienste | `systemctl status/start/stop/restart/enable --now dienst` |
+| Logs | `journalctl -u dienst -f`, `journalctl -p err -b` |
+| Prozesse | `ps aux`, `top`, `kill PID` |
+| Netzwerk | `ip -br addr`, `ip route`, `ss -tulpn`, `ping`, `dig` |
+| Firewall | `firewall-cmd --list-all`, `--permanent --add-port=…`, `--reload` |
+| SELinux | `getenforce`, `ls -Z`, `ausearch -m avc -ts recent` |
+| NAT-/Paketfilter-Regeln | `sudo nft list ruleset`, `sudo iptables -t nat -L -n -v` |
+| Mitschnitt | `sudo tcpdump -ni <if> port 80` |
+| Speicher / RAM / CPU | `df -h`, `free -h`, `nproc` |
+
+## 2. Docker ↔ Podman ↔ Kubernetes
+
+| Aufgabe | Docker | Podman | Kubernetes (kubectl) |
+|---|---|---|---|
+| laufende Container | `docker ps` | `podman ps` (`sudo podman ps` für root!) | `kubectl get pods` |
+| alle, auch gestoppte | `docker ps -a` | `podman ps -a` | – |
+| alles im System | `docker ps -a` | `podman ps -a --pod` | `kubectl get pods -A -o wide` |
+| starten | `docker run -d --name x -p 8080:80 img` | `podman run -d --name x -p 8080:80 img` | `kubectl run x --image=img` / `kubectl apply -f x.yaml` |
+| **Shell im laufenden Container** | `docker exec -it x bash` (oder `sh`) | `podman exec -it x bash` | `kubectl exec -it x -- bash` (`-c container`) |
+| als root in den Container | `docker exec -it -u root x bash` | `podman exec -it -u root x bash` | (securityContext) |
+| neuer Container mit Shell | `docker run -it --rm img bash` | `podman run -it --rm img bash` | `kubectl run t -it --rm --image=img -- sh` |
+| Logs | `docker logs -f --tail 50 x` | `podman logs -f x` | `kubectl logs -f x` (`--previous`) |
+| Details | `docker inspect x` | `podman inspect x` | `kubectl describe pod x` |
+| stoppen / löschen | `docker stop x` / `docker rm -f x` | `podman stop x` / `podman rm -f x` | `kubectl delete pod x` |
+| Dateien kopieren | `docker cp x:/pfad .` | `podman cp x:/pfad .` | `kubectl cp x:/pfad .` |
+| Ressourcen live | `docker stats` | `podman stats` | `kubectl top pods` |
+| Image bauen | `docker build -t name:tag .` | `podman build -t name:tag .` | (Image extern bauen) |
+| Images | `docker images` | `podman images` | – |
+| Netze | `docker network ls/inspect` | `podman network ls/inspect` | `kubectl get svc,endpoints` |
+| Volumes | `docker volume ls` | `podman volume ls` (`export`/`import`) | `kubectl get pvc` |
+| Ports eines Containers | `docker port x` | `podman port x` | `kubectl get svc` |
+| Ereignisse | `docker events` | `podman events` | `kubectl get events --sort-by=.lastTimestamp` |
+| Platzbedarf / Aufräumen | `docker system df` / `prune` | `podman system df` / `prune` | – |
+| Compose | `docker compose up -d / ps / logs / exec / down` | `podman compose …` | – |
+| Kubernetes-YAML | – | `podman kube generate/play/down` | `kubectl apply/delete -f` |
+| Autostart | `--restart unless-stopped` | Quadlet `.container` + `systemctl` | Deployment |
+
+**Keine bash im Container?** → `sh`, `/bin/sh`, `ash` probieren. Keine Shell überhaupt → `logs`, `inspect`, `cp` oder Debug-Container: `docker run -it --rm --network container:x --pid container:x nicolaka/netshoot`.
+
+## 3. Den Überblick behalten
+
+```bash
+# Tabellen mit genau den Spalten, die man braucht
+docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
+podman ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}\t{{.PodName}}'
+
+# Filtern
+docker ps -a --filter status=exited
+docker ps --filter name=greenbone
+docker ps --filter label=com.docker.compose.project=greenbone-community-edition
+docker ps --filter health=unhealthy
+
+# Compose-Projekte
+docker compose ls ;  docker compose -p <projekt> ps
+
+# Container je Projekt zählen
+docker ps -a --format '{{.Label "com.docker.compose.project"}}' | sort | uniq -c
+
+# Alles auf einen Blick (Docker + Podman rootless + rootful + k8s)
+bash ~/material/scripts/container-uebersicht.sh [namensfilter]
+```
+
+Regeln:
+1. **Sprechende Namen** (`--name`, Compose-Projektnamen), keine Zufallsnamen.
+2. **Labels** setzen (`kurs.rolle=scan-ziel`) und danach filtern.
+3. Pro Anwendung **ein Compose-Projekt** bzw. ein Pod.
+4. Bei Podman immer fragen: **root oder Benutzer?**
+5. Einmal-Container (Exit 0) von Fehlern (Exit ≠ 0) unterscheiden.
+6. Grafisch: **Cockpit** (`https://<host>:9090` → Podman containers).
+7. Regelmäßig `system df` und `prune` – aber **Volumes nur bewusst löschen**.
+
+## 4. Netzwerk und NAT
+
+| Begriff | Bedeutung | Nachweis |
+|---|---|---|
+| Bridge `docker0` / `br-…` / `podman0` | virtueller Switch für Container | `ip -br addr`, `bridge link` |
+| veth | virtuelles Kabel Container ↔ Bridge | `ip link` |
+| MASQUERADE (SNAT) | Container → außen: Absender wird Host-IP | `iptables -t nat -L POSTROUTING -n -v` |
+| DNAT | Host-Port → Container-Port (`-p 8080:80`) | `iptables -t nat -L DOCKER -n -v`, `nft list ruleset` |
+| `-p 127.0.0.1:9392:9392` | nur lokal erreichbar | `ss -tlnp` |
+| Container-DNS | nur in eigenen Netzen, `127.0.0.11` (Docker) / aardvark-dns (Podman) | `cat /etc/resolv.conf` im Container |
+| `localhost` im Container | **der Container selbst** | – |
+| Netz-Isolation | Container in verschiedenen Netzen erreichen sich nicht | `docker network connect` als Ausweg |
+| firewalld + Docker | veröffentlichte Ports umgehen firewalld | `DOCKER-USER`-Kette, an 127.0.0.1 binden |
+| rootless Podman | pasta, keine Ports < 1024, eingeschränkte Raw-Sockets | `podman info` |
+
+SSH-Tunnel zur Greenbone-Oberfläche (nginx lauscht auf 127.0.0.1:443, Port 9392 leitet nur dorthin um): `ssh -L 8443:127.0.0.1:443 schulung@<vm>` → Browser `https://127.0.0.1:8443`
+
+## 5. Greenbone Community Edition
+
+```bash
+# Alias (Docker)
+alias gb='docker compose -p greenbone-community-edition -f ~/greenbone-docker/compose.yaml'
+# Alias (Podman, rootful)
+alias gb='sudo docker compose -p greenbone-community-edition -f /opt/greenbone/compose.yaml'
+#   (docker-compose-Plugin spricht über DOCKER_HOST mit dem Podman-Socket, siehe Tag 6)
+
+gb pull                     # Images/Feed holen
+gb up -d                    # starten
+gb ps                       # Status
+gb logs -f ospd-openvas     # auf "Finished loading VTs" warten
+gb logs -f gvmd             # Feed-Übernahme in die Datenbank
+gb exec -u gvmd gvmd gvmd --user=admin --new-password='…'   # Admin-Passwort
+gb exec -u gvmd gvmd gvmd --get-users                         # Benutzer anzeigen
+gb stop / gb start          # anhalten / fortsetzen
+gb down                     # Container weg, Daten bleiben
+gb down -v                  # ⚠️ ALLES weg inkl. Datenbank und Feed
+```
+
+**Feed-Update** (kein Knopf in der Oberfläche!):
+
+```bash
+sudo GMP_PASSWORD='…' bash /opt/greenbone/feed-update.sh        # empfohlen, prüft alles selbst
+# von Hand:
+DATA="vulnerability-tests notus-data scap-data cert-bund-data dfn-cert-data data-objects report-formats gpg-data"
+gb pull $DATA && gb up -d --no-deps $DATA
+gb logs ospd-openvas | grep -E 'Loading VTs|Finished loading VTs' | tail -1   # muss "Finished" sein
+gb restart ospd-openvas openvasd                                 # lädt neue VTs; gvmd übernimmt danach selbst
+```
+
+`gvm-tools` immer mit `gb run --rm --no-deps gvm-tools …` starten.
+
+Weboberfläche: **Administration → Feed Status** (alles „Current“?) · **Configuration → Targets / Port Lists / Scan Configs** · **Scans → Tasks / Reports / Results**
+
+## 6. Fehlersuche-Reihenfolge
+
+1. `ps -a` – läuft der Container? Exit-Code?
+2. `logs` – was sagt der Prozess?
+3. `inspect` / `describe` – Konfiguration, Mounts, Netz, Events
+4. `exec -it … sh` – von innen nachsehen (`/dev/tcp`, `cat`, `env`)
+5. Host: `ss -tlnp`, `nft list ruleset`, `firewall-cmd --list-all`, `ausearch -m avc`, `journalctl`
+6. Ressourcen: `stats`, `free -h`, `df -h` (OOM? Platte voll?)
+
+# Lösungen (für den Trainer)
+
+## Tag 1
+
+**Aufgabe 4.1:** `grep -E '9392|443/tcp' /etc/services`
+
+**Aufgabe 6.1:**
+```bash
+sudo dnf -y install httpd
+sudo systemctl enable --now httpd
+curl http://localhost
+sudo systemctl disable --now httpd
+```
+
+**Aufgabe 7.1:** `ip route get 8.8.8.8` zeigt die NAT-Schnittstelle (die mit dem Default-Gateway). Die Host-Only-Karte hat kein Gateway und ist nur für 192.168.56.0/24 zuständig.
+
+**Kontrollfragen**
+1. `>` überschreibt die Datei, `>>` hängt an.
+2. Besitzer: lesen+schreiben, Gruppe: lesen, andere: nichts.
+3. `sudo ss -tlnp | grep ':22 '`
+4. `sudo systemctl enable --now <dienst>`
+5. `journalctl -u <dienst>` bzw. `systemctl status <dienst>`
+6. Der Router (Hypervisor) ersetzt die private Absenderadresse der VM durch seine eigene. Antworten kommen an den Router, der sie anhand seiner Tabelle an die VM zurückgibt.
+7. SELinux ist eine zweite Verteidigungslinie. Ohne SELinux kann ein kompromittierter Dienst (oder Container) alles, was sein Benutzer darf. Fehler lassen sich fast immer mit richtigen Labels (`:Z`, `chcon`, `semanage`) beheben.
+
+## Tag 2
+
+**Aufgabe 2.1:** Fehler `Bind for 0.0.0.0:8081 failed: port is already allocated`. Ein Host-Port kann nur einmal vergeben werden; der Container wird erzeugt, aber nicht gestartet (in `docker ps -a` als „Created“ sichtbar).
+
+**Aufgabe 3.1:** Nein. Die Änderung lag in der beschreibbaren Schicht des Containers, die mit `docker rm` gelöscht wird. Lösung: Volume / Bind-Mount oder Änderung ins Image (Dockerfile).
+
+**Aufgabe 4.1:** Nur die Schritte ab `COPY index.html` werden neu gebaut. `FROM` und alle Schritte davor kommen aus dem Cache. Deshalb gehören selten geänderte Schritte nach oben ins Dockerfile.
+
+**Aufgabe 7.1:**
+```bash
+cd ~/uebung/tag2/compose-demo && docker compose up -d
+docker compose exec cache redis-cli set kurs docker
+docker compose down            # ohne -v
+docker compose up -d
+docker compose exec cache redis-cli get kurs     # "docker"
+docker ps -a --filter label=kurs.tag=2 --format 'table {{.Names}}\t{{.Status}}'
+```
+
+**Kontrollfragen**
+1. Image = unveränderliche Vorlage, Container = laufende Instanz mit beschreibbarer Schicht.
+2. Die beschreibbare Schicht gehört zum Container. Abhilfe: Volumes.
+3. `sh` versuchen. Gibt es keine Shell: `logs`, `inspect`, `cp`, Debug-Container mit `--network/--pid container:x`.
+4. `run -it` erzeugt einen neuen Container, `exec -it` betritt einen laufenden.
+5. Host-Port 8080 wird auf Container-Port 80 weitergeleitet (DNAT).
+6. SELinux erlaubt `container_t` nur Zugriff auf `container_file_t`. `:Z` setzt das Label um.
+7. `docker compose ls`, Label `com.docker.compose.project`, Containername `<projekt>-<dienst>-<n>`.
+8. Wer den Docker-Socket nutzen darf, kann Container mit `-v /:/host --privileged` starten und damit root auf dem Host werden.
+
+## Tag 3
+
+**Aufgabe 3.1:** Neue Pods hängen in `ErrImagePull`/`ImagePullBackOff`. Das Deployment ersetzt alte Pods erst, wenn neue bereit sind (`maxUnavailable`), daher laufen die alten weiter. `kubectl rollout undo deployment/web`.
+
+**Fehlersuche-Parcours (06-kaputt.yaml)**
+
+| Pod | Symptom | Ursache | Korrektur |
+|---|---|---|---|
+| kaputt-1 | `ImagePullBackOff` | Tippfehler `ngnix` | `docker.io/library/nginx:1.27` |
+| kaputt-2 | `CrashLoopBackOff`, `kubectl logs --previous` zeigt die Meldung | Programm beendet sich mit Exit 1 | Befehl korrigieren, z. B. `sleep infinity` |
+| kaputt-3 | `OOMKilled` in `describe` (Last State) | 200 MB Belegung bei 64 Mi Limit | Limit auf `256Mi` erhöhen oder Programm reparieren |
+
+Vorgehen: `kubectl delete pod --all -n parcours`, YAML korrigieren, `kubectl apply -f 06-kaputt.yaml`.
+
+**Kontrollfragen**
+1. Ein Pod ist eine Hülle für 1..n Container mit gemeinsamer IP und gemeinsamen Volumes; er ist die kleinste Einheit, die Kubernetes plant.
+2. Der ReplicaSet-Controller stellt fest, dass Ist (2) ≠ Soll (3), und erzeugt sofort einen neuen Pod.
+3. `kubectl exec -it duo -c helfer -- sh`
+4. Pod-IPs ändern sich bei jedem Neustart. Ein Service bietet einen stabilen Namen und eine stabile IP und verteilt die Last.
+5. ClusterIP ist nur im Cluster erreichbar. NodePort öffnet zusätzlich einen Port (30000–32767) auf jedem Node für Zugriffe von außen.
+6. k3s nutzt ein eigenes containerd, nicht dockerd. Ansehen mit `sudo k3s crictl ps`.
+7. `kubectl describe pod x` (Events), `kubectl logs x [--previous]`, `kubectl get events`.
+
+## Tag 4
+
+**Aufgabe 2.1 (Beispiel):** `eth0 172.17.0.2/16` (bridge), `eth1 172.18.0.2/16` (labnetz), Default-Gateway über das zuerst verbundene Netz, DNS `127.0.0.11`.
+
+**Aufgabe 4.1:** In `compose.yaml` unter `networks: zielnetz: ipv4_address` und das Subnetz unter `ipam`. Eine IP außerhalb des Subnetzes führt beim Start zu einem Fehler („no configured subnet contains IP address“ o. Ä.).
+
+**Aufgabe 4.2:** Das Image basiert auf Debian, `bash` ist vorhanden. Konfiguration: `/usr/local/apache2/conf/httpd.conf`, `grep -n ServerTokens /usr/local/apache2/conf/httpd.conf`.
+
+**Kontrollfragen**
+1. MASQUERADE ändert die **Absender**adresse (ausgehend, Container → außen). DNAT ändert die **Ziel**adresse (eingehend, Host-Port → Container).
+2. DNAT erfolgt in PREROUTING, danach läuft das Paket durch FORWARD (Docker-Regeln), nicht durch INPUT (firewalld-Zone). Abhilfe: an `127.0.0.1` oder eine bestimmte IP binden, Regeln in `DOCKER-USER`.
+3. `docker network connect B containerA`, beide Dienste in dasselbe Netz legen oder über veröffentlichte Ports / die Host-IP gehen.
+4. Jeder Container hat einen eigenen Netz-Namespace mit eigenem `lo`.
+5. Die IP des Docker-Hosts (MASQUERADE), hier 192.168.56.10 bzw. bei VM2 192.168.56.20.
+6. `docker compose … exec -u gvmd gvmd gvmd --user=admin --new-password=…`: im Dienst `gvmd` als Linux-Benutzer `gvmd` das Programm `gvmd` mit den Optionen ausführen.
+7. Es sind Einmal-Aufgaben (Feed kopieren, Konfiguration erzeugen, Datenbank migrieren), die nach Erfolg mit 0 enden.
+
+## Tag 5
+
+**Abschlussübung**
+```bash
+cd ~/material/ziel/web
+podman build -t localhost/lab-ziel-web:test .
+podman run -d --name ziel-test -p 8180:80 localhost/lab-ziel-web:test
+podman exec -it ziel-test bash -c 'httpd -v'
+podman ps --format 'table {{.Names}}\t{{.Image}}\t{{.Ports}}'
+podman rm -f ziel-test ; podman rmi localhost/lab-ziel-web:test
+```
+
+**Kontrollfragen**
+1. Kein Daemon, rootless als Standard, Pods, systemd/Quadlet, `kube play`, von Red Hat unterstützt.
+2. „Hast du ihn mit `sudo` gestartet oder ohne?“ und „Als welcher Benutzer?“
+3. Ports < 1024 sind privilegiert (`net.ipv4.ip_unprivileged_port_start=1024`); ein normaler Benutzer darf sie nicht binden.
+4. Ein kleiner Platzhalter-Container (`pause`), der die gemeinsamen Namespaces des Pods hält, damit die anderen Container unabhängig neu starten können.
+5. Quadlet-Datei `.container` in `~/.config/containers/systemd/` bzw. `/etc/containers/systemd/`, `systemctl daemon-reload`, `[Install] WantedBy=…`, bei Benutzerdiensten `loginctl enable-linger`.
+6. Der Scanner braucht Raw-Sockets/Capabilities und Port 443. Netzwerkverhalten und Ergebnisse sind über eine echte Bridge mit NAT verlässlicher als über die pasta-Schicht im Benutzerraum.
+
+## Tag 6 und Tag 7
+
+Siehe die Erwartungswerte direkt in den Tagesdateien (Abschnitte „Erwartetes Ergebnis“) sowie die Musterlösung der Abschlussprüfung in „Tag 7 – Schwachstellenscan, Auswertung, Behebung, Betrieb und Abschluss“, Anhang.
+
+# Anhang: Begleitmaterial
+
+Alle Dateien gibt es auch als Download im Repository: https://github.com/TheBeast85/schulung-container-greenbone/tree/main/material
+
+## Übersicht der Dateien
+
+Auf die VMs kopieren (vom Arbeitsplatz aus, im Ordner der Schulung):
+
+```bash
+scp -r material schulung@192.168.56.10:~/     # VM1, Tag 2
+scp -r material schulung@192.168.56.20:~/     # VM2, Tag 5
+```
+
+| Pfad | Tag | Inhalt |
+|---|---|---|
+| `compose-demo/` | 2, 5 | nginx + redis + Werkzeug-Container, Compose-Grundlagen |
+| `k8s/01…06-*.yaml` | 3, 5 | Pod, Zwei-Container-Pod, Deployment, Services, ConfigMap/Secret, Fehlersuche-Parcours |
+| `ziel/` | 4, 7 | **absichtlich veraltetes Scan-Ziel** (Apache 2.4.49, Redis 5 ohne Passwort) + `compose.patch.yaml` für den Re-Scan |
+| `podman/kursweb.container` | 5 | Quadlet-Beispiel (systemd-Autostart) |
+| `greenbone/gb-status.sh` | 6, 7 | Kurzstatus des Greenbone-Stacks (Docker oder Podman) |
+| `greenbone/feed-update.sh` | 7 | Feed-Update mit Schutzprüfungen (lädt Scanner gerade? übernimmt gvmd noch?) |
+| `greenbone/greenbone-feed-update.service/.timer` | 7 | Bonus: wöchentliches automatisches Feed-Update |
+| `greenbone/greenbone-compose.service` | 6 | Bonus: Stack als systemd-Dienst |
+| `scripts/container-uebersicht.sh` | ab 2 | Überblick über alle Container (Docker, Podman root + Benutzer, Kubernetes) |
+
+⚠️ `ziel/` nur im isolierten Labornetz betreiben und nach der Schulung entfernen.
+
+**Getestet (Dez. 2026):**
+- Ziel-Container und Patch-Override mit Docker 29 / Compose 5
+- Greenbone-Compose (gvmd 26.46.0) auf Rocky Linux 9.9 mit Podman 5.8.2, rootful, Provider `docker-compose-plugin` 5.8.1 über `podman.socket`: Stack startet vollständig, VTs geladen, GMP erreichbar
+- podman-compose 1.5.0: Fehler beim Start von gvmd (Volume-Rechte), siehe Tag 6, Hands-on 3
+
+## material/ziel/compose.yaml
+
+```yaml
+# Scan-Ziel für die Schulung (Tag 4) – läuft auf VM1 lab-docker
+# ACHTUNG: absichtlich verwundbar. Nur im isolierten Labornetz 192.168.56.0/24 betreiben!
+name: ziel
+services:
+  web:
+    build:
+      context: ./web
+      args:
+        HTTPD_VERSION: "2.4.49"      # Tag 7: auf eine aktuelle 2.4er-Version ändern -> Re-Scan
+    image: localhost/lab-ziel-web:2.4.49
+    container_name: ziel-web
+    restart: unless-stopped
+    ports:
+      - "8080:80"                    # Host-Port 8080 -> Container-Port 80 (DNAT)
+    networks:
+      zielnetz:
+        ipv4_address: 172.30.0.10
+    labels:
+      kurs.rolle: scan-ziel
+
+  redis:
+    # Redis 5 ohne Passwort und ohne protected-mode: klassischer Befund in Scans
+    image: docker.io/library/redis:5.0.14
+    container_name: ziel-redis
+    restart: unless-stopped
+    command: ["redis-server", "--protected-mode", "no"]
+    ports:
+      - "6379:6379"
+    networks:
+      zielnetz:
+        ipv4_address: 172.30.0.11
+    labels:
+      kurs.rolle: scan-ziel
+
+networks:
+  zielnetz:
+    name: zielnetz
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+          gateway: 172.30.0.1
+```
+
+## material/ziel/compose.patch.yaml
+
+```yaml
+# Tag 7: "Patch" für das Scan-Ziel – als Override über compose.yaml legen:
+#   docker compose -f compose.yaml -f compose.patch.yaml up -d --build
+# Zurück zum verwundbaren Stand:
+#   docker compose -f compose.yaml up -d --build --force-recreate
+services:
+  web:
+    build:
+      args:
+        HTTPD_VERSION: "2.4"          # aktuelle 2.4.x-Version
+        SERVER_TOKENS: "Prod"         # nur noch "Server: Apache"
+        SERVER_SIGNATURE: "Off"
+    image: localhost/lab-ziel-web:2.4-gepatcht
+
+  redis:
+    image: docker.io/library/redis:7.4
+    # Passwort verlangen, protected-mode wieder an
+    command: ["redis-server", "--requirepass", "Labor-Redis-2026!", "--protected-mode", "yes"]
+```
+
+## material/ziel/web/Dockerfile
+
+```text
+# ABSICHTLICH VERALTETES SCHULUNGSZIEL – NUR IM ISOLIERTEN LABORNETZ BETREIBEN!
+# Apache httpd 2.4.49 enthält bekannte Schwachstellen (u. a. CVE-2021-41773, CVE-2021-42013).
+# Greenbone erkennt die Version und meldet die zugehörigen CVEs.
+ARG HTTPD_VERSION=2.4.49
+FROM docker.io/library/httpd:${HTTPD_VERSION}
+
+LABEL kurs.rolle="scan-ziel" kurs.warnung="absichtlich veraltet"
+
+# Fehlkonfiguration: Server verrät exakte Version (Information Disclosure, eigener Befund im Scan)
+# Behebung an Tag 7: SERVER_TOKENS=Prod, SERVER_SIGNATURE=Off
+ARG SERVER_TOKENS=Full
+ARG SERVER_SIGNATURE=On
+RUN echo "ServerTokens ${SERVER_TOKENS}"       >> /usr/local/apache2/conf/httpd.conf \
+ && echo "ServerSignature ${SERVER_SIGNATURE}" >> /usr/local/apache2/conf/httpd.conf
+
+COPY index.html /usr/local/apache2/htdocs/index.html
+```
+
+## material/ziel/web/index.html
+
+```xml
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Labor-Ziel</title></head>
+<body>
+<h1>Schulungs-Scan-Ziel</h1>
+<p>Dieser Webserver ist absichtlich verwundbar und darf nur im isolierten Labornetz laufen.</p>
+</body></html>
+```
+
+## material/compose-demo/compose.yaml
+
+```yaml
+name: demo
+services:
+  web:
+    image: docker.io/library/nginx:1.27-alpine
+    ports:
+      - "8090:80"
+    volumes:
+      - ./html:/usr/share/nginx/html:ro,Z
+    depends_on:
+      - cache
+    labels:
+      kurs.tag: "2"
+  cache:
+    image: docker.io/library/redis:7-alpine
+    volumes:
+      - redisdaten:/data
+    labels:
+      kurs.tag: "2"
+  werkzeug:
+    image: docker.io/library/alpine:3.20
+    command: ["sleep", "infinity"]
+volumes:
+  redisdaten:
+```
+
+## material/k8s/01-pod.yaml
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: werkzeug
+  labels:
+    app: werkzeug
+spec:
+  containers:
+    - name: shell
+      image: docker.io/library/alpine:3.20
+      command: ["sleep", "infinity"]
+```
+
+## material/k8s/02-pod-zwei-container.yaml
+
+```yaml
+# Zwei Container in einem Pod teilen sich Netzwerk-Namespace (IP, localhost)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: duo
+  labels:
+    app: duo
+spec:
+  containers:
+    - name: web
+      image: docker.io/library/nginx:1.27-alpine
+      ports:
+        - containerPort: 80
+    - name: helfer
+      image: docker.io/library/alpine:3.20
+      command: ["sleep", "infinity"]
+```
+
+## material/k8s/03-deployment.yaml
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  labels: { app: web }
+spec:
+  replicas: 3
+  selector:
+    matchLabels: { app: web }
+  template:
+    metadata:
+      labels: { app: web }
+    spec:
+      containers:
+        - name: nginx
+          image: docker.io/library/nginx:1.26
+          ports:
+            - containerPort: 80
+          resources:
+            requests: { cpu: 50m, memory: 32Mi }
+            limits:   { cpu: 200m, memory: 128Mi }
+          readinessProbe:
+            httpGet: { path: /, port: 80 }
+```
+
+## material/k8s/04-service.yaml
+
+```yaml
+# Interner Service (nur im Cluster erreichbar)
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-intern
+spec:
+  type: ClusterIP
+  selector: { app: web }
+  ports:
+    - port: 80
+      targetPort: 80
+---
+# Von außen erreichbar über <Node-IP>:30080 (DNAT auf einen der Pods)
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-extern
+spec:
+  type: NodePort
+  selector: { app: web }
+  ports:
+    - port: 80
+      targetPort: 80
+      nodePort: 30080
+```
+
+## material/k8s/05-configmap-secret.yaml
+
+```yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: lab-config
+data:
+  BEGRUESSUNG: "Hallo aus der ConfigMap"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: lab-secret
+type: Opaque
+stringData:
+  passwort: "Labor-Passwort-123"
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: konfig-demo
+spec:
+  containers:
+    - name: shell
+      image: docker.io/library/alpine:3.20
+      command: ["sleep", "infinity"]
+      envFrom:
+        - configMapRef:
+            name: lab-config
+      volumeMounts:
+        - name: geheim
+          mountPath: /etc/geheim
+          readOnly: true
+  volumes:
+    - name: geheim
+      secret:
+        secretName: lab-secret
+```
+
+## material/k8s/06-kaputt.yaml
+
+```yaml
+# Fehlersuche-Parcours: drei absichtlich fehlerhafte Pods.
+# Aufgabe: Ursache finden, Datei korrigieren, erneut "kubectl apply -f 06-kaputt.yaml"
+# (Pods vorher löschen: kubectl delete pod --all -n parcours)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: parcours
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: kaputt-1
+  namespace: parcours
+spec:
+  containers:
+    - name: web
+      image: docker.io/library/ngnix:1.27
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: kaputt-2
+  namespace: parcours
+spec:
+  containers:
+    - name: app
+      image: docker.io/library/alpine:3.20
+      command: ["sh", "-c", "echo 'Konfiguration /etc/app.conf fehlt'; exit 1"]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: kaputt-3
+  namespace: parcours
+spec:
+  containers:
+    - name: fresser
+      image: docker.io/library/python:3.12-alpine
+      command: ["python", "-c", "x = bytearray(200*1024*1024); import time; time.sleep(3600)"]
+      resources:
+        limits:
+          memory: 64Mi
+```
+
+## material/podman/kursweb.container
+
+```text
+# Quadlet-Datei: nach ~/.config/containers/systemd/ (rootless) bzw.
+# /etc/containers/systemd/ (rootful) kopieren, dann: systemctl [--user] daemon-reload
+[Unit]
+Description=Kurs-Webserver per Quadlet
+
+[Container]
+ContainerName=kursweb
+Image=docker.io/library/nginx:1.27-alpine
+PublishPort=8086:80
+Label=kurs.tag=5
+AutoUpdate=registry
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target
+```
+
+## material/greenbone/feed-update.sh
+
+```bash
+#!/usr/bin/env bash
+# feed-update.sh – Greenbone-Community-Feed aktualisieren (Podman rootful oder Docker)
+#
+# Aufruf:  sudo GMP_PASSWORD='…' bash feed-update.sh [podman|docker] [compose-datei]
+#   Standard: podman, /opt/greenbone/compose.yaml
+#   GMP_PASSWORD (optional): Admin-Passwort. Dann zeigt das Skript die Feed-Versionen
+#   vorher/nachher und wartet, bis gvmd alle Feeds übernommen hat.
+#   FORCE=1: Daten-Container auch dann neu starten, wenn es keine neuen Images gibt.
+#
+# Ablauf:
+#   1. Daten-Images neu ziehen (der Feed wird als Container-Images ausgeliefert)
+#   2. Warten, falls ospd-openvas gerade VTs lädt (sonst beginnt das Laden von vorn)
+#   3. Geänderte Daten-Container neu erzeugen -> sie kopieren den Feed in die Volumes
+#   4. ospd-openvas und openvasd neu starten, wenn sich VTs/Notus geändert haben
+#   5. Auf "Finished loading VTs" warten; gvmd übernimmt die Daten danach selbst
+
+set -uo pipefail
+
+ENGINE="${1:-podman}"
+FILE="${2:-/opt/greenbone/compose.yaml}"
+P=greenbone-community-edition
+DATA=(vulnerability-tests notus-data scap-data cert-bund-data dfn-cert-data data-objects report-formats gpg-data)
+
+schritt() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
+info()    { printf '    %s\n' "$*"; }
+fehler()  { printf '\033[31mFEHLER: %s\033[0m\n' "$*" >&2; exit 1; }
+
+compose() { "$ENGINE" compose -p "$P" -f "$FILE" "$@" 2> >(grep -v -e 'Executing external compose provider' -e '^\s*$' >&2); }
+cid()     { compose ps -a -q "$1" 2>/dev/null | head -1; }
+strip()   { sed 's/^sha256://'; }
+ctr_img() { "$ENGINE" inspect --format '{{.Image}}' "$1" 2>/dev/null | strip; }            # Image-ID des Containers
+ctr_ref() { "$ENGINE" inspect --format '{{.Config.Image}}' "$1" 2>/dev/null; }             # Image-Name des Containers
+img_id()  { "$ENGINE" image inspect --format '{{.Id}}' "$1" 2>/dev/null | strip; }         # aktuelle ID zu einem Namen
+
+gmp() {   # gmp '<get_feeds/>'
+  [[ -n "${GMP_PASSWORD:-}" ]] || return 1
+  compose run --rm --no-deps -T gvm-tools gvm-cli --gmp-username "${GMP_USER:-admin}" \
+    --gmp-password "$GMP_PASSWORD" socket --xml "$1" 2>/dev/null
+}
+
+feeds_anzeigen() {
+  local xml
+  xml=$(gmp '<get_feeds/>') || { info "(GMP_PASSWORD nicht gesetzt – Feed-Versionen siehe Oberfläche: Administration → Feed Status)"; return; }
+  echo "$xml" | sed 's/<feed>/\n<feed>/g' | grep '^<feed>' | while read -r f; do
+    typ=$(grep -oE '<type>[^<]+' <<<"$f" | cut -d'>' -f2)
+    ver=$(grep -oE '<version>[^<]+' <<<"$f" | cut -d'>' -f2)
+    sync=$(grep -q '<currently_syncing>' <<<"$f" && echo "  (wird gerade übernommen)")
+    printf '    %-10s %s%s\n' "$typ" "$ver" "$sync"
+  done
+}
+
+feeds_syncen() { gmp '<get_feeds/>' | grep -q '<currently_syncing>'; }
+
+ospd_laedt() {   # true, wenn die letzte Lade-Meldung "Loading VTs" ist
+  local c; c=$(cid ospd-openvas); [[ -n "$c" ]] || return 1
+  "$ENGINE" logs "$c" 2>&1 | grep -E 'Loading VTs|Finished loading VTs|VTs were up to date' | tail -1 | grep -q 'Loading VTs'
+}
+
+warte() {   # warte <max-sekunden> <beschreibung> <bedingung …>  (wartet, solange Bedingung wahr)
+  local max=$1 text=$2; shift 2
+  local t=0
+  while "$@"; do
+    (( t >= max )) && fehler "Zeitüberschreitung: $text"
+    (( t % 60 == 0 )) && info "warte: $text … (${t}s)"
+    sleep 10; t=$((t + 10))
+  done
+}
+
+# --- Vorprüfungen ---------------------------------------------------------------
+[[ "$ENGINE" == podman && $EUID -ne 0 ]] && fehler "Der Stack läuft rootful – bitte mit sudo starten."
+[[ -f "$FILE" ]] || fehler "Compose-Datei $FILE nicht gefunden."
+[[ -n "$(compose ps -q gvmd 2>/dev/null)" && -n "$(compose ps -q ospd-openvas 2>/dev/null)" ]] || fehler "Stack läuft nicht (gvmd/ospd-openvas fehlen). Erst: $ENGINE compose … up -d"
+
+schritt "Feed-Stand vorher"
+feeds_anzeigen
+
+# --- 1. Images ziehen -----------------------------------------------------------
+schritt "1/5 Neue Feed-Images ziehen"
+declare -A ALT REF
+for s in "${DATA[@]}"; do
+  c=$(cid "$s"); ALT[$s]=$(ctr_img "$c"); REF[$s]=$(ctr_ref "$c")
+done
+compose pull --quiet "${DATA[@]}" 2>/dev/null || fehler "Pull fehlgeschlagen (Internet/Proxy/Registry prüfen) – einfach erneut starten."
+
+GEAENDERT=()
+for s in "${DATA[@]}"; do
+  neu=$(img_id "${REF[$s]}")
+  if [[ -z "${ALT[$s]}" || "$neu" != "${ALT[$s]}" ]]; then
+    GEAENDERT+=("$s"); info "neu:      $s"
+  else
+    info "aktuell:  $s"
+  fi
+done
+
+if [[ ${#GEAENDERT[@]} -eq 0 && "${FORCE:-0}" != 1 ]]; then
+  schritt "Keine neuen Feed-Daten – nichts zu tun (FORCE=1 erzwingt den Neustart)."
+  exit 0
+fi
+[[ "${FORCE:-0}" == 1 ]] && GEAENDERT=("${DATA[@]}")
+
+# --- 2. Nicht in einen laufenden Ladevorgang hinein starten ----------------------
+schritt "2/5 Prüfen, ob ospd-openvas gerade VTs lädt"
+warte 3600 "ospd-openvas lädt noch VTs" ospd_laedt
+if [[ -n "${GMP_PASSWORD:-}" ]]; then
+  warte 3600 "gvmd übernimmt noch einen Feed" feeds_syncen
+fi
+info "frei"
+
+# --- 3. Daten-Container neu erzeugen --------------------------------------------
+schritt "3/5 Daten-Container neu erzeugen: ${GEAENDERT[*]}"
+compose up -d --no-deps --force-recreate "${GEAENDERT[@]}" || fehler "up fehlgeschlagen"
+for s in "${GEAENDERT[@]}"; do
+  [[ "$s" == gpg-data ]] && continue          # Einmal-Job ohne Healthcheck
+  c=$(cid "$s")
+  warte 900 "$s kopiert Daten" bash -c "[[ \"\$($ENGINE inspect --format '{{.State.Health.Status}}' $c 2>/dev/null)\" != healthy ]]"
+  info "$s: healthy"
+done
+
+# --- 4. Scanner neu starten, wenn VTs/Notus neu sind ----------------------------
+if printf '%s\n' "${GEAENDERT[@]}" | grep -qxE 'vulnerability-tests|notus-data|gpg-data'; then
+  schritt "4/5 Scanner neu starten (neue VTs/Notus-Daten)"
+  START=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  compose restart ospd-openvas openvasd
+  schritt "5/5 Warten, bis ospd-openvas die VTs geladen hat (einige Minuten)"
+  c=$(cid ospd-openvas)
+  warte 3600 "Laden der VTs" bash -c "! $ENGINE logs --since $START $c 2>&1 | grep -qE 'Finished loading VTs|VTs were up to date'"
+  "$ENGINE" logs --since "$START" "$c" 2>&1 | grep -E 'Finished loading VTs|VTs were up to date' | tail -1 | sed 's/^/    /'
+else
+  schritt "4/5 Scanner-Neustart nicht nötig (nur SCAP/CERT/Datenobjekte geändert)"
+  schritt "5/5 –"
+fi
+
+# --- Abschluss ------------------------------------------------------------------
+if [[ -n "${GMP_PASSWORD:-}" ]]; then
+  schritt "Warten, bis gvmd alle Feeds übernommen hat (SCAP kann 10–30 min dauern)"
+  sleep 30
+  warte 5400 "gvmd übernimmt die Feeds" feeds_syncen
+fi
+schritt "Feed-Stand nachher"
+feeds_anzeigen
+echo
+info "Kontrolle in der Oberfläche: Administration → Feed Status (alle Einträge 'Current')."
+info "Während gvmd Feeds übernimmt, keine Scans starten und ospd-openvas nicht neu starten."
+```
+
+## material/greenbone/gb-status.sh
+
+```bash
+#!/usr/bin/env bash
+# gb-status.sh – Kurzstatus des Greenbone-Stacks (Docker oder rootful Podman)
+# Aufruf: bash gb-status.sh docker   |   sudo bash gb-status.sh podman
+ENGINE="${1:-podman}"
+P=greenbone-community-edition
+
+echo "== Container (ohne erfolgreich beendete Einmal-Jobs)"
+$ENGINE ps -a --filter "label=com.docker.compose.project=$P" --format '{{.Names}}\t{{.Status}}' \
+  | grep -v 'Exited (0)' | sed "s/^${P}[-_]//" | sort | column -t -s $'\t'
+
+echo; echo "== Probleme"
+$ENGINE ps -a --filter "label=com.docker.compose.project=$P" --format '{{.Names}} {{.Status}}' \
+  | grep -E 'Exited \([1-9]|unhealthy|Restarting|Created' || echo "keine"
+
+ospd=$($ENGINE ps --filter "label=com.docker.compose.project=$P" --format '{{.Names}}' | grep ospd-openvas)
+gvmd=$($ENGINE ps --filter "label=com.docker.compose.project=$P" --format '{{.Names}}' | grep -- '[-_]gvmd[-_]')
+
+echo; echo "== Scanner (ospd-openvas): letzter VT-Ladevorgang"
+[ -n "$ospd" ] && $ENGINE logs "$ospd" 2>&1 | grep -E 'Loading VTs|Finished loading VTs' | tail -1
+
+echo; echo "== gvmd: letzte Feed-Meldungen"
+[ -n "$gvmd" ] && $ENGINE logs "$gvmd" 2>&1 | grep -iE 'sync_|update|SCAP|CERT|nvt' | tail -4
+
+echo; echo "== RAM-Verbrauch (Top 5)"
+$ENGINE stats --no-stream --format '{{.Name}}\t{{.MemUsage}}' 2>/dev/null | grep "$P" \
+  | sed "s/^${P}[-_]//" | sort -t$'\t' -k2 -h -r | head -5 | column -t -s $'\t'
+
+echo; echo "Feed vollständig? → Weboberfläche: Administration → Feed Status (alles 'Current')"
+```
+
+## material/greenbone/greenbone-feed-update.service
+
+```text
+# Feed-Update als systemd-Dienst (Tag 7, Bonus). Installation siehe greenbone-feed-update.timer
+[Unit]
+Description=Greenbone Community Feed aktualisieren
+Requires=podman.socket
+After=podman.socket network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Optional: Admin-Passwort für Versionsanzeige/Warten auf gvmd (Datei nur für root lesbar!)
+EnvironmentFile=-/etc/greenbone/feed-update.env
+ExecStart=/usr/bin/bash /opt/greenbone/feed-update.sh podman /opt/greenbone/compose.yaml
+TimeoutStartSec=4h
+```
+
+## material/greenbone/greenbone-feed-update.timer
+
+```text
+# Wöchentliches Feed-Update, Sonntag 03:00 (Tag 7, Bonus)
+# Installation:
+#   sudo cp feed-update.sh /opt/greenbone/
+#   sudo cp greenbone-feed-update.service greenbone-feed-update.timer /etc/systemd/system/
+#   sudo install -d -m 700 /etc/greenbone
+#   echo "GMP_PASSWORD='…'" | sudo tee /etc/greenbone/feed-update.env >/dev/null
+#   sudo chmod 600 /etc/greenbone/feed-update.env
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now greenbone-feed-update.timer
+#   systemctl list-timers greenbone-feed-update.timer
+#   journalctl -u greenbone-feed-update.service      (Protokoll des letzten Laufs)
+[Unit]
+Description=Wöchentliches Greenbone-Feed-Update
+
+[Timer]
+OnCalendar=Sun *-*-* 03:00:00
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+## material/greenbone/greenbone-compose.service
+
+```text
+# Bonus Tag 6: Greenbone-Stack als systemd-Dienst (rootful Podman + docker-compose-Provider)
+# Installation:
+#   sudo cp greenbone-compose.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now greenbone-compose.service
+[Unit]
+Description=Greenbone Community Edition (podman compose)
+Wants=network-online.target
+After=network-online.target podman.socket
+Requires=podman.socket
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/greenbone
+ExecStart=/usr/bin/podman compose -p greenbone-community-edition -f /opt/greenbone/compose.yaml up -d
+ExecStop=/usr/bin/podman compose -p greenbone-community-edition -f /opt/greenbone/compose.yaml stop
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target
+```
+
+## material/scripts/container-uebersicht.sh
+
+```bash
+#!/usr/bin/env bash
+# container-uebersicht.sh – Überblick über alle Container auf diesem Host.
+# Funktioniert mit Docker und Podman (rootless UND rootful).
+# Aufruf: bash container-uebersicht.sh            (alles)
+#         bash container-uebersicht.sh <filter>   (nur Container, deren Name <filter> enthält)
+
+FILTER="${1:-}"
+
+linie() { printf '%.0s=' $(seq 1 "${COLUMNS:-100}"); echo; }
+titel() { echo; linie; echo "  $*"; linie; }
+
+zeige() {   # $1 = Anzeigename, weitere = Befehl (docker | podman | sudo podman)
+  local name="$1"; shift
+  local cli=("$@")
+
+  titel "$name"
+  if ! "${cli[@]}" info >/dev/null 2>&1; then
+    echo "  (nicht verfügbar oder keine Berechtigung)"
+    return
+  fi
+
+  local f=()
+  [[ -n "$FILTER" ]] && f=(--filter "name=$FILTER")
+
+  echo "► Container (laufend / gesamt): $("${cli[@]}" ps -q "${f[@]}" | wc -l) / $("${cli[@]}" ps -aq "${f[@]}" | wc -l)"
+  echo
+  { printf 'NAME\tIMAGE\tSTATUS\tPORTS\n'
+    "${cli[@]}" ps -a "${f[@]}" --format '{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}' | sort; } \
+    | column -t -s $'\t'
+
+  echo
+  echo "► Problemfälle (Exit-Code ≠ 0, unhealthy, restarting):"
+  "${cli[@]}" ps -a "${f[@]}" --format '{{.Names}}\t{{.Status}}' \
+    | grep -E 'Exited \([1-9][0-9]*\)|unhealthy|Restarting' | column -t -s $'\t' | sed 's/^/  /' \
+    | grep . || echo "  keine"
+  echo "  (Hinweis: Exit 137 = per SIGKILL beendet, z. B. OOM oder Stop-Timeout; 0 = sauber beendet)"
+
+  echo
+  echo "► Compose-Projekte (Anzahl Container):"
+  "${cli[@]}" ps -a "${f[@]}" --format '{{.Labels}}' \
+    | grep -o 'com.docker.compose.project=[^,]*' | cut -d= -f2 | sort | uniq -c | sed 's/^/  /' \
+    || true
+
+  if [[ "${cli[*]}" == *podman* ]]; then
+    echo
+    echo "► Pods:"
+    "${cli[@]}" pod ps --format '{{.Name}}  {{.Status}}  Container: {{.NumberOfContainers}}' 2>/dev/null | sed 's/^/  /'
+  fi
+
+  echo
+  echo "► Netzwerke:"
+  "${cli[@]}" network ls --format '{{.Name}}  ({{.Driver}})' | sed 's/^/  /'
+
+  echo
+  echo "► Speicherbelegung:"
+  "${cli[@]}" system df 2>/dev/null | sed 's/^/  /'
+}
+
+command -v docker >/dev/null && zeige "DOCKER" docker
+if command -v podman >/dev/null; then
+  zeige "PODMAN rootless (Benutzer $(id -un))" podman
+  if sudo -n true 2>/dev/null; then
+    zeige "PODMAN rootful (root)" sudo podman
+  else
+    titel "PODMAN rootful (root)"
+    echo "  Für die root-Container: sudo -v ausführen und Skript erneut starten."
+  fi
+fi
+command -v kubectl >/dev/null && kubectl get nodes >/dev/null 2>&1 && {
+  titel "KUBERNETES (kubectl)"
+  kubectl get pods -A -o wide
+}
+echo
+```

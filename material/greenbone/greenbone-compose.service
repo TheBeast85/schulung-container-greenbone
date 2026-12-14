@@ -1,0 +1,21 @@
+# Bonus Tag 6: Greenbone-Stack als systemd-Dienst (rootful Podman + docker-compose-Provider)
+# Installation:
+#   sudo cp greenbone-compose.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now greenbone-compose.service
+[Unit]
+Description=Greenbone Community Edition (podman compose)
+Wants=network-online.target
+After=network-online.target podman.socket
+Requires=podman.socket
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/greenbone
+ExecStart=/usr/bin/podman compose -p greenbone-community-edition -f /opt/greenbone/compose.yaml up -d
+ExecStop=/usr/bin/podman compose -p greenbone-community-edition -f /opt/greenbone/compose.yaml stop
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,21 @@
+# Wöchentliches Feed-Update, Sonntag 03:00 (Tag 7, Bonus)
+# Installation:
+#   sudo cp feed-update.sh /opt/greenbone/
+#   sudo cp greenbone-feed-update.service greenbone-feed-update.timer /etc/systemd/system/
+#   sudo install -d -m 700 /etc/greenbone
+#   echo "GMP_PASSWORD='…'" | sudo tee /etc/greenbone/feed-update.env >/dev/null
+#   sudo chmod 600 /etc/greenbone/feed-update.env
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now greenbone-feed-update.timer
+#   systemctl list-timers greenbone-feed-update.timer
+#   journalctl -u greenbone-feed-update.service      (Protokoll des letzten Laufs)
+[Unit]
+Description=Wöchentliches Greenbone-Feed-Update
+
+[Timer]
+OnCalendar=Sun *-*-* 03:00:00
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

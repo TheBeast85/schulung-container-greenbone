@@ -1,0 +1,24 @@
+# Interner Service (nur im Cluster erreichbar)
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-intern
+spec:
+  type: ClusterIP
+  selector: { app: web }
+  ports:
+    - port: 80
+      targetPort: 80
+---
+# Von außen erreichbar über <Node-IP>:30080 (DNAT auf einen der Pods)
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-extern
+spec:
+  type: NodePort
+  selector: { app: web }
+  ports:
+    - port: 80
+      targetPort: 80
+      nodePort: 30080

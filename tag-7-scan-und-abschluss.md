@@ -1,0 +1,402 @@
+# Tag 7 – Schwachstellenscan, Auswertung, Behebung, Betrieb und Abschluss
+
+**Schritt 5** · Scanner: VM2 `lab-podman` · Ziel: VM1 `lab-docker` (192.168.56.10)
+
+## Lernziele
+
+- Ziel, Portliste und Aufgabe in Greenbone anlegen und einen Scan starten
+- den Scan auf Container-Ebene beobachten (Logs, Ressourcen, Netzwerk)
+- einen Bericht lesen: Severity, QoD, CVE, Lösungsvorschlag
+- Befunde **ohne Ausnutzung** nachvollziehen (Banner, unauthentifizierter Zugriff)
+- das Ziel „patchen“ (neues Image) und die Behebung per Re-Scan und Delta-Bericht nachweisen
+- Greenbone im Alltag betreiben: Feed-Update, Sicherung, Updates, Aufräumen
+- die Abschlussprüfung selbstständig bestehen
+
+## Zeitplan
+
+| Zeit | Block |
+|---|---|
+| 09:00 | Kontrolle: Feed-Status „Current“, alle Container gesund, Ziel auf VM1 erreichbar |
+| 09:20 | Hands-on 1: Portliste, Ziel und Aufgabe anlegen |
+| 09:50 | Hands-on 2: Scan starten und auf Container-Ebene beobachten |
+| 10:45 | Theorie: Wie liest man einen Schwachstellenbericht? |
+| 11:15 | Hands-on 3: Bericht auswerten, Befunde nachvollziehen |
+| 12:00 | Mittag |
+| 13:00 | Hands-on 4: Ziel patchen, Re-Scan, Delta-Bericht |
+| 13:45 | Hands-on 5: Betrieb – Feed-Update, Sicherung, GMP auf der Kommandozeile |
+| 14:30 | **Abschlussprüfung** (praktisch, ca. 60 min) |
+| 15:30 | Prüfungsfragen mündlich, Feedback, Ausblick, Zertifikat |
+
+---
+
+## Vorab-Kontrolle (09:00)
+
+Auf **VM2**:
+
+```bash
+bash ~/material/greenbone/gb-status.sh podman 2>/dev/null || sudo bash ~/material/greenbone/gb-status.sh podman
+SCANNER=$(sudo podman ps --filter name=ospd-openvas --format '{{.Names}}')
+sudo podman exec $SCANNER bash -c 'for p in 22 8080 6379; do timeout 3 bash -c "</dev/tcp/192.168.56.10/$p" && echo "Port $p offen" || echo "Port $p zu"; done'
+```
+
+Auf **VM1**:
+
+```bash
+docker ps --filter label=kurs.rolle=scan-ziel --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'
+```
+
+In der Oberfläche (Tunnel `ssh -L 8443:127.0.0.1:443 schulung@192.168.56.20`, Browser `https://127.0.0.1:8443`): *Administration → Feed Status* zeigt überall **Current**.
+
+## Hands-on 1 – Portliste, Ziel, Aufgabe
+
+### Portliste
+
+Die Standardliste „All IANA assigned TCP“ enthält 8080 und 6379. Zum Üben legen wir eine eigene, kleine Liste an. Das macht den Scan schneller und zeigt, wie Portlisten funktionieren:
+
+*Configuration → Port Lists → New Port List*
+
+- Name: `labor-ports`
+- Port Ranges: `T:1-1024,6379,8080`
+
+### Ziel
+
+*Configuration → Targets → New Target*
+
+| Feld | Wert | Begründung |
+|---|---|---|
+| Name | `vm1-lab-docker` | |
+| Hosts | `192.168.56.10` | **IP der VM**, nicht die Container-IP 172.30.0.x (Tag 4: Netze sind isoliert, von VM2 aus ohnehin nicht routbar) |
+| Port List | `labor-ports` | |
+| Alive Test | `ICMP Ping` | VM1 antwortet auf Ping. Blockiert eine Firewall ICMP: „Consider Alive“ |
+| Credentials | keine | Unauthentifizierter Scan = Sicht eines Angreifers im Netz |
+
+### Aufgabe
+
+*Scans → Tasks → New Task*
+
+| Feld | Wert |
+|---|---|
+| Name | `scan-vm1-vorher` |
+| Scan Targets | `vm1-lab-docker` |
+| Scanner | `OpenVAS Default` |
+| Scan Config | `Full and fast` |
+| Min QoD | 70 % (Standard) |
+
+Speichern.
+
+## Hands-on 2 – Scan starten und beobachten
+
+In der Task-Liste auf **Start** (▶) klicken. Status: *Requested → Queued → 1 % … → Done*. Bei der kleinen Portliste dauert das ca. 10–30 Minuten.
+
+Währenddessen in **drei SSH-Fenstern** auf Container-Ebene zusehen (genau dafür war die Woche da):
+
+```bash
+# Fenster 1 (VM2): Scanner-Logs
+gb logs -f --since 1m ospd-openvas openvas
+#   "Starting scan …", "Vulnerability scan … started for host: 192.168.56.10", "… finished"
+
+# Fenster 2 (VM2): Ressourcen
+watch -n5 "sudo podman stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' | grep -E 'NAME|openvas|redis|gvmd|pg-gvm'"
+
+# Fenster 3 (VM1): Was kommt beim Ziel an?
+sudo tcpdump -ni any host 192.168.56.20 -c 50
+docker logs -f ziel-web          # Zugriffe des Scanners im Apache-Log
+```
+
+Fragen an den TN während des Scans:
+
+- Welche **Absender-IP** steht im Apache-Log von `ziel-web`? Erwartet: `192.168.56.20` (VM2). Warum nicht die Container-IP des Scanners (10.89.0.x)? → MASQUERADE auf VM2 ersetzt die Quelle. Das DNAT auf VM1 ändert danach nur das **Ziel** (192.168.56.10:8080 → 172.30.0.10:80), die Quelle bleibt erhalten.
+- Gegenprobe: Ein `curl localhost:8080` **auf VM1** erscheint im Log mit `172.30.0.1` (Gateway des Zielnetzes). Lokale Zugriffe laufen über den `docker-proxy`.
+- Welcher Container braucht jetzt am meisten CPU?
+
+## Theorie – Einen Schwachstellenbericht lesen (30 min)
+
+| Begriff | Bedeutung |
+|---|---|
+| **Severity (CVSS)** | 0–10. Bei Greenbone: Log (0), Low (0,1–3,9), Medium (4,0–6,9), High (7,0–8,9), Critical (9,0–10) |
+| **QoD** (Quality of Detection) | Wie sicher ist der Befund? 99–100 % = aktiv nachgewiesen, 80 % = Versions-/Bannerprüfung, 30 % = Vermutung |
+| **NVT / VT** | einzelner Test aus dem Feed, mit OID |
+| **CVE** | weltweit eindeutige Kennung einer Schwachstelle (z. B. CVE-2021-41773) |
+| **Detection Method** | wie der Befund zustande kam (z. B. „Version check“) |
+| **Solution Type** | VendorFix (Update), Mitigation, Workaround, WillNotFix |
+| **Override** | Befund bewusst umbewerten (z. B. False Positive) – mit Begründung |
+| **Delta-Bericht** | Vergleich zweier Berichte: neu / behoben / unverändert |
+
+**Wichtig:** Ein Scan ist eine Momentaufnahme. Kein Befund heißt nicht „sicher“, sondern „nichts gefunden mit diesen Tests, Ports und Rechten“.
+
+## Hands-on 3 – Bericht auswerten
+
+*Scans → Reports* → neuester Bericht → Reiter **Results**, nach Severity sortieren.
+
+**Erwartete Befunde (Beispiele, Namen variieren mit dem Feed-Stand):**
+
+| Port | Befund (sinngemäß) | Severity | Herkunft |
+|---|---|---|---|
+| 8080/tcp | Apache HTTP Server 2.4.49 – mehrere Schwachstellen (u. a. CVE-2021-41773, CVE-2021-42013 und weitere 2.4.x-CVEs) | High/Critical | Version 2.4.49 aus dem Banner |
+| 6379/tcp | Redis-Server ohne Passwort / unauthentifizierter Zugriff | High | Verbindungstest |
+| 6379/tcp | veraltete Redis-Version mit bekannten CVEs | Medium–High | Version |
+| 8080/tcp | Webserver gibt detaillierte Versionsinformationen preis | Log/Low | `ServerTokens Full` |
+| 22/tcp | Informationen zum SSH-Server, unterstützte Algorithmen | Log/Low | Banner/Handshake |
+| general | TCP-Timestamps, OS-Erkennung | Low/Log | Netzwerk-Stack von VM1 |
+
+Für jeden der drei wichtigsten Befunde füllt der TN eine Zeile dieser Tabelle aus (Tageslog):
+
+| Befund | CVE(s) | Severity | QoD | Lösungsvorschlag laut Bericht | eigene Prüfung (Befehl + Ergebnis) |
+|---|---|---|---|---|---|
+
+### Befunde nachvollziehen – ohne etwas auszunutzen
+
+Ein Scanner kann irren. Deshalb prüft man die **Grundlage** eines Befunds selbst nach, ohne die Schwachstelle anzugreifen:
+
+```bash
+# Von VM2 aus: welche Version meldet der Webserver?
+curl -sI http://192.168.56.10:8080 | grep -i '^server'
+#   Server: Apache/2.4.49 (Unix)       → bestätigt die Versionsprüfung
+
+# Auf VM1: die Version direkt im Container ablesen (Shell im Container!)
+docker exec -it ziel-web httpd -v
+
+# Von VM2 aus: verlangt Redis eine Anmeldung?
+sudo podman run --rm docker.io/library/redis:7.4 redis-cli -h 192.168.56.10 ping
+#   PONG                               → keine Authentifizierung nötig (Befund bestätigt)
+```
+
+Die CVE-Beschreibungen liest der TN in der Oberfläche (*SecInfo → CVEs*, dort ist die CVE-Datenbank aus dem SCAP-Feed) oder bei der NVD (nvd.nist.gov). Frage: Welche Apache-Version behebt die Lücken laut Bericht?
+
+### Bericht exportieren
+
+Oben im Bericht **Download** → Format „PDF“ bzw. „Anonymous XML“/„CSV Results“. Kurz besprechen, wer in der Praxis welches Format braucht (Management: PDF, Ticketsystem: CSV/XML).
+
+## Hands-on 4 – Patchen, Re-Scan, Delta-Bericht
+
+Auf **VM1** wird das Ziel mit einem **Override-Compose-File** aktualisiert (`material/ziel/compose.patch.yaml`):
+
+```yaml
+services:
+  web:
+    build:
+      args:
+        HTTPD_VERSION: "2.4"          # aktuelle 2.4.x-Version
+        SERVER_TOKENS: "Prod"         # nur noch "Server: Apache"
+        SERVER_SIGNATURE: "Off"
+    image: localhost/lab-ziel-web:2.4-gepatcht
+  redis:
+    image: docker.io/library/redis:7.4
+    command: ["redis-server", "--requirepass", "Labor-Redis-2026!", "--protected-mode", "yes"]
+```
+
+```bash
+cd ~/ziel
+cp ~/material/ziel/compose.patch.yaml .
+docker compose -f compose.yaml -f compose.patch.yaml config | less     # das zusammengeführte Ergebnis ansehen
+docker compose -f compose.yaml -f compose.patch.yaml up -d --build
+docker ps --filter label=kurs.rolle=scan-ziel --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
+curl -sI http://localhost:8080 | grep -i '^server'       # Server: Apache
+docker exec ziel-web httpd -v | head -1                  # Apache/2.4.7x
+docker exec ziel-redis redis-cli ping                    # NOAUTH Authentication required.
+```
+
+> **Container sind Wegwerfware (Tag 2):** Wir haben nichts im laufenden Container verändert, sondern ein **neues Image** gebaut und den Container ersetzt. So patcht man Container: neues Image, neuer Container, alter wird verworfen.
+
+Auf **VM2** in Greenbone:
+
+1. Die Aufgabe `scan-vm1-vorher` **klonen** (Klon-Symbol) und in `scan-vm1-nachher` umbenennen, starten
+2. Nach Abschluss: *Scans → Reports*, beide Berichte markieren bzw. im neuen Bericht **Delta** wählen und mit dem alten vergleichen
+3. Ergebnis: Die Apache- und Redis-Befunde sind als **„Gone“** (behoben) markiert
+
+**Aufgabe 4.1:** Welche Befunde sind geblieben? Sind sie relevant oder akzeptabel? Lege für einen akzeptierten Befund testweise einen **Override** mit Begründung an.
+
+**Aufgabe 4.2 (Rückweg):** Setze das Ziel wieder auf den verwundbaren Stand zurück (für spätere Übungen):
+
+```bash
+docker compose -f compose.yaml up -d --build --force-recreate
+```
+
+## Hands-on 5 – Betrieb
+
+### Feed-Update (der TN führt es selbst durch)
+
+Greenbone veröffentlicht täglich neue Schwachstellentests. Ein Scanner mit altem Feed findet neue Lücken nicht. **Das Feed-Update gehört deshalb zum Pflichtprogramm des Betriebs.**
+
+**Wichtig zu wissen:**
+
+- In der Community Edition gibt es **keinen „Update“-Knopf** in der Oberfläche. *Administration → Feed Status* zeigt den Stand nur an.
+- Der Feed kommt als **Container-Images** aus `registry.community.greenbone.net` (nicht per rsync). Update heißt: Daten-Images neu ziehen, Daten-Container neu erzeugen (sie kopieren den Feed in die Volumes), Scanner neu laden lassen.
+- **Falle:** ospd-openvas nicht neu starten, während er VTs lädt oder gvmd gerade Feeds übernimmt, sonst beginnt alles von vorn. Während der Übernahme keine Scans starten.
+
+#### Teil A – Schritt für Schritt von Hand (verstehen)
+
+```bash
+DATA="vulnerability-tests notus-data scap-data cert-bund-data dfn-cert-data data-objects report-formats gpg-data"
+
+# 1. Stand vorher: Oberfläche → Administration → Feed Status (Versionen notieren)
+# 2. Neue Feed-Images holen
+gb pull $DATA
+sudo podman images --format '{{.Repository}} {{.Created}}' | grep -E 'vulnerability-tests|scap-data'
+
+# 3. Lädt der Scanner gerade? Die letzte Meldung muss "Finished loading VTs" oder "VTs were up to date" sein:
+gb logs ospd-openvas | grep -E 'Loading VTs|Finished loading VTs|VTs were up to date' | tail -1
+
+# 4. Daten-Container mit den neuen Images neu erzeugen (nur diese, ohne Abhängigkeiten!)
+gb up -d --no-deps $DATA
+gb ps --format 'table {{.Service}}\t{{.Status}}' | grep -E 'data|tests|formats'   # auf (healthy) warten
+
+# 5. Scanner neu starten, damit er die neuen VTs lädt
+gb restart ospd-openvas openvasd
+gb logs -f ospd-openvas            # "Loading VTs …" → "Finished loading VTs. The VT cache has been updated from version X to Y"
+                                   # (ohne neue VTs stattdessen: "VTs were up to date. Feed version is …")
+
+# 6. gvmd übernimmt die neuen Daten selbst (kann bei SCAP 10–30 min dauern):
+gb logs -f gvmd | grep -iE 'update|sync'
+# 7. Stand nachher: Feed Status → alle Einträge "Current", neue Versionsnummern
+```
+
+Fragen an den TN: Warum `--no-deps`? (Sonst prüft Compose auch gvmd & Co. und erzeugt sie womöglich neu.) Warum gehen beim Neuerzeugen der Daten-Container keine Scan-Ergebnisse verloren? (Ergebnisse liegen in PostgreSQL im Volume `psql_data_vol`; die Daten-Container füllen nur die Feed-Volumes.)
+
+#### Teil B – mit dem Skript (Alltag)
+
+`material/greenbone/feed-update.sh` macht dieselben Schritte und prüft dabei, ob überhaupt neue Daten da sind, ob der Scanner gerade lädt und ob gvmd noch übernimmt:
+
+```bash
+sudo cp ~/material/greenbone/feed-update.sh /opt/greenbone/
+sudo GMP_PASSWORD='Labor-Greenbone-2026!' bash /opt/greenbone/feed-update.sh
+```
+
+Typische Ausgabe:
+
+```
+==> Feed-Stand vorher
+    NVT        202612140553
+    SCAP       202612140222
+    ...
+==> 1/5 Neue Feed-Images ziehen
+    neu:      vulnerability-tests
+    aktuell:  scap-data
+    ...
+==> 2/5 Prüfen, ob ospd-openvas gerade VTs lädt
+==> 3/5 Daten-Container neu erzeugen: vulnerability-tests notus-data
+==> 4/5 Scanner neu starten (neue VTs/Notus-Daten)
+==> 5/5 Warten, bis ospd-openvas die VTs geladen hat (einige Minuten)
+    … Finished loading VTs. The VT cache has been updated from version … to …
+==> Feed-Stand nachher
+```
+
+Gibt es nichts Neues, endet das Skript mit „Keine neuen Feed-Daten – nichts zu tun“. Zum Üben erzwingt `FORCE=1` den kompletten Durchlauf:
+
+```bash
+sudo FORCE=1 GMP_PASSWORD='Labor-Greenbone-2026!' bash /opt/greenbone/feed-update.sh
+```
+
+Ohne `GMP_PASSWORD` funktioniert das Skript auch. Es zeigt dann nur keine Versionen an und wartet nicht auf die Übernahme durch gvmd.
+
+#### Teil C – automatisch jede Woche (Bonus)
+
+Vorlagen: `material/greenbone/greenbone-feed-update.service` und `.timer` (Sonntag 03:00). Die Installationsschritte stehen im Kopf der `.timer`-Datei. Danach:
+
+```bash
+systemctl list-timers greenbone-feed-update.timer
+sudo systemctl start greenbone-feed-update.service     # sofort einmal auslösen
+journalctl -u greenbone-feed-update.service -f          # Protokoll
+```
+
+### Software-Update des Stacks
+
+```bash
+cd /opt/greenbone
+sudo curl -f -L -o compose.yaml.neu https://greenbone.github.io/docs/latest/_static/compose.yaml
+diff compose.yaml compose.yaml.neu        # Änderungen lesen!
+sudo mv compose.yaml.neu compose.yaml
+gb pull && gb up -d
+```
+
+Vorher Snapshot bzw. Datenbanksicherung (Tag 6, Hands-on 7).
+
+### Greenbone über die Kommandozeile (GMP)
+
+Der Dienst `gvm-tools` in der Compose-Datei enthält `gvm-cli`. Er spricht über den Unix-Socket von gvmd:
+
+```bash
+GMP='--gmp-username admin --gmp-password Labor-Greenbone-2026!'
+gb run --rm --no-deps gvm-tools gvm-cli $GMP socket --xml '<get_version/>'
+gb run --rm --no-deps gvm-tools gvm-cli $GMP socket --pretty --xml '<get_tasks/>' | grep -E '<name>|<status>|<progress>'
+gb run --rm --no-deps gvm-tools gvm-cli $GMP socket --pretty --xml '<get_feeds/>' | grep -E '<type>|<version>|currently_syncing'
+```
+
+> **Immer `--no-deps`!** Ohne diese Option prüft Compose die Abhängigkeiten von `gvm-tools` (gvmd, ospd-openvas) und kann sie dabei **neu anlegen**. Im Test hat das einen laufenden gvmd ersetzt; er war danach etwa eine Minute nicht erreichbar.
+
+Das Passwort steht hier im Klartext in der Kommandozeile (in `ps` und der History sichtbar). Für Skripte daher `~/.config/gvm-tools.conf` verwenden. Diskussion: Wo sonst landen Passwörter versehentlich?
+
+### Aufräumen (Übersicht behalten!)
+
+```bash
+sudo podman image prune                  # alte Feed-Images nach Updates
+sudo podman system df
+docker image prune                       # VM1
+```
+
+## Abschlussprüfung (praktisch, ca. 60 min, TN arbeitet allein)
+
+Der Trainer setzt VM2 auf den Snapshot `t5-podman` zurück (Podman installiert, kein Greenbone). Wegen der Feed-Ladezeit gibt es alternativ den Snapshot `t6-greenbone-podman`, dann entfallen die Aufgaben 1–3 und werden mündlich erklärt.
+
+| Nr. | Aufgabe | Punkte |
+|---|---|---|
+| 1 | Greenbone-Compose-Datei nach `/opt/greenbone` holen, Podman-Socket und Compose-Provider prüfen, Stack starten | 10 |
+| 2 | Zeigen, welche Container laufen, welche sauber beendet sind und welche ein Problem haben (eine Ausgabe, gefiltert) | 10 |
+| 3 | Admin-Passwort auf einen selbst gewählten Wert setzen | 5 |
+| 4 | Eine Shell im `ospd-openvas`-Container öffnen und nachweisen, dass Port 8080 auf VM1 erreichbar ist | 10 |
+| 5 | Auf VM1 zeigen: die NAT-Regel (DNAT) für Port 8080 und die MASQUERADE-Regel des Zielnetzes | 10 |
+| 6 | Oberfläche per SSH-Tunnel öffnen und den Feed-Status zeigen | 10 |
+| 7 | Ziel (VM1, eigene Portliste) und Aufgabe anlegen, Scan starten | 15 |
+| 8 | Den höchsten Befund benennen und seine Grundlage ohne Ausnutzung nachprüfen | 10 |
+| 9 | Auf VM1 einen neuen Container `pruefung-web` aus `docker.io/library/nginx:1.27-alpine` nur auf `127.0.0.1:8888` veröffentlichen und begründen, warum ihn der Scanner nicht findet | 10 |
+| 10 | Alle Container auf beiden VMs in einer übersichtlichen Tabelle zeigen (Name, Status, Ports) und erklären, wer sie verwaltet (Docker / Podman root / Podman Benutzer) | 10 |
+| 11 | Ein Feed-Update starten (von Hand oder mit `feed-update.sh`), erklären, was dabei passiert, und den Feed-Status vorher/nachher zeigen | 10 |
+| | **Bestanden ab 77 Punkten (70 %)** | **110** |
+
+### Mündliche Prüfungsfragen (Auswahl)
+
+1. Erkläre einem Kollegen in drei Sätzen, was ein Container ist und was er nicht ist.
+2. `docker run -it` vs. `docker exec -it` – wann was?
+3. Ein Container startet nicht. Wie gehst du vor?
+4. Zeichne den Weg eines Scan-Pakets vom `openvas`-Prozess im Container auf VM2 bis zum Apache im Container auf VM1, mit allen NAT-Stellen.
+5. Warum hat der Scanner an Tag 4 die Container-IP 172.30.0.10 nicht erreicht?
+6. Rootless oder rootful für den Scanner – und warum?
+7. Wie hältst du den Feed aktuell, und was ist dabei die Falle? Warum gibt es dafür keinen Knopf in der Oberfläche?
+8. Wann würdest du Kubernetes statt Podman/Compose einsetzen?
+
+### Musterlösung (Trainer)
+
+1. `sudo mkdir -p /opt/greenbone && cd /opt/greenbone && sudo curl -f -L -o compose.yaml https://greenbone.github.io/docs/latest/_static/compose.yaml` · `sudo systemctl enable --now podman.socket` · `sudo podman compose version` (Provider docker-compose) · `gb pull && gb up -d`
+2. `sudo podman ps -a --filter label=com.docker.compose.project=greenbone-community-edition --format 'table {{.Names}}\t{{.Status}}'`, Exit 0 = Einmal-Job, Exit ≠ 0 / unhealthy = Problem, oder `container-uebersicht.sh greenbone`
+3. `gb exec -u gvmd gvmd gvmd --user=admin --new-password='…'`
+4. `sudo podman exec -it <ospd-openvas> bash` → `timeout 3 bash -c '</dev/tcp/192.168.56.10/8080' && echo offen`
+5. `sudo iptables -t nat -L DOCKER -n -v | grep 8080` (DNAT … to:172.30.0.10:80) · `sudo iptables -t nat -L POSTROUTING -n -v | grep 172.30` (MASQUERADE 172.30.0.0/24), alternativ `sudo nft list ruleset | grep -E 'dnat|masquerade'`
+6. `ssh -L 8443:127.0.0.1:443 schulung@192.168.56.20` → `https://127.0.0.1:8443` → Administration → Feed Status
+7. siehe Hands-on 1/2
+8. z. B. Apache-Version: `curl -sI http://192.168.56.10:8080 | grep -i server`, `docker exec ziel-web httpd -v`; Redis: `redis-cli -h 192.168.56.10 ping` → PONG
+9. `docker run -d --name pruefung-web -p 127.0.0.1:8888:80 docker.io/library/nginx:1.27-alpine` – lauscht nur auf Loopback von VM1, es gibt kein DNAT für Pakete an 192.168.56.10:8888
+10. VM1: `docker ps -a --format 'table …'` · VM2: `podman ps -a …` und `sudo podman ps -a …` bzw. `container-uebersicht.sh`
+11. `sudo GMP_PASSWORD='…' bash /opt/greenbone/feed-update.sh` (ggf. `FORCE=1`) oder Teil A von Hand. Erklärung: Feed = Container-Images; pull → Daten-Container neu erzeugen (kopieren in Volumes) → ospd-openvas lädt VTs neu → gvmd übernimmt selbst; nicht während „Loading VTs“ neu starten
+
+## Feedback und Ausblick (15:30)
+
+- Tageslog als persönliches Handbuch durchgehen. Was fehlt noch?
+- Weiterführend:
+  - **Authentifizierte Scans** (SSH-Zugangsdaten für das Ziel → Local Security Checks, viel genauere Ergebnisse)
+  - **Zeitgesteuerte Scans** (Schedules) und **Alerts** (E-Mail bei neuen High-Befunden)
+  - **Image-Scanning** in der Pipeline (z. B. Trivy) als Ergänzung zum Netzwerkscan
+  - **Kubernetes vertiefen** (Ingress, PersistentVolumes, Helm, OpenShift)
+  - Härtung von Containern: rootless, read-only Root-FS, Capabilities reduzieren, signierte Images
+- Teilnahmebestätigung
+
+## Aufräumen nach der Schulung
+
+```bash
+# VM2
+gb down            # Container weg, Daten bleiben
+gb down -v         # ⚠️ inkl. Datenbank und Feed (~10 GB)
+# VM1
+cd ~/ziel && docker compose down --rmi local     # verwundbares Ziel entfernen!
+```
+
+Das verwundbare Ziel **nicht** dauerhaft laufen lassen.
