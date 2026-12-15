@@ -51,16 +51,17 @@ Dazu kann er sicher mit Containern umgehen: Container starten/stoppen, **eine Sh
 |---|---|---|
 | 0 | „Tag 0 – Vorbereitung der Laborumgebung (Trainer)“ | Vorbereitung durch den Trainer: VMs, Netzwerk, Subscriptions |
 | 1 | „Tag 1 – Linux-Grundlagen auf Red Hat Enterprise Linux 9“ | RHEL 9 installieren, SSH, Shell, Dateien, Rechte, Pakete, Dienste, Netzwerk, Firewall, SELinux |
-| 2 | „Tag 2 – Docker-Grundlagen“ | Container-Konzept, Docker installieren, Images, Container, **bash im Container**, Volumes, Dockerfile, Compose, **Überblick behalten** |
+| 2 | „Tag 2 – Docker-Grundlagen“ | Container-Konzept, Docker installieren, Images, Container, **bash im Container**, Volumes, Dockerfile, Compose, **Skalieren**, **Überblick behalten** |
 | 3 | „Tag 3 – Kubernetes-Grundlagen (Hands-on mit k3s)“ | Kubernetes-Konzepte, k3s, Pods/Deployments/Services, `kubectl exec`, Skalieren, Self-Healing, Namespaces |
 | 4 | „Tag 4 – Container-Netzwerk & NAT, Scan-Ziel und Greenbone (OpenVAS) unter Docker“ | **Docker-Netzwerk, NAT, Port-Publishing, Firewall**, isoliert testen, Route statt NAT, Ziel-Container bauen, Greenbone-Stack unter Docker |
 | 5 | „Tag 5 – Podman: Docker-Wissen übertragen und erweitern“ | Podman installieren, rootless vs. rootful, Pods, `podman kube`, Quadlet, Cockpit |
 | 6 | „Tag 6 – Greenbone Community Edition auf Podman“ | **Ansible** (Playbook von VM1 aus), Greenbone CE auf Podman **rootless** (ohne sudo), Feed, Zugriff per SSH-Tunnel, Autostart als Benutzerdienst |
-| 7 | „Tag 7 – Schwachstellenscan, Auswertung, Behebung, Betrieb und Abschluss“ | Ziel/Aufgabe anlegen, Scan, Bericht, Befund nachweisen, Patch, Re-Scan, Betrieb, Prüfung |
+| 7 | „Tag 7 – Schwachstellenscan, Auswertung, Behebung, Betrieb und Abschluss“ | Ziel/Aufgabe anlegen, Scan, Bericht, Befund nachweisen, Patch, Re-Scan, Betrieb, **Greenbone skalieren (zweiter OpenVAS-Scanner, zweite Instanz)**, Prüfung |
 
 Begleitmaterial:
 
-- „Spickzettel – Linux · Docker · Podman · Kubernetes · Greenbone“ – Docker ↔ Podman ↔ kubectl, Linux-Grundbefehle, „Überblick behalten“
+- „Spickzettel – Linux · Docker · Podman · Kubernetes · Greenbone“ – Docker ↔ Podman ↔ kubectl, Linux-Grundbefehle, Skalieren, „Überblick behalten“, Tastenkürzel
+- `handout/spickzettel.pdf` – **zum Ausdrucken für die TN**: zwei A4-Seiten mit Tastenkürzeln (deutsche Tastatur: Sonderzeichen, Kopieren/Einfügen je Terminal, bash, Tabs, tmux, Container-Shells) und den wichtigsten Befehlen (Quelle: `handout/spickzettel.html`)
 - „Eselsbrücken – Befehle, die hängen bleiben“ – Merksprüche zu den wichtigsten Befehlen, nach Tagen geordnet
 - „Lösungen (für den Trainer)“ – Lösungen zu Kontrollfragen und Übungen (nur für den Trainer)
 - [material/](https://github.com/TheBeast85/schulung-container-greenbone/tree/main/material) – Dockerfiles, Compose-Dateien, Kubernetes-Manifeste, Hilfsskripte
@@ -103,6 +104,7 @@ Der TN kann nach der Schulung …
 - Container starten, stoppen, löschen, neu erzeugen; Logs lesen; **eine Shell im laufenden Container öffnen** und weiß, was zu tun ist, wenn es kein `bash` gibt
 - eigene Images mit einem Dockerfile bauen, Daten in Volumes persistieren
 - Multi-Container-Anwendungen mit Compose betreiben
+- einen Dienst **skalieren** (`--scale`, `replicas`), die Last verteilen und begründen, warum zustandsbehaftete Dienste wie Datenbank oder Scanner eigene Daten je Instanz brauchen
 - **den Überblick behalten**: Namenskonventionen, Labels, Compose-Projekte, `ps --format`, Filter, `stats`, `system df`, Cockpit
 - Netzwerkmodi (bridge, host, none, eigene Netze) und **NAT (MASQUERADE/DNAT) bei veröffentlichten Ports** erklären und mit `nft`/`iptables` nachweisen
 - einen Dienst in einem isolierten Container-Netz prüfen und ein Container-Netz per **Route** vom Arbeitsplatz erreichen (routed-Modus statt NAT)
@@ -121,6 +123,7 @@ Der TN kann nach der Schulung …
 **Greenbone**
 - den Greenbone-Community-Stack aufsetzen, den Feed-Status prüfen, Admin-Passwort setzen
 - Ziel, Portliste und Aufgabe anlegen, Scan starten und überwachen, Bericht interpretieren (Severity, QoD, CVE), Behebung per Re-Scan nachweisen
+- **mehrere OpenVAS-Scanner** an einem gvmd betreiben (eigener redis und Socket je Scanner, per Playbook-Variable) und eine zweite, getrennte Greenbone-Instanz über den Projektnamen planen
 
 ## 6. Wichtige Sicherheitsregeln (am Tag 1 besprechen!)
 
@@ -133,6 +136,7 @@ Der TN kann nach der Schulung …
 
 - **Jeder Tag beginnt mit 15 min Wiederholung** (der TN erklärt dem Trainer den Vortag – nicht umgekehrt) und endet mit Kontrollfragen + Tageslog.
 - **Tageslog:** Der TN führt eine Datei `~/tageslog.md`, in der er jeden neuen Befehl mit einem Satz in eigenen Worten notiert. Das ist am Ende sein persönliches Nachschlagewerk.
+- **Jeder Befehl in den Unterlagen hat einen Kommentar** (`# …`), der sagt, was er tut; eigene Zeilen `#   …` zeigen die erwartete Ausgabe. Die Lesehilfe dazu steht in Tag 1, Hands-on 3, und auf dem Spickzettel.
 - **Vor jedem Hands-on steht ein Kasten „Wozu? / Was passiert? / Erfolg erkennst du an“.** Ihn zuerst gemeinsam lesen: Der TN soll wissen, wofür er gleich tippt und woran er merkt, dass es geklappt hat. Am Ende des Hands-on die Erfolgszeile vom TN selbst prüfen lassen.
 - „Erst kaputt machen, dann reparieren“: Viele Übungen enthalten absichtlich Fehler (falscher Port, fehlendes Netz, SELinux-Label). Fehlermeldungen lesen ist ein Lernziel.
 - **Lange Wartezeiten einplanen:** Der Greenbone-Feed lädt beim ersten Start 20 Minuten bis mehrere Stunden (je nach Leitung/CPU). Deshalb wird der Stack an Tag 4 und Tag 6 **morgens** gestartet; die Wartezeit wird mit Theorie und Übungen gefüllt.
@@ -281,15 +285,15 @@ An der VM-Konsole anmelden als `schulung`:
 
 ```bash
 sudo subscription-manager register --username <RH-Benutzer>   # fragt nach dem Passwort
-sudo subscription-manager status
-sudo dnf -y update
-sudo reboot
+sudo subscription-manager status                              # ist das System bei Red Hat registriert? (nur RHEL)
+sudo dnf -y update                                            # alle Pakete auf den neuesten Stand bringen (-y: ohne Rückfrage)
+sudo reboot                                                   # neu starten, damit ein neuer Kernel aktiv wird
 ```
 
 Vom **Arbeitsplatz** (Windows: PowerShell/Windows Terminal):
 
 ```powershell
-ssh schulung@192.168.56.10
+ssh schulung@192.168.56.10                      # Anmeldung als schulung auf VM1 (fragt beim ersten Mal nach dem Fingerabdruck)
 ```
 
 Beim ersten Mal erscheint der **Host-Key-Fingerprint** → erklären, was das ist (Schutz vor Man-in-the-Middle), mit `yes` bestätigen.
@@ -298,7 +302,7 @@ Beim ersten Mal erscheint der **Host-Key-Fingerprint** → erklären, was das is
 
 ```powershell
 ssh-keygen -t ed25519            # auf dem Arbeitsplatz, Enter für Standardpfad
-type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh schulung@192.168.56.10 "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
+type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh schulung@192.168.56.10 "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"  # öffentlichen Schlüssel an VM1 anhängen (Windows-Ersatz für ssh-copy-id)
 ```
 
 > **Und Post-Quanten-Sicherheit?** Einen post-quantensicheren **Schlüsseltyp** gibt es in OpenSSH (Stand Dez. 2026) nicht. `ssh -Q key` listet nur ed25519, ECDSA und RSA, deshalb bleibt `ed25519` die richtige Wahl. Bei SSH sitzt der Quantenschutz an anderer Stelle, im **Schlüsselaustausch** (Key Exchange). Dort wird der Sitzungsschlüssel ausgehandelt, der den gesamten Verkehr verschlüsselt. Ist der Austausch nur klassisch, könnte jemand die Sitzung heute mitschneiden und später mit einem Quantencomputer entschlüsseln („harvest now, decrypt later“). Der hybride Austausch **`mlkem768x25519-sha256`** (ML-KEM nach FIPS 203 plus X25519) verhindert das. Der `ed25519`-Schlüssel dient nur der Anmeldung im Moment des Verbindungsaufbaus; ein künftiger Quantencomputer kann eine vergangene Anmeldung nicht nachträglich fälschen.
@@ -308,7 +312,7 @@ type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh schulung@192.168.56.10 "mkdir -p
 > ```bash
 > ssh -Q kex | grep mlkem                              # mlkem768x25519-sha256 – wird unterstützt
 > sudo update-crypto-policies --set DEFAULT:PQ         # Richtlinie DEFAULT plus Post-Quanten-Verfahren
-> sudo systemctl restart sshd
+> sudo systemctl restart sshd                          # sshd neu starten, damit er die neue Richtlinie liest
 > update-crypto-policies --show                        # DEFAULT:PQ
 > ```
 >
@@ -316,7 +320,7 @@ type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh schulung@192.168.56.10 "mkdir -p
 >
 > ```powershell
 > ssh -V                                               # OpenSSH ab 9.9 kann mlkem768x25519
-> ssh -v schulung@192.168.56.10 exit 2>&1 | findstr "kex: algorithm"
+> ssh -v schulung@192.168.56.10 exit 2>&1 | findstr "kex: algorithm"  # -v: Verbindung ausführlich protokollieren, findstr filtert das Schlüsselaustausch-Verfahren heraus
 > #   debug1: kex: algorithm: mlkem768x25519-sha256    ← quantensicherer Schlüsselaustausch
 > #   debug1: kex: algorithm: curve25519-sha256        ← klassisch: Client zu alt oder Richtlinie nicht aktiv
 > ```
@@ -349,6 +353,24 @@ type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh schulung@192.168.56.10 "mkdir -p
 - Absolute (`/etc/hosts`) vs. relative Pfade (`../datei`), `.` = hier, `..` = eine Ebene höher, `~` = Home
 - **Tab-Vervollständigung** und **Pfeil hoch** (History), `Strg+R` (History durchsuchen), `Strg+C` (abbrechen), `Strg+L` (Bildschirm leeren)
 
+**So liest du die Befehle in diesen Unterlagen** (gilt für alle Tage, steht auch im Spickzettel):
+
+| Zeichen | Bedeutung | Beispiel |
+|---|---|---|
+| `# …` | Kommentar: erklärt den Befehl, die Shell ignoriert alles ab `#` | `df -h   # freier Platz` |
+| `#   …` in einer eigenen Zeile | so sieht die **Ausgabe** aus, nicht abtippen | `#   active (running)` |
+| `<…>` | Platzhalter, durch den eigenen Wert ersetzen (ohne `< >`) | `docker logs <container>` |
+| `\` am Zeilenende | der Befehl geht in der nächsten Zeile weiter | lange `docker run`-Befehle |
+| `\|` (Pipe) | Ausgabe des linken Befehls wird Eingabe des rechten | `ps aux \| grep sshd` |
+| `>` / `>>` | Ausgabe in Datei schreiben (überschreiben / anhängen) | `echo hallo > datei` |
+| `2>/dev/null` | Fehlermeldungen wegwerfen | `ls /gibtsnicht 2>/dev/null` |
+| `;` | Befehle nacheinander, egal ob erfolgreich | `docker stop x ; docker rm x` |
+| `&&` / `\|\|` | nächster Befehl nur bei Erfolg / nur bei Fehler | `mkdir a && cd a` |
+| `$(…)` | Ausgabe eines Befehls an dieser Stelle einsetzen | `docker exec $(docker ps -q) …` |
+| `$NAME` | Inhalt einer Variable | `echo $HOME` |
+| eingerückte Zeilen nach `exec -it … bash` | werden **im Container** getippt, `exit` führt zurück | Tag 2, Hands-on 3 |
+| `sudo` vorne | als root ausführen (fragt das eigene Passwort) | `sudo dnf install …` |
+
 ### Übung
 
 ```bash
@@ -356,10 +378,10 @@ pwd                      # wo bin ich?
 ls                       # was liegt hier?
 ls -la                   # alles, auch versteckte Dateien, mit Details
 cd /etc ; ls ; cd ~      # wechseln und zurück
-ls -l /etc/os-release
+ls -l /etc/os-release    # Rechte, Besitzer und Größe einer Datei anzeigen
 cat /etc/os-release      # Distribution und Version
 uname -r                 # Kernel-Version
-hostnamectl
+hostnamectl              # Rechnername, Betriebssystem, Kernel und Virtualisierung auf einen Blick
 man ls                   # Handbuch (q = beenden, /wort = suchen)
 ls --help | less         # Kurzhilfe seitenweise
 ```
@@ -373,12 +395,12 @@ ls --help | less         # Kurzhilfe seitenweise
 > **Erfolg erkennst du an:** Du kannst eine Datei mit vim ändern und speichern und eine Ausgabe mit `| grep` auf die interessante Zeile eingrenzen.
 
 ```bash
-mkdir -p ~/uebung/tag1 && cd ~/uebung/tag1
-touch leer.txt
+mkdir -p ~/uebung/tag1 && cd ~/uebung/tag1  # -p: auch fehlende Elternordner anlegen; && = nur bei Erfolg hineinwechseln
+touch leer.txt                            # leere Datei anlegen (bzw. Zeitstempel aktualisieren)
 echo "Hallo Container" > gruss.txt        # > überschreibt
 echo "Zweite Zeile"   >> gruss.txt        # >> hängt an
-cat gruss.txt
-cp gruss.txt kopie.txt ; mv kopie.txt umbenannt.txt ; rm umbenannt.txt
+cat gruss.txt                             # Inhalt ausgeben
+cp gruss.txt kopie.txt ; mv kopie.txt umbenannt.txt ; rm umbenannt.txt  # kopieren, umbenennen, löschen (ohne Papierkorb!); ; trennt Befehle
 nano notizen.txt                          # Strg+O speichern, Strg+X beenden
 ```
 
@@ -399,7 +421,7 @@ cat /etc/passwd | wc -l                   # wie viele Benutzer?
 grep schulung /etc/passwd                 # Zeile mit 'schulung'
 grep -i "error" /var/log/messages 2>/dev/null | tail -5   # Fehlerkanal unterdrücken
 ls -l /etc | sort -k5 -n | tail -3        # die drei größten Dateien in /etc
-find /etc -name "*.conf" | head
+find /etc -name "*.conf" | head           # alle .conf-Dateien unter /etc suchen, head zeigt nur die ersten 10
 sudo tail -f /var/log/messages            # live mitlesen, Strg+C beendet
 ```
 
@@ -432,13 +454,13 @@ r=4, w=2, x=1 → `chmod 750` = rwx r-x ---
 
 ```bash
 id                                         # meine UID, Gruppen
-sudo useradd -m testuser ; sudo passwd testuser
-sudo groupadd labor ; sudo usermod -aG labor schulung
+sudo useradd -m testuser ; sudo passwd testuser  # Benutzer mit Home-Verzeichnis (-m) anlegen, dann Passwort setzen
+sudo groupadd labor ; sudo usermod -aG labor schulung  # Gruppe anlegen; -aG = zusätzlich (append) in die Gruppe aufnehmen, ohne -a fliegt man aus allen anderen
 id schulung                                # neue Gruppe erst nach neuem Login aktiv!
-cd ~/uebung/tag1
+cd ~/uebung/tag1                           # zurück in den Übungsordner
 printf '#!/bin/bash\necho "Ich laufe als $(whoami)"\n' > skript.sh
 ./skript.sh                                # Permission denied – warum?
-chmod +x skript.sh ; ./skript.sh
+chmod +x skript.sh ; ./skript.sh           # Ausführrecht setzen und das Skript aus dem aktuellen Ordner (./) starten
 sudo ./skript.sh                           # läuft als root
 sudo -i ; whoami ; exit                    # root-Shell (sparsam verwenden!)
 ls -l /run/ | grep sock                    # Sockets – an Tag 2 wichtig: docker.sock
@@ -454,20 +476,20 @@ ls -l /run/ | grep sock                    # Sockets – an Tag 2 wichtig: docke
 
 ```bash
 dnf repolist                               # aktive Paketquellen
-dnf search tcpdump
-sudo dnf -y install tcpdump bind-utils nmap-ncat vim tree bash-completion git jq
+dnf search tcpdump                         # Paketquellen nach einem Paket durchsuchen
+sudo dnf -y install tcpdump bind-utils nmap-ncat vim tree bash-completion git jq  # Werkzeuge für die ganze Woche installieren
 rpm -qa | grep -i podman                   # installierte Pakete filtern
 dnf provides */ss                          # welches Paket liefert 'ss'?
 
-systemctl status sshd
-sudo systemctl restart sshd
-systemctl list-units --type=service --state=running
-systemctl is-enabled firewalld
-journalctl -u sshd --since "1 hour ago"
+systemctl status sshd                      # Zustand des SSH-Dienstes (läuft? seit wann? letzte Logzeilen)
+sudo systemctl restart sshd                # Dienst neu starten (braucht root)
+systemctl list-units --type=service --state=running  # alle laufenden Dienste auflisten
+systemctl is-enabled firewalld             # startet der Dienst beim Booten? (enabled/disabled)
+journalctl -u sshd --since "1 hour ago"    # Logs eines Dienstes (-u = Unit) der letzten Stunde
 journalctl -f                              # live, wie tail -f
 journalctl -p err -b                       # nur Fehler seit Boot
 
-ps aux | head ; ps aux | grep sshd
+ps aux | head ; ps aux | grep sshd         # alle Prozesse (erste 10 Zeilen), dann nur die mit "sshd"
 top                                        # q beendet; besser: sudo dnf install htop (EPEL)
 kill <PID>                                 # Prozess beenden
 ```
@@ -487,7 +509,7 @@ kill <PID>                                 # Prozess beenden
 ```bash
 ip -br addr                 # Kurzform aller Schnittstellen
 ip route                    # Routing-Tabelle – wo ist das Default-Gateway?
-nmcli connection show
+nmcli connection show       # Verbindungsprofile von NetworkManager
 cat /etc/resolv.conf        # DNS-Server
 ping -c 3 192.168.56.1      # Arbeitsplatz
 ping -c 3 redhat.com        # Internet über NAT-Karte
@@ -506,16 +528,16 @@ ss -tulpn                   # wer lauscht auf welchem Port? (t=TCP u=UDP l=liste
 ### firewalld
 
 ```bash
-sudo firewall-cmd --state
-sudo firewall-cmd --get-active-zones
-sudo firewall-cmd --list-all
-sudo dnf -y install httpd && sudo systemctl start httpd
+sudo firewall-cmd --state                             # läuft firewalld?
+sudo firewall-cmd --get-active-zones                  # welche Zone gilt für welche Schnittstelle?
+sudo firewall-cmd --list-all                          # alles, was in der aktiven Zone erlaubt ist (Dienste, Ports)
+sudo dnf -y install httpd && sudo systemctl start httpd  # Webserver installieren und starten (zum Testen der Firewall)
 # Vom Arbeitsplatz: Browser http://192.168.56.10  → geht NICHT. Warum?
 sudo firewall-cmd --add-service=http                  # nur bis Neustart/Reload
 sudo firewall-cmd --permanent --add-service=http      # dauerhaft
-sudo firewall-cmd --reload
+sudo firewall-cmd --reload                            # --permanent-Regeln in die laufende Firewall übernehmen
 sudo nft list ruleset | less                          # was firewalld daraus macht
-sudo systemctl disable --now httpd ; sudo firewall-cmd --permanent --remove-service=http ; sudo firewall-cmd --reload
+sudo systemctl disable --now httpd ; sudo firewall-cmd --permanent --remove-service=http ; sudo firewall-cmd --reload  # Aufräumen: Webserver aus, Freigabe dauerhaft entfernen, neu laden
 ```
 
 > **Vorschau Tag 4:** Ports, die Docker veröffentlicht (`-p 8080:80`), sind von außen erreichbar, **obwohl** firewalld sie nicht freigibt – Docker schreibt eigene NAT-Regeln vor die firewalld-Regeln. Das wird dort nachgewiesen.
@@ -528,7 +550,7 @@ sudo systemctl disable --now httpd ; sudo firewall-cmd --permanent --remove-serv
 ```bash
 getenforce                         # Enforcing (so soll es bleiben!)
 ls -Z ~/uebung/tag1/gruss.txt      # unconfined_u:object_r:user_home_t:s0
-ps -eZ | grep sshd
+ps -eZ | grep sshd                 # -Z: SELinux-Kontext der Prozesse anzeigen (sshd läuft als sshd_t)
 sudo ausearch -m avc -ts recent    # SELinux-Verweigerungen anzeigen
 ```
 
@@ -584,6 +606,7 @@ sudo ausearch -m avc -ts recent    # SELinux-Verweigerungen anzeigen
 - **Eine Shell in einem Container öffnen** – und wissen, was tun, wenn es kein `bash` gibt
 - Eigene Images mit Dockerfile bauen, Daten mit Volumes persistieren
 - Mehrere Container mit Docker Compose betreiben
+- **Einen Dienst skalieren**: mehrere Instanzen desselben Containers starten, Last verteilen, Grenzen erkennen (feste Ports, Daten)
 - **Den Überblick über viele Container behalten**
 
 ## Zeitplan
@@ -599,7 +622,8 @@ sudo ausearch -m avc -ts recent    # SELinux-Verweigerungen anzeigen
 | 13:00 | Hands-on 4: Images, Layer, Dockerfile |
 | 13:45 | Hands-on 5: Volumes, Bind-Mounts, SELinux |
 | 14:30 | Hands-on 6: Docker Compose |
-| 15:30 | Hands-on 7: **Überblick behalten**, Aufräumen |
+| 15:05 | Hands-on 6b: **Skalieren** – mehrere Instanzen eines Dienstes |
+| 15:35 | Hands-on 7: **Überblick behalten**, Aufräumen |
 | 16:10 | Kontrollfragen, Tageslog, Snapshot `t2-docker` |
 
 ---
@@ -654,22 +678,22 @@ Docker-Architektur: `docker` (CLI) → spricht über `/run/docker.sock` mit `doc
 ```bash
 # Konfliktpakete entfernen (Podman kommt an Tag 5 auf eine eigene VM)
 sudo dnf remove -y docker docker-client docker-client-latest docker-common docker-latest \
-     docker-latest-logrotate docker-logrotate docker-engine podman runc
+     docker-latest-logrotate docker-logrotate docker-engine podman runc  # alte bzw. konkurrierende Pakete entfernen (\ am Zeilenende = Befehl geht weiter)
 
-sudo dnf -y install dnf-plugins-core
-sudo dnf config-manager --add-repo https://download.docker.com/linux/rhel/docker-ce.repo
-sudo dnf -y install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
-sudo systemctl enable --now docker
-sudo docker version
-sudo docker run --rm hello-world
+sudo dnf -y install dnf-plugins-core            # bringt "dnf config-manager" mit
+sudo dnf config-manager --add-repo https://download.docker.com/linux/rhel/docker-ce.repo  # offizielle Paketquelle von Docker eintragen
+sudo dnf -y install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin  # Engine, CLI, containerd sowie die Plugins für build und compose installieren
+sudo systemctl enable --now docker              # Dienst dockerd jetzt starten und beim Booten automatisch starten
+sudo docker version                             # Version von Client UND Server (Daemon) – antwortet der Daemon?
+sudo docker run --rm hello-world                # Testcontainer: Image holen, starten, Text ausgeben, danach löschen (--rm)
 ```
 
 Ohne `sudo` arbeiten:
 
 ```bash
-sudo usermod -aG docker schulung
+sudo usermod -aG docker schulung  # schulung in die Gruppe docker aufnehmen (wirkt erst nach neuer Anmeldung)
 exit            # neu anmelden, damit die Gruppe wirkt
-docker ps
+docker ps       # klappt jetzt ohne sudo
 ```
 
 > ⚠️ **Sicherheit:** Mitglieder der Gruppe `docker` sind faktisch root (`docker run -v /:/host …` kann alles lesen und schreiben). In der Schulung akzeptabel, in Produktion bewusst entscheiden.
@@ -679,7 +703,7 @@ Bash-Vervollständigung für Docker ist mit `bash-completion` (Tag 1) aktiv – 
 Begleitmaterial auf die VM holen (vom Arbeitsplatz aus, im Ordner der Schulungsunterlagen):
 
 ```powershell
-scp -r material schulung@192.168.56.10:~/
+scp -r material schulung@192.168.56.10:~/       # -r: ganzen Ordner material ins Home von schulung auf VM1 kopieren
 ```
 
 Ab jetzt liegt alles unter `~/material` (siehe `material/README.md`).
@@ -700,13 +724,13 @@ docker run -d --name web1 -p 8080:80 nginx:1.27
 #          │   │           └ Host-Port 8080 → Container-Port 80 (Details Tag 4)
 #          │   └ eigener Name statt Zufallsname
 #          └ detached = im Hintergrund
-docker ps
-curl http://localhost:8080
+docker ps                              # läuft web1? Spalte PORTS zeigt 0.0.0.0:8080->80/tcp
+curl http://localhost:8080             # Anfrage an den veröffentlichten Port → nginx-Startseite
 docker logs web1                       # Ausgabe des Containers
 docker logs -f --tail 20 web1          # live, letzte 20 Zeilen (Strg+C)
-docker stop web1 ; docker ps -a
-docker start web1
-docker restart web1
+docker stop web1 ; docker ps -a        # anhalten (Hauptprozess bekommt SIGTERM); danach mit -a sichtbar als "Exited"
+docker start web1                      # denselben Container wieder starten (Inhalt bleibt erhalten)
+docker restart web1                    # stop + start in einem Schritt
 docker rm web1                         # Fehler: läuft noch
 docker rm -f web1                      # stoppen + löschen
 ```
@@ -722,7 +746,7 @@ docker rm -f web1                      # stoppen + löschen
 **Der Container ist ein Prozess auf dem Host:**
 
 ```bash
-docker run -d --name web1 -p 8080:80 nginx:1.27
+docker run -d --name web1 -p 8080:80 nginx:1.27  # web1 erneut anlegen (falls vorher gelöscht)
 ps aux | grep "nginx: master"          # auf dem Host sichtbar!
 docker top web1                        # Prozesse aus Sicht von Docker
 docker exec web1 ps aux 2>/dev/null || docker exec web1 cat /proc/1/cmdline   # im Container ist nginx PID 1
@@ -739,17 +763,17 @@ docker exec web1 ps aux 2>/dev/null || docker exec web1 cat /proc/1/cmdline   # 
 ### 3a – In einen laufenden Container gehen: `docker exec`
 
 ```bash
-docker exec -it web1 bash
+docker exec -it web1 bash    # -i offen halten, -t Terminal: interaktive bash IM laufenden Container
 #           ││
 #           │└ -t: Terminal zuweisen (Prompt, Farben, Strg+C)
 #           └─ -i: interaktiv, Eingabe offen halten
 # Jetzt sind wir IM Container:
 hostname                     # Container-ID als Hostname
 cat /etc/os-release          # Debian – obwohl der Host RHEL ist!
-ls /usr/share/nginx/html
-echo "<h1>Geaendert im Container</h1>" > /usr/share/nginx/html/index.html
+ls /usr/share/nginx/html     # Inhalt des Web-Verzeichnisses im Container
+echo "<h1>Geaendert im Container</h1>" > /usr/share/nginx/html/index.html  # Startseite im Container überschreiben (nur in DIESEM Container!)
 exit                         # Container läuft weiter (exec beendet nur die Shell)
-curl localhost:8080
+curl localhost:8080          # geänderte Seite kommt zurück
 ```
 
 ### 3b – Wenn es kein bash gibt
@@ -757,7 +781,7 @@ curl localhost:8080
 Viele schlanke Images (Alpine, Distroless, Greenbone-Images teils) haben **kein bash**:
 
 ```bash
-docker run -d --name klein nginx:1.27-alpine
+docker run -d --name klein nginx:1.27-alpine  # Alpine-Variante: winzig, ohne bash
 docker exec -it klein bash   # → "executable file not found"
 docker exec -it klein sh     # funktioniert (BusyBox-Shell)
 ```
@@ -765,7 +789,7 @@ docker exec -it klein sh     # funktioniert (BusyBox-Shell)
 Reihenfolge zum Ausprobieren: `bash` → `sh` → `/bin/sh` → `ash`. Hat ein Image gar keine Shell (distroless), hilft nur `docker cp`, `docker logs`, `docker inspect` oder ein Debug-Container im selben Namespace:
 
 ```bash
-docker run -it --rm --network container:web1 --pid container:web1 nicolaka/netshoot
+docker run -it --rm --network container:web1 --pid container:web1 nicolaka/netshoot  # Werkzeugkasten im Netz- und Prozess-Namespace von web1 (tcpdump, ss, curl …)
 # Werkzeugkasten-Container, sieht Netzwerk und Prozesse von web1
 ```
 
@@ -783,7 +807,7 @@ docker exec -e FOO=bar web1 printenv FOO # mit Umgebungsvariable
 ### 3d – Einen neuen Container interaktiv starten: `docker run -it`
 
 ```bash
-docker run -it --rm rockylinux/rockylinux:9 bash
+docker run -it --rm rockylinux/rockylinux:9 bash  # -it: interaktiv mit Terminal, --rm: nach exit löschen; bash = Startbefehl
 #              └ --rm: nach dem Beenden automatisch löschen
 dnf -y install procps-ng ; ps aux        # nur bash und ps – eigene PID-Namespace
 exit                                     # Container endet (bash war PID 1)
@@ -808,7 +832,7 @@ docker cp web1:/etc/nginx/nginx.conf ./nginx.conf      # Container → Host
 docker cp ./nginx.conf web1:/tmp/                      # Host → Container
 docker inspect web1 | less                             # alles (JSON)
 docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' web1   # IP im Standardnetz
-docker inspect -f '{{.State.Status}} {{.RestartCount}}' web1
+docker inspect -f '{{.State.Status}} {{.RestartCount}}' web1  # -f: nur bestimmte Felder ausgeben (Go-Template)
 docker diff web1                                       # was wurde im Container verändert?
 ```
 
@@ -821,10 +845,10 @@ docker diff web1                                       # was wurde im Container 
 > **Erfolg erkennst du an:** Dein eigenes Image erscheint in `docker images` und liefert deine Seite aus.
 
 ```bash
-docker images
-docker pull nginx:1.27
+docker images                        # lokal vorhandene Images
+docker pull nginx:1.27               # Image aus der Registry holen, ohne einen Container zu starten
 docker history nginx:1.27            # die Schichten
-docker image inspect nginx:1.27 -f '{{.Config.ExposedPorts}} {{.Config.Cmd}}'
+docker image inspect nginx:1.27 -f '{{.Config.ExposedPorts}} {{.Config.Cmd}}'  # welcher Port ist dokumentiert, welcher Befehl startet beim Containerstart?
 ```
 
 Image-Namen vollständig lesen: `docker.io/library/nginx:1.27` = Registry / Namensraum / Repository : Tag. **Podman (Tag 5) verlangt oft den vollständigen Namen.**
@@ -832,11 +856,11 @@ Image-Namen vollständig lesen: `docker.io/library/nginx:1.27` = Registry / Name
 ### Eigenes Image
 
 ```bash
-mkdir -p ~/uebung/tag2/meinweb && cd ~/uebung/tag2/meinweb
-cat > index.html <<'EOF'
+mkdir -p ~/uebung/tag2/meinweb && cd ~/uebung/tag2/meinweb  # Build-Verzeichnis anlegen und hineinwechseln
+cat > index.html <<'EOF'                        # Datei bis zur Zeile EOF schreiben ('EOF' in Anführungszeichen: nichts ersetzen)
 <h1>Mein erstes eigenes Image</h1>
 EOF
-cat > Dockerfile <<'EOF'
+cat > Dockerfile <<'EOF'                        # Bauplan des Images schreiben (Erklärung in der Tabelle unten)
 FROM docker.io/library/nginx:1.27-alpine
 LABEL maintainer="schulung" kurs="container-tag2"
 COPY index.html /usr/share/nginx/html/index.html
@@ -844,10 +868,10 @@ RUN apk add --no-cache curl
 HEALTHCHECK --interval=30s CMD curl -fs http://localhost/ || exit 1
 EXPOSE 80
 EOF
-docker build -t meinweb:1.0 .
-docker images meinweb
-docker run -d --name meinweb -p 8082:80 meinweb:1.0
-curl localhost:8082
+docker build -t meinweb:1.0 .                   # Image bauen: -t Name:Tag, . = Build-Verzeichnis (Dockerfile + Dateien)
+docker images meinweb                           # nur Images mit diesem Namen
+docker run -d --name meinweb -p 8082:80 meinweb:1.0  # Container aus dem eigenen Image, Host-Port 8082
+curl localhost:8082                             # liefert die eigene Seite
 docker ps        # Spalte STATUS zeigt (healthy) nach ca. 30 s
 ```
 
@@ -872,35 +896,35 @@ docker ps        # Spalte STATUS zeigt (healthy) nach ca. 30 s
 
 ```bash
 # Named Volume – Docker verwaltet den Speicherort
-docker volume create webdaten
-docker run -d --name web-vol -p 8084:80 -v webdaten:/usr/share/nginx/html nginx:1.27
-docker exec web-vol sh -c 'echo "<h1>Ich ueberlebe</h1>" > /usr/share/nginx/html/index.html'
-docker rm -f web-vol
-docker run -d --name web-vol -p 8084:80 -v webdaten:/usr/share/nginx/html nginx:1.27
+docker volume create webdaten             # benanntes Volume anlegen (Docker verwaltet den Speicherort)
+docker run -d --name web-vol -p 8084:80 -v webdaten:/usr/share/nginx/html nginx:1.27  # -v Volume:Pfad – das Volume wird im Container unter dem Pfad eingehängt
+docker exec web-vol sh -c 'echo "<h1>Ich ueberlebe</h1>" > /usr/share/nginx/html/index.html'  # sh -c '…': mehrere Befehle bzw. Umleitung im Container ausführen
+docker rm -f web-vol                      # Container weg – das Volume bleibt
+docker run -d --name web-vol -p 8084:80 -v webdaten:/usr/share/nginx/html nginx:1.27  # neuer Container, gleiches Volume
 curl localhost:8084                       # Inhalt ist noch da
 docker volume ls ; docker volume inspect webdaten   # Mountpoint unter /var/lib/docker/volumes
 
 # Bind-Mount – ein Host-Verzeichnis
-mkdir -p ~/uebung/tag2/html && echo "<h1>Vom Host</h1>" > ~/uebung/tag2/html/index.html
-docker run -d --name web-bind -p 8085:80 -v ~/uebung/tag2/html:/usr/share/nginx/html nginx:1.27
+mkdir -p ~/uebung/tag2/html && echo "<h1>Vom Host</h1>" > ~/uebung/tag2/html/index.html  # Ordner auf dem Host anlegen und eine Seite hineinschreiben
+docker run -d --name web-bind -p 8085:80 -v ~/uebung/tag2/html:/usr/share/nginx/html nginx:1.27  # -v /host/pfad:/container/pfad = Bind-Mount: Host-Ordner direkt im Container
 curl localhost:8085                       # funktioniert – obwohl SELinux "Enforcing" ist?!
 docker info | grep -A3 'Security Options' # nur "seccomp": Docker CE nutzt SELinux standardmäßig NICHT
-docker rm -f web-bind
+docker rm -f web-bind                     # wieder entfernen
 ```
 
 **Docker CE auf RHEL lässt SELinux für Container standardmäßig aus.** Container sind dann nur durch Namespaces und seccomp geschützt. Wir schalten es ein, so wie es bei Podman (Tag 5) immer der Fall ist:
 
 ```bash
-echo '{ "selinux-enabled": true }' | sudo tee /etc/docker/daemon.json
+echo '{ "selinux-enabled": true }' | sudo tee /etc/docker/daemon.json  # Docker-Einstellung schreiben (tee, weil die Umleitung > sonst ohne root liefe)
 sudo systemctl restart docker             # Achtung: stoppt laufende Container ohne Restart-Policy
 docker info | grep -A4 'Security Options' # jetzt auch "selinux"
 
-docker run -d --name web-bind -p 8085:80 -v ~/uebung/tag2/html:/usr/share/nginx/html nginx:1.27
+docker run -d --name web-bind -p 8085:80 -v ~/uebung/tag2/html:/usr/share/nginx/html nginx:1.27  # derselbe Bind-Mount, jetzt mit SELinux
 curl -s -o /dev/null -w '%{http_code}\n' localhost:8085      # 403 Forbidden! Warum?
 docker logs web-bind 2>&1 | grep -i denied                   # … index.html is forbidden (13: Permission denied)
 ls -Z ~/uebung/tag2/html                                     # user_home_t – das darf ein Container (container_t) nicht lesen
-docker rm -f web-bind
-docker run -d --name web-bind -p 8085:80 -v ~/uebung/tag2/html:/usr/share/nginx/html:Z nginx:1.27
+docker rm -f web-bind                                        # entfernen und mit :Z noch einmal
+docker run -d --name web-bind -p 8085:80 -v ~/uebung/tag2/html:/usr/share/nginx/html:Z nginx:1.27  # :Z = SELinux-Label des Ordners für diesen Container umschreiben
 curl localhost:8085                       # jetzt geht es
 ls -Z ~/uebung/tag2/html                  # Label wurde auf container_file_t:s0:c…,c… geändert
 ```
@@ -920,7 +944,7 @@ Viele Container mit vielen Optionen per Hand zu starten ist fehleranfällig. **C
 YAML-Regeln: **Einrückung mit Leerzeichen (nie Tabs)**, `schluessel: wert`, Listen mit `- `.
 
 ```bash
-mkdir -p ~/uebung/tag2/compose-demo && cd ~/uebung/tag2/compose-demo
+mkdir -p ~/uebung/tag2/compose-demo && cd ~/uebung/tag2/compose-demo  # Arbeitsordner für die Compose-Demo
 cp ~/material/compose-demo/compose.yaml .     # oder abtippen, siehe unten
 ```
 
@@ -953,21 +977,140 @@ volumes:
 ```
 
 ```bash
-mkdir html && echo "<h1>Compose-Demo</h1>" > html/index.html
-docker compose up -d
-docker compose ps
+mkdir html && echo "<h1>Compose-Demo</h1>" > html/index.html  # Ordner für die Webseite anlegen und eine Startseite hineinschreiben
+docker compose up -d                 # alle Dienste aus compose.yaml im Hintergrund (-d) starten
+docker compose ps                    # Container DIESES Projekts mit Zustand und Ports
 docker compose logs -f web           # Strg+C
-docker compose exec werkzeug sh
+docker compose exec werkzeug sh      # Shell im Dienst werkzeug (Dienstname statt Containername!)
   apk add --no-cache redis           # im Container
   redis-cli -h cache ping            # PONG – Namensauflösung über Dienstnamen!
   wget -qO- http://web               # Port 80 intern, nicht 8090!
-  exit
-docker compose stop ; docker compose start
+  exit                               # Shell verlassen, der Container läuft weiter
+docker compose stop ; docker compose start  # alle Dienste anhalten bzw. wieder starten (Container bleiben bestehen)
 docker compose down                  # Container + Netz weg, Volume bleibt
 docker compose down -v               # auch Volumes löschen
 ```
 
 > **Wichtige Beobachtung:** Innerhalb des Compose-Netzes sprechen Container sich mit **Dienstnamen** und **Container-Ports** an (`cache:6379`, `web:80`). Die Host-Ports (`8090`) sind nur für den Zugriff **von außen**. Das wird an Tag 4 ausführlich behandelt.
+
+## Hands-on 6b – Skalieren: mehrere Instanzen eines Dienstes
+
+> **Wozu?** Ein Container ist schnell gestartet, also kann man von einem Dienst auch **mehrere gleiche Kopien** (Instanzen) laufen lassen: mehr Leistung, und fällt eine Kopie aus, antworten die anderen. An Tag 3 macht Kubernetes das automatisch, an Tag 7 starten wir so einen **zweiten OpenVAS-Scanner**.
+> **Was passiert?** Wir starten einen kleinen Webdienst dreimal, schicken Anfragen über einen Verteiler (nginx) und sehen, welche Instanz antwortet. Danach provozieren wir den typischen Fehler „Port schon belegt“ und lernen, warum nicht jeder Dienst einfach vervielfacht werden kann.
+> **Erfolg erkennst du an:** `curl` auf Port 8095 liefert abwechselnd verschiedene Hostnamen, und du kannst erklären, warum `--scale web=2` in der Compose-Demo scheitert.
+
+### Begriffe
+
+| Begriff | Bedeutung |
+|---|---|
+| **Instanz / Replik** | eine von mehreren gleichen Kopien eines Dienstes, gestartet aus demselben Image |
+| **horizontal skalieren** | *mehr* Instanzen starten („scale out“) – das zeigen wir hier |
+| **vertikal skalieren** | *einer* Instanz mehr CPU/RAM geben (`--cpus`, `--memory`, größere VM) |
+| **Lastverteiler (Load Balancer)** | nimmt Anfragen an **einer** Adresse an und verteilt sie auf die Instanzen |
+| **zustandslos** | Dienst merkt sich nichts lokal → beliebig vervielfachbar (Webserver mit fester Seite) |
+| **zustandsbehaftet** | Dienst hat Daten, Sockets oder Sperren (Datenbank, redis, **Greenbone-Scanner**) → Kopien stören sich gegenseitig, wenn man nichts anpasst |
+
+```text
+                     ┌──────────► skalieren-app-1  (172.x.0.2)
+ curl :8095 ──► lb (nginx) ─────► skalieren-app-2  (172.x.0.5)    alle aus demselben Image,
+                     └──────────► skalieren-app-3  (172.x.0.6)    Name "app" liefert 3 IPs
+```
+
+### 6b-1 – Drei Instanzen starten
+
+```bash
+mkdir -p ~/uebung/tag2/skalieren && cd ~/uebung/tag2/skalieren   # Arbeitsordner anlegen und hineinwechseln
+cp ~/material/skalieren/compose.yaml ~/material/skalieren/nginx.conf .   # Compose-Datei und nginx-Konfiguration holen
+less compose.yaml                         # lesen: "app" hat KEIN ports:, nur "lb" ist von außen erreichbar
+docker compose up -d                      # alle Dienste starten, jeder Dienst einmal
+docker compose up -d --scale app=3        # Dienst "app" auf 3 Instanzen bringen (die anderen bleiben, wie sie sind)
+docker compose ps --format 'table {{.Name}}\t{{.Service}}\t{{.Status}}'  # nur die Spalten Name, Dienst, Status
+#   skalieren-app-1   app   Up …            ← Compose nummeriert: <projekt>-<dienst>-<nr>
+#   skalieren-app-2   app   Up …
+#   skalieren-app-3   app   Up …
+#   skalieren-lb-1    lb    Up …
+```
+
+### 6b-2 – Wer antwortet?
+
+```bash
+for i in 1 2 3 4 5 6; do curl -s localhost:8095 | grep Hostname; done   # sechsmal abrufen, nur die Zeile mit dem Hostnamen zeigen
+#   Schleife: sechsmal dieselbe Adresse abrufen; grep zeigt nur die Zeile mit dem Hostnamen
+#   Hostname: fee6837d18bf      ← jede Instanz nennt ihre Container-ID als Hostnamen
+#   Hostname: f76f875b26ac      ← verschiedene IDs = verschiedene Instanzen haben geantwortet
+docker compose exec werkzeug nslookup app   # Namensauflösung im Compose-Netz fragen
+#   Address: 172.23.0.2
+#   Address: 172.23.0.6         ← EIN Dienstname, DREI IP-Adressen: das ist der ganze Trick
+#   Address: 172.23.0.5
+docker compose logs --tail 3 app            # Logs aller Instanzen auf einmal, vorne steht, von welcher
+```
+
+Der Container-DNS liefert für den Dienstnamen **alle** IPs, jedes Mal in anderer Reihenfolge. nginx fragt alle 5 Sekunden neu nach (`resolver … valid=5s` in `nginx.conf`) und verteilt die Anfragen auf die gelieferten Adressen. Die Verteilung ist deshalb grob gleichmäßig, aber nicht streng reihum. Wer einen Dienst im selben Netz über seinen Namen anspricht (wie `cache` in der Compose-Demo), bekommt so automatisch eine einfache Lastverteilung.
+
+### 6b-3 – Was passiert beim Ausfall?
+
+```bash
+docker rm -f skalieren-app-2                # eine Instanz "abstürzen" lassen (sofort stoppen und löschen)
+for i in 1 2 3 4; do curl -s localhost:8095 | grep Hostname; done   # die beiden anderen antworten weiter
+docker compose ps                           # nur noch 2 Instanzen – Compose ersetzt sie NICHT von selbst
+docker compose up -d --scale app=3          # erst ein neues "up" stellt die gewünschte Anzahl wieder her
+```
+
+> **Merke:** Compose prüft den Soll-Zustand nur, wenn du `up` aufrufst. Kubernetes (Tag 3) prüft ihn **ständig** und ersetzt einen fehlenden Pod nach Sekunden von selbst („Self-Healing“).
+
+### 6b-4 – Die Falle: Skalieren ist nicht dauerhaft
+
+```bash
+docker compose up -d                        # ohne --scale: Compose nimmt wieder die Anzahl aus der Datei (1)
+docker compose ps --format '{{.Name}}'      # app-2 und app-3 sind wieder weg!
+```
+
+Dauerhaft gehört die Anzahl **in die Datei**:
+
+```yaml
+  app:
+    image: docker.io/traefik/whoami:v1.10
+    deploy:
+      replicas: 3          # bei jedem "docker compose up -d" drei Instanzen
+```
+
+### 6b-5 – Grenze 1: feste Host-Ports
+
+```bash
+cd ~/uebung/tag2/compose-demo               # die Compose-Demo aus Hands-on 6
+docker compose up -d --scale web=2          # web zweimal starten …
+#   Error … Bind for 0.0.0.0:8090 failed: port is already allocated
+#   ← "8090:80" kann nur EIN Container belegen; die zweite Instanz bleibt "Created" stehen
+docker compose ps -a                        # demo-web-2 läuft, demo-web-1 steht auf "Created"
+docker compose up -d --scale web=1          # zurück auf eine Instanz
+```
+
+Drei Auswege, die du kennen solltest:
+
+| Ausweg | Compose-Zeile | Bewertung |
+|---|---|---|
+| keinen Host-Port, davor ein Lastverteiler | `app:` ohne `ports:`, `lb:` mit `"8095:80"` | **üblich**, eine Adresse nach außen (unser Beispiel) |
+| Port-Bereich | `ports: ["8091-8093:80"]` | jede Instanz bekommt einen eigenen Port; bei Instanz 4 „all ports are allocated“ |
+| nur Container-Port | `ports: ["80"]` | Docker wählt einen freien Zufallsport → `docker compose port --index 2 web 80` zeigt ihn |
+
+### 6b-6 – Grenze 2: Daten und Zustand
+
+Gedankenexperiment (nicht ausführen): `docker compose up -d --scale cache=2` in der Compose-Demo.
+
+- Beide redis-Instanzen hätten **ihre eigene** Datenhaltung. Ein `set` landet auf der einen, ein `get` fragt vielleicht die andere → Wert „verschwunden“.
+- Hängen beide **dasselbe Volume** ein, schreiben zwei Prozesse in dieselben Dateien → im schlimmsten Fall kaputte Daten.
+
+> **Merke:** **Zustandslose** Dienste (Webseite, Rechenjob) einfach mit `--scale` vervielfachen. **Zustandsbehaftete** Dienste (Datenbank, redis, Greenbone-Scanner) brauchen pro Instanz eigene Daten, eigene Sockets und eine Software, die mit mehreren Kopien umgehen kann. Genau das bauen wir an Tag 7 für einen zweiten OpenVAS-Scanner.
+
+**Aufgabe 6b.1:** Skaliere `app` auf 5 Instanzen und zähle mit `for i in $(seq 1 20); do curl -s localhost:8095 | grep Hostname; done | sort | uniq -c`, wie oft jede Instanz geantwortet hat (im Test: 5/5/2/6/2 – grob verteilt, nicht exakt gleich). Erkläre jeden Teil der Befehlskette.
+
+**Aufgabe 6b.2:** Beobachte mit `docker stats --no-stream`, wie viel RAM eine `app`-Instanz braucht. Wie viele Instanzen könnte die VM theoretisch tragen? Warum ist das bei Greenbone (ein Scanner allein braucht mehrere GB) ganz anders?
+
+Aufräumen:
+
+```bash
+cd ~/uebung/tag2/skalieren && docker compose down    # alle Instanzen, lb, werkzeug und das Netz entfernen
+```
 
 ## Hands-on 7 – Den Überblick behalten
 
@@ -982,13 +1125,13 @@ Bei 20+ Containern (Greenbone!) braucht man Ordnung:
 **2. Formatierte und gefilterte Ausgaben**
 
 ```bash
-docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
-docker ps -a --filter status=exited
-docker ps --filter label=kurs.tag=2
-docker ps --filter name=demo
+docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'  # Tabelle nur mit Name, Status, Ports
+docker ps -a --filter status=exited          # nur beendete Container
+docker ps --filter label=kurs.tag=2          # nur Container mit diesem Label
+docker ps --filter name=demo                 # nur Container, deren Name "demo" enthält
 docker ps -q                                 # nur IDs – für Skripte
 docker compose ls                            # alle Compose-Projekte
-docker compose -p demo ps
+docker compose -p demo ps                                                       # Container eines bestimmten Projekts, egal in welchem Ordner man steht
 docker ps --format '{{.Label "com.docker.compose.project"}}' | sort | uniq -c   # Container je Projekt
 ```
 
@@ -1002,9 +1145,9 @@ Dauerhaftes Standardformat in `~/.docker/config.json`:
 
 ```bash
 docker stats                       # CPU/RAM live (Strg+C)
-docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}'
+docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}'  # einmalige Momentaufnahme statt Live-Ansicht, nur CPU und RAM
 docker system df                   # Platz für Images, Container, Volumes, Cache
-docker system df -v
+docker system df -v                # -v: aufgeschlüsselt je Image, Container und Volume
 docker events --since 10m          # was ist passiert? (Start, Stop, Die, OOM …)
 ```
 
@@ -1020,7 +1163,7 @@ docker system prune                # alles obige außer Volumes
 **5. Das Hilfsskript** `material/scripts/container-uebersicht.sh` zeigt Projekte, Container, Ports, Netze und Speicher auf einen Blick (funktioniert mit Docker **und** Podman):
 
 ```bash
-bash ~/material/scripts/container-uebersicht.sh
+bash ~/material/scripts/container-uebersicht.sh  # Projekte, Container, Ports, Netze und Speicher auf einen Blick
 ```
 
 **Aufgabe 7.1 (Abschluss):** Ohne nachzusehen: Starte die Compose-Demo neu, öffne eine Shell im `cache`-Container, setze mit `redis-cli set kurs docker` einen Wert, lösche das Projekt **ohne** Volumes, starte es neu und lies den Wert wieder aus. Zeige danach alle Container mit Label `kurs.tag=2` in einer Tabelle mit Name und Status.
@@ -1050,13 +1193,17 @@ bash ~/material/scripts/container-uebersicht.sh
 6. Warum braucht ein Bind-Mount auf RHEL oft `:Z`?
 7. Wie findest du heraus, welche Container zu welchem Compose-Projekt gehören?
 8. Warum ist die Gruppe `docker` sicherheitskritisch?
+9. Was bewirkt `docker compose up -d --scale app=3`, und warum sind die zusätzlichen Instanzen nach einem einfachen `docker compose up -d` wieder weg?
+10. Warum lässt sich ein Dienst mit `ports: ["8090:80"]` nicht auf zwei Instanzen skalieren? Nenne zwei Auswege.
+11. Was ist der Unterschied zwischen einem zustandslosen und einem zustandsbehafteten Dienst, und was folgt daraus fürs Skalieren?
 
 ## Tagesabschluss
 
 - Eselsbrücken zu Tag 2 wiederholen (Kapitel „Eselsbrücken – Befehle, die hängen bleiben“)
 
 ```bash
-docker compose -p demo down
+docker compose -p demo down        # Compose-Demo abbauen (Volumes bleiben)
+docker compose -p skalieren down 2>/dev/null  # Skalier-Beispiel abbauen; 2>/dev/null verschluckt die Meldung, falls es schon weg ist
 docker rm -f $(docker ps -aq)      # alle Übungscontainer löschen (Achtung: wirklich alle!)
 ```
 
@@ -1155,17 +1302,17 @@ Greenbone liefert für die Community Edition **offiziell** eine Compose-Datei, k
 
 ```bash
 # Firewall für k3s vorbereiten (Pod- und Service-Netz vertrauen, API-Port öffnen)
-sudo firewall-cmd --permanent --add-port=6443/tcp
+sudo firewall-cmd --permanent --add-port=6443/tcp             # API-Port von Kubernetes (kubectl spricht mit ihm)
 sudo firewall-cmd --permanent --add-port=30000-32767/tcp      # NodePorts für Zugriff vom Arbeitsplatz
 sudo firewall-cmd --permanent --zone=trusted --add-source=10.42.0.0/16   # Pods
 sudo firewall-cmd --permanent --zone=trusted --add-source=10.43.0.0/16   # Services
-sudo firewall-cmd --reload
+sudo firewall-cmd --reload                                               # dauerhafte Regeln aktivieren
 
 # Installation (installiert auch das Paket k3s-selinux)
-curl -sfL https://get.k3s.io | sh -s - --write-kubeconfig-mode 644
-sudo systemctl status k3s
+curl -sfL https://get.k3s.io | sh -s - --write-kubeconfig-mode 644  # Installationsskript holen und ausführen; kubeconfig für alle lesbar (nur Labor!)
+sudo systemctl status k3s            # k3s läuft als normaler systemd-Dienst
 kubectl get nodes -o wide            # STATUS Ready nach ca. 30–60 s
-kubectl version
+kubectl version                      # Version von kubectl und vom Cluster (API-Server)
 ```
 
 > `curl … | sh` führt ein Skript aus dem Internet aus. In Produktion: Skript vorher herunterladen und lesen. Gute Gelegenheit, das anzusprechen.
@@ -1173,19 +1320,19 @@ kubectl version
 Bash-Vervollständigung und Kurzform:
 
 ```bash
-echo 'source <(kubectl completion bash)' >> ~/.bashrc
-echo 'alias k=kubectl' >> ~/.bashrc
-echo 'complete -o default -F __start_kubectl k' >> ~/.bashrc
-source ~/.bashrc
+echo 'source <(kubectl completion bash)' >> ~/.bashrc  # Tab-Vervollständigung für kubectl bei jeder Anmeldung laden
+echo 'alias k=kubectl' >> ~/.bashrc             # Kurzform k statt kubectl
+echo 'complete -o default -F __start_kubectl k' >> ~/.bashrc  # Vervollständigung auch für die Kurzform k
+source ~/.bashrc                                # .bashrc sofort neu einlesen, ohne neu anzumelden
 ```
 
 Cluster erkunden:
 
 ```bash
-kubectl get namespaces
+kubectl get namespaces               # Namespaces = logische Bereiche im Cluster
 kubectl get pods -A                  # -A = alle Namespaces – die "Systemcontainer" von k3s
-kubectl get all -n kube-system
-kubectl describe node lab-docker | less
+kubectl get all -n kube-system       # alles im Namespace kube-system (DNS, Ingress, Metriken)
+kubectl describe node lab-docker | less  # Details zum Node: Kapazität, belegte Ressourcen, Pods
 kubectl api-resources | less         # welche Objekttypen gibt es?
 kubectl explain pod.spec.containers | less   # eingebaute Doku zu jedem YAML-Feld
 sudo k3s crictl ps                   # die Container darunter (containerd) – NICHT in "docker ps"!
@@ -1203,14 +1350,14 @@ docker ps                            # Docker sieht die k3s-Container nicht: and
 Imperativ (schnell, zum Ausprobieren):
 
 ```bash
-kubectl run testpod --image=docker.io/library/nginx:1.27
+kubectl run testpod --image=docker.io/library/nginx:1.27  # einzelnen Pod direkt starten (ohne YAML)
 kubectl get pods -o wide             # IP aus 10.42.0.0/16
 kubectl describe pod testpod         # Events unten lesen!
-kubectl logs testpod
+kubectl logs testpod                 # Ausgabe des Containers (wie docker logs)
 kubectl exec -it testpod -- bash     # "--" trennt kubectl-Optionen vom Befehl
-  curl -s localhost | head -3 ; exit
-kubectl exec testpod -- cat /etc/hostname
-kubectl delete pod testpod
+  curl -s localhost | head -3 ; exit  # im Pod: Startseite abrufen, dann Shell verlassen
+kubectl exec testpod -- cat /etc/hostname  # einzelner Befehl im Pod, ohne Shell
+kubectl delete pod testpod           # Pod löschen – er kommt NICHT wieder (kein Deployment dahinter)
 ```
 
 Deklarativ (so arbeitet man richtig): `material/k8s/01-pod.yaml`
@@ -1230,20 +1377,20 @@ spec:
 ```
 
 ```bash
-cd ~/material/k8s
-kubectl apply -f 01-pod.yaml
+cd ~/material/k8s                            # Ordner mit den Manifesten
+kubectl apply -f 01-pod.yaml                 # Objekt aus der YAML-Datei anlegen bzw. auf diesen Stand bringen
 kubectl get pod werkzeug -o yaml | less      # was Kubernetes daraus gemacht hat
-kubectl exec -it werkzeug -- sh
+kubectl exec -it werkzeug -- sh              # Shell im Pod (Alpine: sh statt bash)
 ```
 
 **Mehrere Container in einem Pod** (`02-pod-zwei-container.yaml`): Container teilen sich die IP und erreichen sich über `localhost`.
 
 ```bash
-kubectl apply -f 02-pod-zwei-container.yaml
+kubectl apply -f 02-pod-zwei-container.yaml   # Pod mit zwei Containern anlegen
 kubectl exec -it duo -c helfer -- sh          # -c wählt den Container im Pod
   wget -qO- http://localhost                  # erreicht nginx im ANDEREN Container
-  exit
-kubectl logs duo -c web
+  exit                                        # Shell verlassen
+kubectl logs duo -c web                       # -c: Logs genau eines Containers im Pod
 ```
 
 ## Hands-on 3 – Deployments, Skalieren, Self-Healing, Rolling Update
@@ -1281,22 +1428,35 @@ spec:
 ```
 
 ```bash
-kubectl apply -f 03-deployment.yaml
-kubectl get deploy,rs,pods -l app=web -o wide
+kubectl apply -f 03-deployment.yaml           # Deployment anlegen (erzeugt ReplicaSet und 3 Pods)
+kubectl get deploy,rs,pods -l app=web -o wide  # Deployment, ReplicaSet und Pods mit Label app=web, -o wide zeigt Node und IP
 
 # Self-Healing: zweites Terminal mit  kubectl get pods -l app=web -w
 kubectl delete pod <einer der web-Pods>       # sofort entsteht ein neuer
 
 # Skalieren
-kubectl scale deployment web --replicas=5
-kubectl get pods -l app=web
+kubectl scale deployment web --replicas=5     # Soll-Zustand auf 5 Pods ändern
+kubectl get pods -l app=web                   # -l: nur Pods mit diesem Label
 
 # Rolling Update auf neue Version
-kubectl set image deployment/web nginx=docker.io/library/nginx:1.27
-kubectl rollout status deployment/web
-kubectl rollout history deployment/web
+kubectl set image deployment/web nginx=docker.io/library/nginx:1.27  # neues Image setzen → Kubernetes tauscht die Pods nacheinander aus
+kubectl rollout status deployment/web         # wartet und zeigt den Fortschritt des Austauschs
+kubectl rollout history deployment/web        # bisherige Versionen (Revisionen) des Deployments
 kubectl rollout undo deployment/web           # zurück auf 1.26
 ```
+
+**Skalieren: Compose (Tag 2) und Kubernetes im Vergleich**
+
+| | Docker Compose | Kubernetes |
+|---|---|---|
+| Befehl | `docker compose up -d --scale app=3` | `kubectl scale deployment web --replicas=3` |
+| dauerhaft in der Datei | `deploy: replicas: 3` | `spec.replicas: 3` |
+| Instanz fällt aus | bleibt weg bis zum nächsten `up` | wird **sofort** ersetzt (ReplicaSet zählt ständig nach) |
+| Verteilung der Anfragen | Container-DNS liefert alle IPs, ein Verteiler (nginx) davor | **Service** mit einer festen IP verteilt selbst |
+| über mehrere Server | nein, alles auf **einem** Host | ja, Pods landen auf verschiedenen Nodes |
+| automatisch nach Last | nein | ja, mit `HorizontalPodAutoscaler` (`kubectl autoscale deployment web --min=2 --max=10 --cpu-percent=70`) |
+
+In beiden Welten gilt dieselbe Grenze: Nur **zustandslose** Dienste lassen sich ohne Umbau vervielfachen. Eine Datenbank mit `replicas: 3` ergibt drei getrennte Datenbanken, nicht eine schnellere.
 
 **Aufgabe 3.1:** Setze das Image auf eine nicht existierende Version (`nginx:9.99`). Was zeigt `kubectl get pods`? Finde mit `kubectl describe pod` die Ursache (`ErrImagePull` / `ImagePullBackOff`). Warum bleibt die Anwendung trotzdem erreichbar? Repariere es mit `rollout undo`.
 
@@ -1309,22 +1469,22 @@ kubectl rollout undo deployment/web           # zurück auf 1.26
 `material/k8s/04-service.yaml` – ClusterIP **und** NodePort:
 
 ```bash
-kubectl apply -f 04-service.yaml
-kubectl get svc,endpoints
-kubectl exec -it werkzeug -- sh
+kubectl apply -f 04-service.yaml           # Services anlegen (ClusterIP und NodePort)
+kubectl get svc,endpoints                  # Services und die Pod-IPs dahinter (Endpoints)
+kubectl exec -it werkzeug -- sh            # Shell im Werkzeug-Pod
   wget -qO- http://web-intern              # DNS-Name des Service
   nslookup web-intern.default.svc.cluster.local   # → 10.43.x.x (Service-IP, virtuell); voller Name = <service>.<namespace>.svc.cluster.local
-  for i in 1 2 3 4 5 6; do wget -qO- http://web-intern/hostname.txt 2>/dev/null; done
-  exit
+  for i in 1 2 3 4 5 6; do wget -qO- http://web-intern/hostname.txt 2>/dev/null; done  # sechsmal abrufen: verschiedene Pods antworten
+  exit                                       # Shell verlassen
 curl http://192.168.56.10:30080              # NodePort von außen bzw. vom Arbeitsplatz im Browser
 ```
 
 Damit jeder Pod seinen Namen ausgibt (Lastverteilung sichtbar machen):
 
 ```bash
-for p in $(kubectl get pods -l app=web -o name); do
-  kubectl exec $p -- sh -c 'hostname > /usr/share/nginx/html/hostname.txt'
-done
+for p in $(kubectl get pods -l app=web -o name); do  # für jeden web-Pod (Namen von kubectl) …
+  kubectl exec $p -- sh -c 'hostname > /usr/share/nginx/html/hostname.txt'  # … seinen Hostnamen in eine Datei der Webseite schreiben
+done                                            # Ende der Schleife
 ```
 
 **Netzwerk-Ebenen im Überblick** (wird an Tag 4 für Docker vertieft):
@@ -1347,11 +1507,11 @@ sudo nft list ruleset 2>/dev/null | grep -m3 30080   # auch Kubernetes arbeitet 
 > **Erfolg erkennst du an:** Der Pod zeigt den Wert aus der ConfigMap und das Passwort aus dem Secret, und du weißt, warum base64 keine Verschlüsselung ist.
 
 ```bash
-kubectl create namespace kurs
-kubectl apply -n kurs -f 05-configmap-secret.yaml
-kubectl get all -n kurs
-kubectl exec -n kurs -it konfig-demo -- sh -c 'echo $BEGRUESSUNG; cat /etc/geheim/passwort'
-kubectl get secret -n kurs lab-secret -o jsonpath='{.data.passwort}' | base64 -d ; echo
+kubectl create namespace kurs                   # eigenen Namespace anlegen
+kubectl apply -n kurs -f 05-configmap-secret.yaml  # -n: in diesen Namespace anwenden
+kubectl get all -n kurs                         # alles im Namespace kurs
+kubectl exec -n kurs -it konfig-demo -- sh -c 'echo $BEGRUESSUNG; cat /etc/geheim/passwort'  # Wert aus ConfigMap (Umgebungsvariable) und Secret (Datei) im Pod ausgeben
+kubectl get secret -n kurs lab-secret -o jsonpath='{.data.passwort}' | base64 -d ; echo  # Secret auslesen und base64 zurückwandeln; echo für den Zeilenumbruch
 ```
 
 > Secrets sind nur **base64-kodiert, nicht verschlüsselt** – Zugriff über RBAC schützen.
@@ -1359,11 +1519,11 @@ kubectl get secret -n kurs lab-secret -o jsonpath='{.data.passwort}' | base64 -d
 Den Überblick behalten in Kubernetes:
 
 ```bash
-kubectl get pods -A -o wide
+kubectl get pods -A -o wide                                  # alle Pods aller Namespaces mit Node und IP
 kubectl get pods -A --field-selector=status.phase!=Running   # Problemkinder
-kubectl get events -A --sort-by=.lastTimestamp | tail -20
+kubectl get events -A --sort-by=.lastTimestamp | tail -20  # letzte 20 Ereignisse im Cluster, nach Zeit sortiert
 kubectl top pods -A                         # k3s bringt metrics-server mit
-kubectl get pods -l app=web --show-labels
+kubectl get pods -l app=web --show-labels                    # Labels der Pods anzeigen (darauf filtern -l und Services)
 kubectl config set-context --current --namespace=kurs        # Standard-Namespace setzen
 ```
 
@@ -1376,8 +1536,8 @@ kubectl config set-context --current --namespace=kurs        # Standard-Namespac
 > **Erfolg erkennst du an:** Alle drei Pods laufen, und du kannst für jeden die Ursache in einem Satz nennen.
 
 ```bash
-kubectl apply -f 06-kaputt.yaml
-kubectl get pods -n parcours
+kubectl apply -f 06-kaputt.yaml                 # drei absichtlich kaputte Pods anlegen
+kubectl get pods -n parcours                    # Zustand ansehen: STATUS und RESTARTS lesen
 ```
 
 Drei Pods sind kaputt. Für jeden: Ursache finden (`describe`, `logs`, `logs --previous`, `get events`), Datei korrigieren, erneut `apply`. Erwartete Ursachen: falscher Image-Name, Container beendet sich sofort (CrashLoopBackOff), zu wenig Speicher (OOMKilled). Lösungen in „Lösungen (für den Trainer)“.
@@ -1391,10 +1551,10 @@ Drei Pods sind kaputt. Für jeden: Ursache finden (`describe`, `logs`, `logs --p
 k3s und Docker schreiben beide NAT-Regeln und kosten RAM. Für Tag 4 (Greenbone braucht viel RAM) wird k3s entfernt:
 
 ```bash
-/usr/local/bin/k3s-uninstall.sh
-sudo firewall-cmd --permanent --remove-port=6443/tcp --remove-port=30000-32767/tcp
-sudo firewall-cmd --permanent --zone=trusted --remove-source=10.42.0.0/16 --remove-source=10.43.0.0/16
-sudo firewall-cmd --reload
+/usr/local/bin/k3s-uninstall.sh        # k3s samt Pods und Daten entfernen (Skript vom Installer)
+sudo firewall-cmd --permanent --remove-port=6443/tcp --remove-port=30000-32767/tcp  # Firewall-Freigaben von k3s wieder entfernen …
+sudo firewall-cmd --permanent --zone=trusted --remove-source=10.42.0.0/16 --remove-source=10.43.0.0/16  # … und die vertrauten Netze
+sudo firewall-cmd --reload             # übernehmen
 sudo systemctl restart docker          # Docker legt seine Regeln neu an
 docker run --rm hello-world            # Docker funktioniert noch
 ```
@@ -1468,18 +1628,18 @@ Tageslog ergänzen, Snapshot `t3-k8s`.
 Greenbone stellt die Community Edition als Compose-Datei bereit. Sie startet über 20 Container: Feed-Daten-Container, PostgreSQL, Redis, den Manager `gvmd`, den Scanner `ospd-openvas`/`openvasd`, die Weboberfläche `gsa`/`gsad` und einen `nginx` als Einstiegspunkt.
 
 ```bash
-mkdir -p ~/greenbone-docker && cd ~/greenbone-docker
-curl -f -O -L https://greenbone.github.io/docs/latest/_static/compose.yaml
+mkdir -p ~/greenbone-docker && cd ~/greenbone-docker  # Arbeitsordner für den Docker-Stack
+curl -f -O -L https://greenbone.github.io/docs/latest/_static/compose.yaml  # -O: unter dem Namen aus der URL speichern, -L: Umleitungen folgen, -f: bei HTTP-Fehler abbrechen
 less compose.yaml                     # gemeinsam lesen! Dienste, Volumes, Ports, cap_add
 docker compose -p greenbone-community-edition pull      # mehrere GB, 5–20 min
-docker compose -p greenbone-community-edition up -d
-docker compose -p greenbone-community-edition ps
+docker compose -p greenbone-community-edition up -d     # alle Dienste im Hintergrund starten; -p legt den Projektnamen fest (Präfix aller Namen)
+docker compose -p greenbone-community-edition ps        # Zustand aller Dienste des Projekts
 ```
 
 Ein Alias spart Tipparbeit und Fehler (in `~/.bashrc` eintragen):
 
 ```bash
-alias gb='docker compose -p greenbone-community-edition -f ~/greenbone-docker/compose.yaml'
+alias gb='docker compose -p greenbone-community-edition -f ~/greenbone-docker/compose.yaml'  # Kurzform: gb + Compose-Befehl, egal in welchem Ordner man steht
 # danach: gb ps, gb logs -f gvmd, gb exec ...
 ```
 
@@ -1558,22 +1718,22 @@ Jetzt läuft der Feed-Import im Hintergrund. Wir kommen in Hands-on 5 darauf zur
 ```bash
 docker network ls                           # bridge, host, none + greenbone-community-edition_default
 ip -br addr | grep -E 'docker0|br-|veth'    # Bridges und veth-Enden auf dem Host
-bridge link 2>/dev/null || ip link show master docker0
+bridge link 2>/dev/null || ip link show master docker0  # welche Schnittstellen hängen an welcher Bridge?
 
 # Standard-Bridge: kein DNS
-docker run -d --name a1 docker.io/library/alpine:3.20 sleep infinity
-docker run -d --name a2 docker.io/library/alpine:3.20 sleep infinity
+docker run -d --name a1 docker.io/library/alpine:3.20 sleep infinity  # zwei Test-Container, die nur schlafen (sleep infinity hält sie am Leben)
+docker run -d --name a2 docker.io/library/alpine:3.20 sleep infinity  # Container 2 im selben Standardnetz
 docker exec a1 ping -c1 a2                  # bad address 'a2'
 docker exec a1 ping -c1 $(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' a2)   # per IP geht es
 
 # Eigenes Netz: DNS funktioniert
-docker network create labnetz
-docker network connect labnetz a1
-docker network connect labnetz a2
+docker network create labnetz               # eigenes Netz anlegen (bekommt eigene Bridge br-… und eigenen DNS)
+docker network connect labnetz a1           # laufenden Container zusätzlich ans Netz hängen
+docker network connect labnetz a2           # ebenso den zweiten
 docker exec a1 ping -c1 a2                  # jetzt aufgelöst
 docker exec a1 cat /etc/resolv.conf         # nameserver 127.0.0.11 = Dockers eingebauter DNS
 docker exec a1 ip addr                      # zwei Schnittstellen: eth0 (bridge) und eth1 (labnetz)
-docker exec a1 ip route
+docker exec a1 ip route                     # Routing-Tabelle im Container: default via Gateway der Bridge
 
 # host-Netz
 docker run --rm --network host docker.io/library/alpine:3.20 ip addr   # die Schnittstellen der VM!
@@ -1608,9 +1768,9 @@ Beweis per Mitschnitt – der Container pingt ins Internet, auf der Außenschnit
 
 ```bash
 # Terminal 1 – auf der NAT-Schnittstelle der VM (Name mit ip -br addr ermitteln):
-sudo tcpdump -ni <nat-schnittstelle> icmp
+sudo tcpdump -ni <nat-schnittstelle> icmp   # nur ICMP (Ping) mitschneiden; -n: keine Namensauflösung
 # Terminal 2:
-docker exec a1 ping -c2 1.1.1.1
+docker exec a1 ping -c2 1.1.1.1             # zwei Pings aus dem Container ins Internet
 # Terminal 1 zeigt: <Host-IP> > 1.1.1.1 – nicht 172.17.0.x
 # Gegenprobe auf der Bridge:
 sudo tcpdump -ni docker0 icmp               # hier steht 172.17.0.x
@@ -1619,10 +1779,10 @@ sudo tcpdump -ni docker0 icmp               # hier steht 172.17.0.x
 ### 3c – DNAT (veröffentlichte Ports)
 
 ```bash
-docker run -d --name web-nat -p 8080:80 docker.io/library/nginx:1.27-alpine
-sudo iptables -t nat -L DOCKER -n -v
+docker run -d --name web-nat -p 8080:80 docker.io/library/nginx:1.27-alpine  # Port 8080 des Hosts auf Port 80 des Containers
+sudo iptables -t nat -L DOCKER -n -v        # NAT-Tabelle, Kette DOCKER: hier steht die DNAT-Regel
 #  DNAT  tcp  --  0.0.0.0/0  0.0.0.0/0  tcp dpt:8080 to:172.17.0.x:80
-docker port web-nat
+docker port web-nat                         # welche Ports sind veröffentlicht?
 sudo ss -tlnp | grep 8080                   # docker-proxy (für Zugriffe über localhost)
 ```
 
@@ -1644,11 +1804,11 @@ sudo firewall-cmd --get-active-zones        # zone "docker" mit docker0 / br-…
 **Konsequenz:** Wer einen Port mit `-p` veröffentlicht, macht ihn **für das ganze Netz** auf. Abhilfe:
 
 ```bash
-docker rm -f web-nat
-docker run -d --name web-nat -p 127.0.0.1:8080:80 docker.io/library/nginx:1.27-alpine
+docker rm -f web-nat                        # wieder entfernen
+docker run -d --name web-nat -p 127.0.0.1:8080:80 docker.io/library/nginx:1.27-alpine  # diesmal nur an 127.0.0.1 binden
 curl -s localhost:8080 | head -2            # lokal geht es
 # Arbeitsplatz: http://192.168.56.10:8080 → keine Verbindung
-docker rm -f web-nat
+docker rm -f web-nat                        # aufräumen
 ```
 
 Genau deshalb bindet Greenbone seine Weboberfläche nur an `127.0.0.1` (Ports 443 und 9392). Weitere Möglichkeiten: bestimmte Schnittstellen-IP angeben (`-p 192.168.56.10:8080:80`), Regeln in der Kette `DOCKER-USER` (wird von Docker nie überschrieben) oder in `/etc/docker/daemon.json` `"ip": "127.0.0.1"` als Standard setzen.
@@ -1656,9 +1816,9 @@ Genau deshalb bindet Greenbone seine Weboberfläche nur an `127.0.0.1` (Ports 44
 ### 3e – Kontrolle in einem Bild
 
 ```bash
-docker network inspect bridge -f '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}'
-docker network inspect labnetz
-docker rm -f a1 a2 ; docker network rm labnetz
+docker network inspect bridge -f '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}'  # welche Container hängen am Standardnetz, mit welcher IP?
+docker network inspect labnetz                  # alles zum Netz labnetz (Subnetz, Gateway, Container) als JSON
+docker rm -f a1 a2 ; docker network rm labnetz  # Test-Container und Netz löschen
 ```
 
 ### 3f – Testseite isoliert prüfen, dann per Route vom Arbeitsplatz erreichen
@@ -1671,14 +1831,14 @@ docker rm -f a1 a2 ; docker network rm labnetz
 **Teil 1 – isoliert im Container-Netz testen**
 
 ```bash
-docker network create --internal --subnet 172.29.0.0/24 testnetz
+docker network create --internal --subnet 172.29.0.0/24 testnetz  # --internal: Netz ohne Weg nach draußen; --subnet: Adressbereich selbst festlegen
 docker run -d --name testseite --network testnetz --ip 172.29.0.10 \
-  -v ~/material/compose-demo/html:/usr/share/nginx/html:ro,z docker.io/library/nginx:1.27-alpine
+  -v ~/material/compose-demo/html:/usr/share/nginx/html:ro,z docker.io/library/nginx:1.27-alpine  # --ip: feste Adresse; ro,z: nur lesen, SELinux-Label teilbar
 
 # Ein Nachbar-Container im SELBEN Netz ruft die Seite über den DNS-Namen auf:
-docker run --rm --network testnetz docker.io/library/alpine:3.20 wget -qO- -T3 http://testseite
+docker run --rm --network testnetz docker.io/library/alpine:3.20 wget -qO- -T3 http://testseite  # Wegwerf-Container im selben Netz ruft die Seite per DNS-Namen ab (-T3: 3 s Zeitlimit)
 #   <h1>Compose-Demo</h1>                     ← der Dienst funktioniert
-docker run --rm --network testnetz docker.io/library/alpine:3.20 sh -c 'ip route; wget -qO- -T3 http://1.1.1.1 || echo "kein Weg nach draußen"'
+docker run --rm --network testnetz docker.io/library/alpine:3.20 sh -c 'ip route; wget -qO- -T3 http://1.1.1.1 || echo "kein Weg nach draußen"'  # Routing-Tabelle zeigen und versuchen, ins Internet zu kommen
 #   172.29.0.0/24 dev eth0 …                  ← KEINE default-Route: --internal gibt dem Netz kein Gateway nach draußen
 #   kein Weg nach draußen
 curl -s http://172.29.0.10 | head -1          # von der VM selbst: geht (der Host hängt an der Bridge)
@@ -1706,9 +1866,9 @@ Auf **VM1**:
 
 ```bash
 docker network create --subnet 172.31.0.0/24 \
-  -o com.docker.network.bridge.gateway_mode_ipv4=routed routednetz
+  -o com.docker.network.bridge.gateway_mode_ipv4=routed routednetz                                 # -o …gateway_mode_ipv4=routed: Docker routet statt NAT zu machen
 docker run -d --name testseite-r  --network routednetz --ip 172.31.0.10 -p 0.0.0.0::80 \
-  -v ~/material/compose-demo/html:/usr/share/nginx/html:ro,z docker.io/library/nginx:1.27-alpine
+  -v ~/material/compose-demo/html:/usr/share/nginx/html:ro,z docker.io/library/nginx:1.27-alpine   # Port 80 freigeben, aber ohne Host-Port (siehe Hinweis unten)
 docker run -d --name testseite-zu --network routednetz --ip 172.31.0.11 \
   -v ~/material/compose-demo/html:/usr/share/nginx/html:ro,z docker.io/library/nginx:1.27-alpine   # nichts veröffentlicht
 
@@ -1724,14 +1884,14 @@ Am **Arbeitsplatz** die Route setzen:
 
 ```powershell
 # Windows: PowerShell "Als Administrator ausführen"
-route add 172.31.0.0 mask 255.255.255.0 192.168.56.10
+route add 172.31.0.0 mask 255.255.255.0 192.168.56.10  # Route zum Container-Netz über VM1 (gilt bis zum Neustart des Arbeitsplatzes)
 route print -4 | findstr 172.31                 # die neue Route
 tracert -d -h 2 172.31.0.10                     # 1. Hop: 192.168.56.10 (die VM), 2. Hop: das Ziel
 ```
 
 ```bash
 # Linux-Arbeitsplatz:
-sudo ip route add 172.31.0.0/24 via 192.168.56.10
+sudo ip route add 172.31.0.0/24 via 192.168.56.10  # Route zum Container-Netz über VM1 (bis zum Neustart)
 ip route get 172.31.0.10                        # 172.31.0.10 via 192.168.56.10 dev vboxnet0 …
 ```
 
@@ -1769,7 +1929,7 @@ Zum Vergleich: Ein Container im **normalen** NAT-Netz (z. B. `ziel-web` aus Hand
 **Aufräumen** (auch die Route, sonst führt sie morgen ins Leere):
 
 ```bash
-docker rm -f testseite testseite-r testseite-zu ; docker network rm testnetz routednetz
+docker rm -f testseite testseite-r testseite-zu ; docker network rm testnetz routednetz  # Test-Container und beide Netze entfernen
 ```
 
 ```powershell
@@ -1793,14 +1953,14 @@ Das Ziel besteht aus zwei absichtlich veralteten bzw. schlecht konfigurierten Di
 > ⚠️ Das Ziel nur im Labornetz betreiben. Die Ports 8080 und 6379 sind wegen des NAT-Verhaltens aus Hands-on 3 im **gesamten** Netz der VM erreichbar – das ist hier gewollt, damit VM2 an Tag 7 scannen kann.
 
 ```bash
-cp -r ~/material/ziel ~/ziel && cd ~/ziel
+cp -r ~/material/ziel ~/ziel && cd ~/ziel  # Ziel-Material kopieren (-r: rekursiv) und hineinwechseln
 cat compose.yaml web/Dockerfile          # gemeinsam lesen
-docker compose build
-docker compose up -d
-docker compose ps
-docker network inspect zielnetz -f '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}'
+docker compose build                     # Images aus den Dockerfiles bauen (Apache 2.4.49 aus dem Quellcode, dauert)
+docker compose up -d                     # Ziel-Container starten
+docker compose ps                                    # beide laufen?
+docker network inspect zielnetz -f '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}'  # IPs der Container im Zielnetz
 curl -sI http://localhost:8080 | grep -i server      # Server: Apache/2.4.49 (Unix)
-docker exec -it ziel-redis redis-cli INFO server | grep redis_version
+docker exec -it ziel-redis redis-cli INFO server | grep redis_version  # Redis-Version direkt im Container abfragen
 ```
 
 Vom Arbeitsplatz aus:
@@ -1823,16 +1983,16 @@ Vom Arbeitsplatz aus:
 > Wie diese Container zusammenarbeiten (Unix-Sockets, Netz, gemeinsame Volumes), behandeln wir ausführlich an Tag 6. Heute reicht: **Nur nginx hat einen veröffentlichten Port**, alle anderen reden intern miteinander.
 
 ```bash
-gb ps --format 'table {{.Service}}\t{{.Status}}'
-docker ps --filter label=com.docker.compose.project=greenbone-community-edition --format 'table {{.Names}}\t{{.Status}}' | sort
-docker ps -a --filter label=com.docker.compose.project=greenbone-community-edition --filter status=exited --format '{{.Names}} {{.Status}}'
+gb ps --format 'table {{.Service}}\t{{.Status}}'  # Dienstname und Zustand je Dienst
+docker ps --filter label=com.docker.compose.project=greenbone-community-edition --format 'table {{.Names}}\t{{.Status}}' | sort  # alle Container des Projekts, alphabetisch
+docker ps -a --filter label=com.docker.compose.project=greenbone-community-edition --filter status=exited --format '{{.Names}} {{.Status}}'  # nur beendete Container des Projekts mit Exit-Code
 ```
 
 Das ist normal: Einige Container sind **beendet** („Exited (0)“) – das sind Einmal-Jobs (z. B. `configure-openvas`, `gpg-data`, `pg-gvm-migrator`, `gvm-config`). „Exited“ mit einem Code ≠ 0 dagegen ist ein Fehler.
 
 ```bash
-bash ~/material/scripts/container-uebersicht.sh
-docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' | sort -k3 -h
+bash ~/material/scripts/container-uebersicht.sh  # Gesamtüberblick
+docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' | sort -k3 -h  # RAM-Verbrauch aller Container, nach der dritten Spalte (RAM) sortiert
 ```
 
 ### Logs lesen – wo steht der Feed?
@@ -1841,7 +2001,7 @@ docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}'
 gb logs -f ospd-openvas          # lädt die VTs (Vulnerability Tests) in Redis
 #   … "Loading VTs. This might take a while"  →  "Finished loading VTs"
 gb logs -f gvmd                   # übernimmt VTs, SCAP, CERT in die Datenbank
-gb logs --since 10m gvmd | grep -iE 'error|fail|update'
+gb logs --since 10m gvmd | grep -iE 'error|fail|update'  # Meldungen der letzten 10 Minuten nach Fehlern und Updates durchsuchen
 ```
 
 Die Feed-Übernahme dauert beim ersten Start 20 Minuten bis mehrere Stunden. Solange sind Scan-Konfigurationen und Portlisten in der Oberfläche teilweise leer.
@@ -1849,7 +2009,7 @@ Die Feed-Übernahme dauert beim ersten Start 20 Minuten bis mehrere Stunden. Sol
 ### Admin-Passwort setzen (Shell-Befehl im Container!)
 
 ```bash
-gb exec -u gvmd gvmd gvmd --user=admin --new-password='Labor-Greenbone-2026!'
+gb exec -u gvmd gvmd gvmd --user=admin --new-password='Labor-Greenbone-2026!'  # Passwort des Benutzers admin setzen (Befehl läuft im Container gvmd als Benutzer gvmd)
 ```
 
 Aufgeschlüsselt: `gb exec` (= `docker compose … exec`) · `-u gvmd` (als Benutzer gvmd) · `gvmd` (Dienst) · `gvmd --user=admin --new-password=…` (Befehl im Container).
@@ -1866,7 +2026,7 @@ curl -skI https://127.0.0.1/ | head -1                           # 200 (-k: selb
 Vom Arbeitsplatz aus baut der TN einen **SSH-Tunnel** auf den HTTPS-Port:
 
 ```powershell
-ssh -L 8443:127.0.0.1:443 schulung@192.168.56.10
+ssh -L 8443:127.0.0.1:443 schulung@192.168.56.10  # -L lokaler Port:Ziel aus Sicht der VM:Zielport → Tunnel durch SSH
 ```
 
 Dann im Browser des Arbeitsplatzes: **https://127.0.0.1:8443** → Zertifikatswarnung bestätigen (selbstsigniert, von `gvm-config` erzeugt) → Login `admin` / gesetztes Passwort.
@@ -1892,13 +2052,13 @@ Erklären: Ein Tunnel ist eine sichere Alternative zum Öffnen des Ports, weil n
 Der Scanner steckt im Container `ospd-openvas` im Netz `greenbone-community-edition_default`. Das Ziel steckt im Netz `zielnetz`. Wir testen aus dem Scanner-Container heraus (Werkzeuge im Container prüfen: `bash`/`sh`?):
 
 ```bash
-SCANNER=$(docker ps --filter name=ospd-openvas --format '{{.Names}}')
-docker exec -it $SCANNER bash
+SCANNER=$(docker ps --filter name=ospd-openvas --format '{{.Names}}')            # Namen des Scanner-Containers in einer Variable merken
+docker exec -it $SCANNER bash                                                    # Shell im Scanner-Container
   # (falls curl fehlt: bash-Builtin /dev/tcp verwenden)
   timeout 3 bash -c '</dev/tcp/172.30.0.10/80'    && echo "offen" || echo "zu"   # A: Container-IP im anderen Netz
   timeout 3 bash -c '</dev/tcp/127.0.0.1/8080'    && echo "offen" || echo "zu"   # B: localhost
   timeout 3 bash -c '</dev/tcp/192.168.56.10/8080' && echo "offen" || echo "zu"  # C: Host-IP + veröffentlichter Port
-  exit
+  exit                                                                           # zurück auf die VM
 ```
 
 | Variante | Ergebnis | Begründung |
@@ -1910,15 +2070,15 @@ docker exec -it $SCANNER bash
 Bonus-Variante D – Scanner zusätzlich in das Zielnetz hängen:
 
 ```bash
-docker network connect zielnetz $SCANNER
-docker exec $SCANNER bash -c 'timeout 3 bash -c "</dev/tcp/172.30.0.10/80" && echo offen'
-docker network disconnect zielnetz $SCANNER
+docker network connect zielnetz $SCANNER        # Scanner zusätzlich ins Zielnetz hängen
+docker exec $SCANNER bash -c 'timeout 3 bash -c "</dev/tcp/172.30.0.10/80" && echo offen'  # jetzt ist die Container-IP erreichbar
+docker network disconnect zielnetz $SCANNER     # wieder abhängen (Ausgangszustand)
 ```
 
 Nachweis der Isolationsregeln:
 
 ```bash
-sudo iptables -S DOCKER | grep DROP
+sudo iptables -S DOCKER | grep DROP                            # Regeln der Kette DOCKER als Befehle, nur die DROP-Regeln
 #   -A DOCKER ! -i br-dcd8c17410ac -o br-dcd8c17410ac -j DROP
 #   = in eine Bridge darf nur Verkehr, der aus DERSELBEN Bridge kommt (Docker ≥ 28;
 #     ältere Versionen nutzten dafür die Ketten DOCKER-ISOLATION-STAGE-1/-2)
@@ -1944,8 +2104,8 @@ Dieser Scan dient dem Kennenlernen. Der „offizielle“ Abschluss-Scan läuft a
 4. Währenddessen auf der Kommandozeile beobachten:
 
 ```bash
-gb logs -f ospd-openvas | grep -iE 'start|finish|192.168'
-docker stats --no-stream | grep -iE 'openvas|redis|gvmd'
+gb logs -f ospd-openvas | grep -iE 'start|finish|192.168'  # Scanner-Log live, nur Zeilen zu Start, Ende und Ziel
+docker stats --no-stream | grep -iE 'openvas|redis|gvmd'  # Momentaufnahme der Ressourcen der Greenbone-Container
 ```
 
 Falls der Feed noch nicht fertig ist: Ziel und Aufgabe trotzdem anlegen, Scan am Morgen von Tag 5 starten.
@@ -2061,25 +2221,25 @@ Werkzeug-Familie: **Podman** (Container betreiben), **Buildah** (Images bauen), 
 
 ```bash
 sudo dnf -y install container-tools        # podman, buildah, skopeo, crun, netavark, aardvark-dns …
-sudo dnf -y install bash-completion tcpdump bind-utils jq git
-podman version
+sudo dnf -y install bash-completion tcpdump bind-utils jq git  # Werkzeuge wie an Tag 1 auf VM1
+podman version                              # Version von Client und Bibliothek – es gibt keinen Server-Teil
 podman info | less                          # rootless? Speicherpfad? Netzwerk-Backend?
-podman info --format '{{.Host.NetworkBackend}} {{.Host.OCIRuntime.Name}} rootless={{.Host.Security.Rootless}}'
+podman info --format '{{.Host.NetworkBackend}} {{.Host.OCIRuntime.Name}} rootless={{.Host.Security.Rootless}}'  # Netz-Backend, Laufzeit und ob man rootless arbeitet
 ```
 
 Die bekannten Befehle – diesmal **ohne sudo und ohne Daemon**:
 
 ```bash
-podman run -d --name web1 -p 8080:80 docker.io/library/nginx:1.27
-podman ps
-curl localhost:8080
-podman logs web1
+podman run -d --name web1 -p 8080:80 docker.io/library/nginx:1.27  # derselbe Befehl wie bei Docker, nur ohne sudo und ohne Daemon
+podman ps                                   # läuft? (nur die Container DIESES Benutzers)
+curl localhost:8080                         # Port 8080 antwortet
+podman logs web1                            # Ausgabe des Containers
 podman exec -it web1 bash                   # Shell im Container – genau wie bei Docker
-  cat /etc/os-release ; exit
-podman exec -it -u root web1 bash
+  cat /etc/os-release ; exit                # im Container: Betriebssystem anzeigen, dann zurück
+podman exec -it -u root web1 bash                              # Shell als root im Container (bleibt rootless: root im Container ≠ root auf dem Host)
 podman run -it --rm registry.access.redhat.com/ubi9/ubi bash   # Red Hats Universal Base Image
-  dnf -y install procps-ng && ps aux ; exit
-podman stop web1 ; podman rm web1
+  dnf -y install procps-ng && ps aux ; exit                    # im UBI-Container: Paket nachinstallieren und Prozesse zeigen, dann zurück
+podman stop web1 ; podman rm web1                              # stoppen und löschen
 ```
 
 ### Kurznamen und Registries
@@ -2099,7 +2259,7 @@ ls /etc/containers/registries.conf.d/       # Aliase für bekannte Kurznamen
 
 ```bash
 ps aux | grep -E 'dockerd|podman' | grep -v grep     # kein Daemon
-podman run -d --name web2 docker.io/library/nginx:1.27-alpine
+podman run -d --name web2 docker.io/library/nginx:1.27-alpine  # ein Container im Hintergrund, um den Elternprozess zu sehen
 ps -ef --forest | grep -B1 -A2 conmon                # conmon ist der Elternprozess
 ```
 
@@ -2112,7 +2272,7 @@ ps -ef --forest | grep -B1 -A2 conmon                # conmon ist der Elternproz
 ```bash
 podman ps                    # Container von schulung
 sudo podman ps               # Container von root – eine VÖLLIG getrennte Welt!
-podman images ; sudo podman images
+podman images ; sudo podman images              # Images des Benutzers und Images von root: zwei getrennte Listen
 ```
 
 > **Überblick-Falle Nr. 1 bei Podman:** Jeder Benutzer hat seine eigenen Container, Images, Volumes und Netze. „Mein Container ist weg“ heißt oft: mit bzw. ohne `sudo` gestartet. Deshalb zeigt `container-uebersicht.sh` beide Welten an.
@@ -2121,11 +2281,11 @@ podman images ; sudo podman images
 
 ```bash
 podman run --rm docker.io/library/alpine:3.20 id          # uid=0(root) – im Container
-podman run -d --name schlaf docker.io/library/alpine:3.20 sleep 600
+podman run -d --name schlaf docker.io/library/alpine:3.20 sleep 600  # Container, der 10 Minuten schläft
 ps -o user,pid,cmd -C sleep                               # auf dem Host: Benutzer schulung!
 grep schulung /etc/subuid /etc/subgid                     # zugewiesener UID-Bereich
-podman unshare cat /proc/self/uid_map
-podman rm -f schlaf
+podman unshare cat /proc/self/uid_map                     # Zuordnung UID im Container → UID auf dem Host
+podman rm -f schlaf                                       # entfernen
 ```
 
 Root im Container ist bei rootless **kein** root auf dem Host → Ausbruch aus dem Container ist deutlich weniger gefährlich.
@@ -2133,7 +2293,7 @@ Root im Container ist bei rootless **kein** root auf dem Host → Ausbruch aus d
 ### Grenzen von rootless
 
 ```bash
-podman run -d --name web80 -p 80:80 docker.io/library/nginx:1.27-alpine
+podman run -d --name web80 -p 80:80 docker.io/library/nginx:1.27-alpine  # Port unter 1024 als normaler Benutzer
 # Error: … cannot expose privileged port 80 …
 sysctl net.ipv4.ip_unprivileged_port_start          # 1024
 ```
@@ -2142,12 +2302,12 @@ Netzwerk-Vergleich:
 
 ```bash
 # rootless: pasta – der Container übernimmt die Adressen des Hosts, kein podman0-Bridge im Host
-podman run --rm docker.io/library/alpine:3.20 ip addr
-podman network ls
+podman run --rm docker.io/library/alpine:3.20 ip addr           # Schnittstellen im rootless-Container
+podman network ls                                               # Netze des Benutzers (podman = Standardnetz)
 
 # rootful: Bridge podman0 + NAT wie bei Docker
 sudo podman run --rm docker.io/library/alpine:3.20 ip addr      # 10.88.0.x
-sudo podman network ls ; sudo podman network inspect podman
+sudo podman network ls ; sudo podman network inspect podman         # Netze von root, Details zum Standardnetz (Subnetz 10.88.0.0/16)
 ip -br addr | grep podman0                                          # existiert nur, solange ein rootful Container läuft
 sudo nft list ruleset | grep -i -B2 -A5 netavark | head -40         # NAT-Regeln von netavark
 ```
@@ -2172,28 +2332,28 @@ sudo nft list ruleset | grep -i -B2 -A5 netavark | head -40         # NAT-Regeln
 Ein **Pod** ist wie an Tag 3: mehrere Container teilen sich einen Netz-Namespace. Podman startet dazu einen kleinen **Infra-Container**, der den Namespace hält.
 
 ```bash
-podman pod create --name webpod -p 8088:80
-podman run -d --pod webpod --name webpod-nginx docker.io/library/nginx:1.27-alpine
-podman run -d --pod webpod --name webpod-helfer docker.io/library/alpine:3.20 sleep infinity
-podman pod ps
+podman pod create --name webpod -p 8088:80          # Pod anlegen; Ports werden am POD veröffentlicht, nicht am Container
+podman run -d --pod webpod --name webpod-nginx docker.io/library/nginx:1.27-alpine  # --pod: Container in den Pod stecken
+podman run -d --pod webpod --name webpod-helfer docker.io/library/alpine:3.20 sleep infinity  # zweiter Container im selben Pod (teilt IP und localhost)
+podman pod ps                                       # Pods mit Anzahl der Container
 podman ps --pod                                     # Spalte POD NAME (plus "<id>-infra" = Infra-Container)
 podman exec -it webpod-helfer sh -c 'wget -qO- http://localhost | head -3'   # über localhost!
-curl localhost:8088
+curl localhost:8088                                                          # der Pod antwortet auf dem veröffentlichten Port
 ```
 
 Von Podman nach Kubernetes – und zurück:
 
 ```bash
-podman kube generate webpod > webpod.yaml
+podman kube generate webpod > webpod.yaml          # Pod als Kubernetes-YAML exportieren
 less webpod.yaml                                   # gültiges Kubernetes-Manifest (vgl. Tag 3)
 podman pod rm -f webpod                            # Warnung "StopSignal SIGTERM failed … SIGKILL" ist bei sleep-Containern normal
 podman kube play webpod.yaml                       # aus YAML wieder starten
-podman pod ps
-podman kube down webpod.yaml
+podman pod ps                                      # läuft wieder
+podman kube down webpod.yaml                                 # alles aus der YAML-Datei wieder entfernen
 
 podman kube play ~/material/k8s/02-pod-zwei-container.yaml   # Manifest von Tag 3 direkt in Podman
-podman ps --pod
-podman kube down ~/material/k8s/02-pod-zwei-container.yaml
+podman ps --pod                                              # Container mit zugehörigem Pod
+podman kube down ~/material/k8s/02-pod-zwei-container.yaml   # Pod aus dem Manifest von Tag 3 entfernen
 ```
 
 > Damit ist der Kreis zu Tag 3 geschlossen: Dasselbe YAML läuft in Kubernetes und in Podman.
@@ -2205,18 +2365,18 @@ podman kube down ~/material/k8s/02-pod-zwei-container.yaml
 > **Erfolg erkennst du an:** Erst 403, nach `:Z` die eigene Seite; `ls -Z` zeigt den geänderten Kontext.
 
 ```bash
-mkdir -p ~/uebung/tag5/html && echo '<h1>Podman + SELinux</h1>' > ~/uebung/tag5/html/index.html
-podman run -d --name sel1 -p 8085:80 -v ~/uebung/tag5/html:/usr/share/nginx/html docker.io/library/nginx:1.27-alpine
+mkdir -p ~/uebung/tag5/html && echo '<h1>Podman + SELinux</h1>' > ~/uebung/tag5/html/index.html  # Ordner anlegen und eine Seite hineinschreiben
+podman run -d --name sel1 -p 8085:80 -v ~/uebung/tag5/html:/usr/share/nginx/html docker.io/library/nginx:1.27-alpine  # Bind-Mount OHNE :Z – unter Podman ist SELinux immer aktiv
 curl -s localhost:8085 | head -2           # 403 – SELinux (Podman setzt SELinux immer durch)
-sudo ausearch -m avc -ts recent | grep -m2 nginx
-podman rm -f sel1
-podman run -d --name sel1 -p 8085:80 -v ~/uebung/tag5/html:/usr/share/nginx/html:Z docker.io/library/nginx:1.27-alpine
-curl -s localhost:8085
-ls -Z ~/uebung/tag5/html
+sudo ausearch -m avc -ts recent | grep -m2 nginx  # SELinux-Verweigerungen der letzten Minuten, nur die ersten zwei mit nginx
+podman rm -f sel1                          # entfernen
+podman run -d --name sel1 -p 8085:80 -v ~/uebung/tag5/html:/usr/share/nginx/html:Z docker.io/library/nginx:1.27-alpine  # jetzt mit :Z (Label für diesen Container)
+curl -s localhost:8085                                       # klappt
+ls -Z ~/uebung/tag5/html                                     # Label des Ordners: container_file_t
 
 podman volume create daten ; podman volume inspect daten     # rootless: ~/.local/share/containers/storage/volumes
 podman volume export daten > daten.tar                       # Sicherung eines Volumes (wichtig für Tag 7)
-podman rm -f sel1
+podman rm -f sel1                                            # aufräumen
 ```
 
 ## Hands-on 6 – Compose mit Podman
@@ -2227,24 +2387,24 @@ podman rm -f sel1
 
 ```bash
 # RHEL 9:
-sudo subscription-manager repos --enable codeready-builder-for-rhel-9-$(arch)-rpms
-sudo dnf -y install https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm
+sudo subscription-manager repos --enable codeready-builder-for-rhel-9-$(arch)-rpms  # RHEL: zusätzliche Paketquelle CodeReady Builder (EPEL braucht sie)
+sudo dnf -y install https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm  # EPEL-Paketquelle einrichten (Extra Packages for Enterprise Linux)
 # Rocky Linux 9 / AlmaLinux 9 stattdessen:
 #   sudo dnf -y install epel-release && sudo crb enable
-sudo dnf -y install podman-compose
+sudo dnf -y install podman-compose              # podman-compose aus EPEL
 podman compose version          # "podman compose" ruft den installierten Provider auf
 ```
 
 Die Compose-Demo von Tag 2 unverändert mit Podman:
 
 ```bash
-cp -r ~/material/compose-demo ~/uebung/tag5/ && cd ~/uebung/tag5/compose-demo
-podman compose up -d
-podman compose ps
-podman ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}\t{{.Labels}}'
-podman compose exec werkzeug sh -c 'apk add -q redis && redis-cli -h cache ping'
-podman compose logs web
-podman compose down
+cp -r ~/material/compose-demo ~/uebung/tag5/ && cd ~/uebung/tag5/compose-demo  # Compose-Demo von Tag 2 kopieren und hineinwechseln
+podman compose up -d                            # dieselbe compose.yaml wie an Tag 2, jetzt mit Podman
+podman compose ps                               # Zustand der Dienste
+podman ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}\t{{.Labels}}'  # mit Labels: auch hier setzt Compose das Projekt-Label
+podman compose exec werkzeug sh -c 'apk add -q redis && redis-cli -h cache ping'  # im Werkzeug-Container redis-cli installieren und den Dienst cache anpingen
+podman compose logs web                         # Logs des Dienstes web
+podman compose down                             # alles wieder abbauen
 ```
 
 Unterschiede beobachten: Containernamen (`demo_web_1` vs. `demo-web-1` je nach Provider), Netzname, Labels (`io.podman.compose.project`).
@@ -2262,17 +2422,17 @@ Unterschiede beobachten: Containernamen (`demo_web_1` vs. `demo-web-1` je nach P
 Statt eines Daemons übernimmt **systemd** das Starten und Überwachen. Man beschreibt einen Container in einer `.container`-Datei, systemd erzeugt daraus einen Dienst.
 
 ```bash
-mkdir -p ~/.config/containers/systemd
-cp ~/material/podman/kursweb.container ~/.config/containers/systemd/
-cat ~/.config/containers/systemd/kursweb.container
-systemctl --user daemon-reload
-systemctl --user start kursweb
-systemctl --user status kursweb
+mkdir -p ~/.config/containers/systemd       # Ordner für Quadlet-Dateien des Benutzers
+cp ~/material/podman/kursweb.container ~/.config/containers/systemd/  # Quadlet-Datei hineinkopieren
+cat ~/.config/containers/systemd/kursweb.container  # lesen: [Container] beschreibt den Container, [Install] den Autostart
+systemctl --user daemon-reload              # systemd erzeugt aus der Quadlet-Datei einen Dienst
+systemctl --user start kursweb              # Dienst starten → Podman startet den Container
+systemctl --user status kursweb             # Zustand des Dienstes
 podman ps                                   # Container "kursweb" läuft
-curl localhost:8086
-journalctl --user -u kursweb -n 20
+curl localhost:8086                         # Seite antwortet
+journalctl --user -u kursweb -n 20          # letzte 20 Logzeilen des Dienstes
 loginctl enable-linger schulung             # Benutzerdienste laufen auch ohne Anmeldung / nach Reboot
-sudo reboot
+sudo reboot                                 # Neustart: kommt kursweb von selbst wieder?
 # nach dem Neustart:
 podman ps                                   # kursweb läuft wieder
 ```
@@ -2302,9 +2462,9 @@ Bonus: `podman auto-update --dry-run` zeigt, ob es neuere Images gibt (wegen `Au
 ### Cockpit – grafischer Überblick
 
 ```bash
-sudo dnf -y install cockpit cockpit-podman
-sudo systemctl enable --now cockpit.socket
-sudo firewall-cmd --permanent --add-service=cockpit && sudo firewall-cmd --reload
+sudo dnf -y install cockpit cockpit-podman      # Weboberfläche Cockpit plus Erweiterung für Podman
+sudo systemctl enable --now cockpit.socket      # Cockpit startet beim ersten Zugriff auf Port 9090
+sudo firewall-cmd --permanent --add-service=cockpit && sudo firewall-cmd --reload  # Port 9090 in der Firewall dauerhaft freigeben und übernehmen
 ```
 
 Browser am Arbeitsplatz: **https://192.168.56.20:9090** (Zertifikatswarnung bestätigen), anmelden als `schulung`. Menüpunkt **Podman containers**: Container, Pods, Images, Logs, **Konsole im Container**, CPU/RAM – getrennt nach Benutzer- und System-Containern (rootless/rootful).
@@ -2503,7 +2663,7 @@ Abgrenzung: **Compose** beschreibt den Soll-Zustand der **Container** (welche Im
 | **Modul** | das Werkzeug, das ein Task benutzt | `dnf`, `copy`, `template`, `systemd`, `get_url`, `lineinfile`, `command` |
 | **Variable** | ein benannter Wert, an **einer** Stelle geändert | `gb_tls_groups: X25519MLKEM768`, `gb_project`, `gb_autostart` = die **Eigenschaften des Stacks** |
 | **Template** | Datei mit Platzhaltern (Jinja2, `{{ … }}`), Ansible füllt sie aus | `templates/compose.tls-pq.yaml.j2` → `~/greenbone/compose.tls-pq.yaml` |
-| **Handler** | Task, der nur läuft, wenn ein anderer etwas **geändert** hat | „Stack aktualisieren“ (`podman compose up -d`) nach geänderter TLS-Datei |
+| **Handler** | Task, der nur läuft, wenn ein anderer etwas **geändert** hat | „Stack aktualisieren“ (`podman compose up -d --remove-orphans`) nach geänderter TLS-Datei |
 | **Fakten** | Was Ansible zu Beginn über die Maschine herausfindet | Home-Verzeichnis, UID, CPU, RAM: `ansible lab-podman -m setup` |
 | **Tags** | Teile eines Playbooks gezielt ausführen | `--tags admin`, `--tags benutzer` |
 
@@ -2547,8 +2707,8 @@ ssh-copy-id schulung@192.168.56.20                 # einmal das Passwort von sch
 ssh schulung@192.168.56.20 hostname                # lab-podman, ohne Passwortabfrage
 
 # Ist das Material aktuell? (Tag 2 per scp kopiert – bei Bedarf erneut vom Arbeitsplatz kopieren)
-cd ~/material/ansible && ls -R
-cat inventory.ini ansible.cfg
+cd ~/material/ansible && ls -R                     # in den Ansible-Ordner wechseln und alle Dateien darin auflisten (-R: mit Unterordnern)
+cat inventory.ini ansible.cfg                      # Inventar (WER wird verwaltet) und Einstellungen lesen
 ```
 
 Erste Kontakte über das Inventar, noch ohne Playbook (**Ad-hoc-Befehle**):
@@ -2566,8 +2726,8 @@ ansible-inventory --graph                          # @greenbone: lab-podman
 ### 1b – Das Playbook lesen: Welcher Handgriff ist welcher Task?
 
 ```bash
-less ~/material/ansible/greenbone-podman.yml
-less ~/material/ansible/templates/compose.tls-pq.yaml.j2
+less ~/material/ansible/greenbone-podman.yml    # das Playbook lesen (q beendet less, / sucht)
+less ~/material/ansible/templates/compose.tls-pq.yaml.j2  # die Vorlage für die TLS-Ergänzung lesen ({{ … }} = Variablen)
 ```
 
 Gemeinsam durchgehen und zuordnen (die Handbefehle stehen weiter unten unter „Zum Nachschlagen“):
@@ -2593,6 +2753,7 @@ gb_project: greenbone-community-edition        # Präfix aller Container und Vol
 gb_tls_protocols: "TLSv1.3"                    # → ssl_protocols in compose.tls-pq.yaml
 gb_tls_groups: "X25519MLKEM768"                # → ssl_ecdh_curve in compose.tls-pq.yaml
 gb_autostart: true                             # → systemctl --user enable greenbone-compose
+gb_scanner2: false                             # → zweiter OpenVAS-Scanner (Tag 7, Hands-on 6)
 ```
 
 Geändert wird **dort** (oder für einen Lauf mit `-e name=wert`), nicht in den Dateien auf VM2. Die erzeugten Dateien tragen deshalb oben den Hinweis `Ansible managed`.
@@ -2602,8 +2763,8 @@ Geändert wird **dort** (oder für einen Lauf mit `-e name=wert`), nicht in den 
 ### 1c – Probelauf und Admin-Teil
 
 ```bash
-cd ~/material/ansible
-ansible-playbook greenbone-podman.yml --syntax-check
+cd ~/material/ansible                                                  # alle ansible-Befehle in diesem Ordner, sonst fehlen Inventar und ansible.cfg
+ansible-playbook greenbone-podman.yml --syntax-check                   # nur prüfen, ob das YAML gültig ist – führt nichts aus
 ansible-playbook greenbone-podman.yml -K --tags admin --check --diff   # Probelauf: was WÜRDE sich ändern?
 ansible-playbook greenbone-podman.yml -K --tags admin                  # jetzt wirklich (fragt das sudo-Passwort von schulung auf VM2)
 ```
@@ -2637,27 +2798,27 @@ Das Playbook tut genau das, was hier steht. Diese Befehle helfen beim Verstehen 
 
 ```bash
 # 1. Compose-Plugin aus der Docker-Paketquelle (KEINE Docker-Engine!)
-sudo dnf -y install dnf-plugins-core
-sudo dnf config-manager --add-repo https://download.docker.com/linux/rhel/docker-ce.repo
-sudo dnf -y install docker-compose-plugin
-rpm -q docker-ce || echo "gut so: keine Docker-Engine installiert"
+sudo dnf -y install dnf-plugins-core                # bringt "dnf config-manager" mit
+sudo dnf config-manager --add-repo https://download.docker.com/linux/rhel/docker-ce.repo  # Docker-Paketquelle eintragen (nur für das Compose-Plugin)
+sudo dnf -y install docker-compose-plugin           # nur das Compose-Plugin, keine Docker-Engine
+rpm -q docker-ce || echo "gut so: keine Docker-Engine installiert"  # -q: ist das Paket installiert? Hier soll es fehlen
 
 # 2. Benutzerdienste laufen auch ohne Anmeldung und nach dem Booten ("linger")
-sudo loginctl enable-linger schulung
+sudo loginctl enable-linger schulung                # Benutzerdienste von schulung laufen ab dem Booten, auch ohne Anmeldung
 loginctl show-user schulung -p Linger               # Linger=yes
 
 # 3. Benutzer dürfen Ports ab 443 öffnen (nginx im Greenbone-Stack lauscht auf 443)
-echo 'net.ipv4.ip_unprivileged_port_start=443' | sudo tee /etc/sysctl.d/90-greenbone-rootless.conf
-sudo sysctl --system >/dev/null
+echo 'net.ipv4.ip_unprivileged_port_start=443' | sudo tee /etc/sysctl.d/90-greenbone-rootless.conf  # Grenze für "privilegierte" Ports dauerhaft auf 443 senken
+sudo sysctl --system >/dev/null                     # alle sysctl-Dateien sofort einlesen (Ausgabe verwerfen)
 sysctl net.ipv4.ip_unprivileged_port_start          # 443
 
 # 4. Platz im Home-Verzeichnis? (mind. 60 GB frei, Images + Feed landen dort)
-df -h /home
+df -h /home                                         # freier Platz auf /home (dort landen rootless Images und Volumes)
 grep schulung /etc/subuid /etc/subgid               # UID-Bereich für den Benutzer vorhanden
 
 # 5. Kryptorichtlinie mit Post-Quanten-Verfahren (siehe Theorie). Ohne sie können curl und
 #    openssl auf der VM die streng eingestellte Greenbone-Oberfläche nicht mehr erreichen.
-sudo update-crypto-policies --set DEFAULT:PQ
+sudo update-crypto-policies --set DEFAULT:PQ       # systemweite Kryptorichtlinie umstellen (wirkt auf neu gestartete Programme)
 update-crypto-policies --show                      # DEFAULT:PQ
 sudo systemctl restart sshd                        # SSH bietet jetzt mlkem768x25519-sha256 an (Tag 1)
 ```
@@ -2668,40 +2829,40 @@ sudo systemctl restart sshd                        # SSH bietet jetzt mlkem768x2
 
 ```bash
 # 6. Podman-API-Socket des Benutzers aktivieren
-systemctl --user enable --now podman.socket
+systemctl --user enable --now podman.socket          # Podman-API-Socket des Benutzers starten und beim Anmelden/Booten aktivieren
 ls -l $XDG_RUNTIME_DIR/podman/podman.sock            # /run/user/1000/podman/podman.sock
 curl -s --unix-socket $XDG_RUNTIME_DIR/podman/podman.sock http://d/_ping ; echo     # OK
-podman info --format '{{.Host.Security.Rootless}} {{.Host.RootlessNetworkCmd}} {{.Store.GraphRoot}}'
+podman info --format '{{.Host.Security.Rootless}} {{.Host.RootlessNetworkCmd}} {{.Store.GraphRoot}}'  # rootless? welches Netzwerkprogramm? wo liegen Images und Volumes?
 #   true pasta /home/schulung/.local/share/containers/storage
 
 # 7. Welcher Provider wird verwendet?
-podman compose version
+podman compose version                                                              # welcher Provider steckt hinter "podman compose"?
 #   >>>> Executing external compose provider "/usr/libexec/docker/cli-plugins/docker-compose" <<<<
 #   Docker Compose version v5.x
 
 # 8. Ressourcen prüfen (mind. 4 CPU / 8 GB)
-nproc ; free -h
+nproc ; free -h                                 # Anzahl CPU-Kerne; RAM in lesbaren Einheiten
 
 # 9. Arbeitsverzeichnis im eigenen Home
-mkdir -p ~/greenbone && cd ~/greenbone
-curl -f -L -o compose.yaml https://greenbone.github.io/docs/latest/_static/compose.yaml
+mkdir -p ~/greenbone && cd ~/greenbone          # Arbeitsordner anlegen und hineinwechseln
+curl -f -L -o compose.yaml https://greenbone.github.io/docs/latest/_static/compose.yaml  # offizielle Compose-Datei holen (-o: unter diesem Namen speichern)
 
 # 10. Ergänzung: Oberfläche nur mit TLS 1.3 und Post-Quanten-Schlüsselaustausch
 # (im Playbook: Task „Ergänzung compose.tls-pq.yaml aus den Variablen erzeugen“, Vorlage ~/material/ansible/templates/compose.tls-pq.yaml.j2)
-less ~/greenbone/compose.tls-pq.yaml
+less ~/greenbone/compose.tls-pq.yaml            # erzeugte Ergänzung lesen
 ```
 
 Alias für diesen Tag (in `~/.bashrc`, trägt das Playbook ein), mit **beiden** Compose-Dateien:
 
 ```bash
-alias gb='podman compose -p greenbone-community-edition -f ~/greenbone/compose.yaml -f ~/greenbone/compose.tls-pq.yaml'
+alias gb='podman compose -p greenbone-community-edition -f ~/greenbone/compose.yaml -f ~/greenbone/compose.tls-pq.yaml'  # Kurzform mit Projektname und beiden Compose-Dateien
 ```
 
 Von Hand ziehen und starten (im Playbook: Tasks „Images ziehen“ und „Stack starten“, der zweite über den Autostart-Dienst aus Hands-on 7):
 
 ```bash
-gb pull
-gb up -d
+gb pull                                         # alle Images holen (~9 GB)
+gb up -d                                        # Stack im Hintergrund starten
 ```
 
 ### Was `compose.tls-pq.yaml` macht
@@ -2736,7 +2897,7 @@ nginx        ──liest alle *.conf──► HTTPS auf 443 nur mit:
 Auf **VM1**:
 
 ```bash
-cd ~/material/ansible
+cd ~/material/ansible                                                   # Ansible-Ordner auf VM1
 ansible-playbook greenbone-podman.yml --tags benutzer --check --diff    # Probelauf, ohne sudo (become: false)
 ansible-playbook greenbone-podman.yml --tags benutzer                   # dauert beim ersten Mal (Downloads)
 ```
@@ -2753,7 +2914,7 @@ Wenn das Playbook fertig ist, auf **VM2**:
 ```bash
 systemctl --user status greenbone-compose.service --no-pager     # active (exited) – hat "up -d" ausgeführt
 podman images --format 'table {{.Repository}}\t{{.Tag}}\t{{.Size}}' | sed 's#registry.community.greenbone.net/community/##'
-gb ps -a --format 'table {{.Service}}\t{{.Status}}'
+gb ps -a --format 'table {{.Service}}\t{{.Status}}'                                              # alle Dienste inkl. beendeter (-a), nur Name und Status
 podman ps -a --format 'table {{.Names}}\t{{.Status}}' | sed 's/greenbone-community-edition-//'   # zeigt zusätzlich (healthy)
 ```
 
@@ -2779,7 +2940,7 @@ gb logs -f gvmd            # danach: Übernahme von NVTs, SCAP- und CERT-Daten i
 Auf **VM1** das Playbook ein zweites Mal komplett laufen lassen:
 
 ```bash
-ansible-playbook greenbone-podman.yml -K
+ansible-playbook greenbone-podman.yml -K        # ganzes Playbook noch einmal (-K fragt das sudo-Passwort)
 #   PLAY RECAP  lab-podman : ok=… changed=0 … failed=0     ← nichts zu tun, alles im Soll-Zustand
 ```
 
@@ -2796,26 +2957,26 @@ Ziel: Fehlersuche an einem echten Fall üben. Der Trainer baut den Fehler nach, 
 ```bash
 gb down                                               # Container weg, Volumes bleiben (noch)
 sudo dnf -y install podman-compose                    # EPEL ist seit Tag 5 aktiv (Paket installieren braucht sudo)
-podman volume rm greenbone-community-edition_gvmd_socket_vol
-cd ~/greenbone
-PODMAN_COMPOSE_PROVIDER=podman-compose podman compose -p greenbone-community-edition -f compose.yaml up -d
+podman volume rm greenbone-community-edition_gvmd_socket_vol  # Socket-Volume löschen, damit es frisch angelegt wird
+cd ~/greenbone                                        # Ordner mit der compose.yaml
+PODMAN_COMPOSE_PROVIDER=podman-compose podman compose -p greenbone-community-edition -f compose.yaml up -d  # Umgebungsvariable nur für diesen Befehl: anderen Provider erzwingen
 #   … Error: unable to start container …: starting some containers: internal libpod error
 ```
 
 Aufgabe für den TN mit den Werkzeugen der letzten Tage:
 
 ```bash
-podman ps -a --format 'table {{.Names}}\t{{.Status}}' | grep -v 'Exited (0)'
+podman ps -a --format 'table {{.Names}}\t{{.Status}}' | grep -v 'Exited (0)'  # alle Container ohne die sauber beendeten Einmal-Jobs
 #   …gvmd_1   Exited (1)   ← Problem! (Die Oberfläche lädt trotzdem, nur der Login scheitert.)
-podman logs greenbone-community-edition_gvmd_1 | tail -5
+podman logs greenbone-community-edition_gvmd_1 | tail -5  # letzte 5 Logzeilen von gvmd (podman-compose benennt mit _1 statt -1)
 #   CRITICAL … Could not write PID file at /run/gvmd/gvmd.pid
 #   Starting gvmd failed
-podman run --rm --entrypoint id registry.community.greenbone.net/community/gvmd:stable gvmd
+podman run --rm --entrypoint id registry.community.greenbone.net/community/gvmd:stable gvmd  # welcher Benutzer ist "gvmd" im Image? --entrypoint id ersetzt den Startbefehl
 #   uid=1001(gvmd)
-M=$(podman volume inspect greenbone-community-edition_gvmd_socket_vol --format '{{.Mountpoint}}')
+M=$(podman volume inspect greenbone-community-edition_gvmd_socket_vol --format '{{.Mountpoint}}')  # Pfad des Volumes auf dem Host in Variable M merken
 podman unshare ls -lnd $M      # 0 0       ← im Container gehört das Verzeichnis root, gvmd (1001) darf nicht schreiben
 ls -lnd $M                     # 1000 1000 ← auf dem Host ist "root im Container" der Benutzer schulung selbst
-podman inspect greenbone-community-edition_gvmd_1 --format '{{.HostConfig.RestartPolicy.Name}}'
+podman inspect greenbone-community-edition_gvmd_1 --format '{{.HostConfig.RestartPolicy.Name}}'  # Restart-Policy des Containers abfragen
 #   no                         ← deploy.restart_policy wurde nicht übernommen, daher kein Neustart
 ```
 
@@ -2827,11 +2988,11 @@ podman inspect greenbone-community-edition_gvmd_1 --format '{{.HostConfig.Restar
 **Lösung:** zurück zum empfohlenen Provider, mit frischem Volume:
 
 ```bash
-PODMAN_COMPOSE_PROVIDER=podman-compose podman compose -p greenbone-community-edition -f compose.yaml down
-podman pod rm -f pod_greenbone-community-edition 2>/dev/null
-podman volume rm greenbone-community-edition_gvmd_socket_vol
+PODMAN_COMPOSE_PROVIDER=podman-compose podman compose -p greenbone-community-edition -f compose.yaml down  # Stack des falschen Providers abbauen
+podman pod rm -f pod_greenbone-community-edition 2>/dev/null  # podman-compose legt einen Pod an – auch den entfernen (Fehlermeldung verwerfen)
+podman volume rm greenbone-community-edition_gvmd_socket_vol  # Volume mit falschen Rechten löschen
 gb up -d                                     # wieder mit docker-compose
-gb ps --format 'table {{.Service}}\t{{.Status}}' | grep gvmd
+gb ps --format 'table {{.Service}}\t{{.Status}}' | grep gvmd                                                             # läuft gvmd jetzt?
 podman unshare ls -lnd $(podman volume inspect greenbone-community-edition_gvmd_socket_vol --format '{{.Mountpoint}}')   # 1001 1001
 sudo dnf -y remove podman-compose            # damit nicht versehentlich der falsche Provider greift
 ```
@@ -2847,11 +3008,11 @@ sudo dnf -y remove podman-compose            # damit nicht versehentlich der fal
 > **Erfolg erkennst du an:** Du kannst die drei größten RAM-Verbraucher nennen und weißt, wie viel Platz Images und Volumes belegen.
 
 ```bash
-bash ~/material/scripts/container-uebersicht.sh greenbone
-podman ps --format 'table {{.Names}}\t{{.Status}}' --filter label=com.docker.compose.project=greenbone-community-edition
-podman ps -a --filter status=exited --format '{{.Names}} {{.Status}}'
-podman stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' | sort -k3 -h | tail -8
-podman volume ls --filter name=greenbone
+bash ~/material/scripts/container-uebersicht.sh greenbone  # Überblick, nur Greenbone
+podman ps --format 'table {{.Names}}\t{{.Status}}' --filter label=com.docker.compose.project=greenbone-community-edition  # laufende Container des Projekts mit Status
+podman ps -a --filter status=exited --format '{{.Names}} {{.Status}}'  # alle beendeten Container mit Exit-Code
+podman stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' | sort -k3 -h | tail -8  # RAM-Verbrauch sortiert, nur die 8 größten
+podman volume ls --filter name=greenbone      # Volumes des Stacks
 podman system df                              # Images ~9 GB, Volumes ~25 GB – alles unter /home/schulung
 ```
 
@@ -2948,7 +3109,7 @@ Alles hier ist nur Lesen, am Stack ändert sich nichts. `gb` ist der Alias aus H
 **1. Die Briefkästen: vier Socket-Volumes**
 
 ```bash
-podman volume ls --filter name=socket
+podman volume ls --filter name=socket                # die vier Socket-Volumes (Briefkästen)
 gb exec -T gvmd ls -l /run/gvmd /run/ospd            # srw-rw-rw- … gvmd.sock, ospd-openvas.sock
 gb exec -T gvmd ls -la /var/run/postgresql | grep PGSQL   # .s.PGSQL.5432 = Socket von PostgreSQL
 gb exec -T ospd-openvas ls -l /run/redis              # redis.sock
@@ -2957,24 +3118,24 @@ gb exec -T ospd-openvas ls -l /run/redis              # redis.sock
 Dieselbe Datei in zwei Containern: Die Inode-Nummer (erste Spalte) ist gleich, die Benutzernamen sind verschieden, die UID ist gleich.
 
 ```bash
-gb exec -T gvmd         ls -li /run/ospd/ospd-openvas.sock
-gb exec -T ospd-openvas ls -li /run/ospd/ospd-openvas.sock
+gb exec -T gvmd         ls -li /run/ospd/ospd-openvas.sock   # dieselbe Socket-Datei aus Sicht von gvmd: -i zeigt die Inode-Nummer
+gb exec -T ospd-openvas ls -li /run/ospd/ospd-openvas.sock   # … und aus Sicht von ospd-openvas: gleiche Inode = gleiche Datei
 gb exec -T ospd-openvas ls -ln /run/ospd/ospd-openvas.sock   # -n: Nummern statt Namen
-M=$(podman volume inspect greenbone-community-edition_ospd_openvas_socket_vol --format '{{.Mountpoint}}')
+M=$(podman volume inspect greenbone-community-edition_ospd_openvas_socket_vol --format '{{.Mountpoint}}')  # Pfad des Socket-Volumes auf dem Host
 ls -lnd $M                    # 101000 101000 – so sieht der Host die UID 1001
 podman unshare ls -lnd $M     # 1001 1001     – Blick durch die Brille des Benutzer-Namespace
-podman unshare cat /proc/self/uid_map
+podman unshare cat /proc/self/uid_map           # UID-Übersetzung des Benutzer-Namespace (Container-UID → Host-UID)
 ```
 
 **2. Wer spricht mit welchem Socket?**
 
 ```bash
-gb exec -T -u gvmd gvmd gvmd --get-scanners 2>/dev/null
+gb exec -T -u gvmd gvmd gvmd --get-scanners 2>/dev/null               # Scanner, die gvmd kennt, mit Socket-Pfad
 #   08b69003-…  OpenVAS  /run/ospd/ospd-openvas.sock  0  OpenVAS Default   ← so findet gvmd den Scanner
-gb exec -T -u gvmd gvmd psql -d gvmd -Atc 'select count(*) from nvts;'
+gb exec -T -u gvmd gvmd psql -d gvmd -Atc 'select count(*) from nvts;'  # -A: nur Werte, -t: ohne Kopfzeilen, -c: diese eine SQL-Abfrage
 #   Anzahl der NVTs, die gvmd kennt. psql spricht über den Socket mit dem Container pg-gvm.
 gb exec -T redis-server redis-cli -s /run/redis/redis.sock ping       # PONG
-gb exec -T redis-server redis-cli -s /run/redis/redis.sock info keyspace
+gb exec -T redis-server redis-cli -s /run/redis/redis.sock info keyspace  # Datenbanken in redis mit Anzahl der Schlüssel
 #   db1, db2 … mit hunderttausenden Schlüsseln: die geladenen VTs. Darum braucht redis so viel RAM.
 ```
 
@@ -2985,13 +3146,13 @@ gb exec -T nginx grep -A2 '^upstream' /etc/nginx/conf.d/default.conf   # server 
 gb exec -T nginx getent hosts gsad                    # 10.89.0.x  gsad.dns.podman
 gb exec -T nginx grep nameserver /etc/resolv.conf     # Gateway des Netzes = aardvark-dns
 gb exec -T ospd-openvas cat /etc/openvas/openvas.conf # openvasd_server = http://openvasd:80
-gb exec -T ospd-openvas bash -c 'timeout 3 bash -c "</dev/tcp/openvasd/80" && echo "openvasd:80 erreichbar"'
+gb exec -T ospd-openvas bash -c 'timeout 3 bash -c "</dev/tcp/openvasd/80" && echo "openvasd:80 erreichbar"'  # ist openvasd über das Netz (DNS-Name + Port 80) erreichbar?
 ```
 
 **4. Nur eine Haustür**
 
 ```bash
-podman ps --format '{{.Names}}\t{{.Ports}}' | grep -- '->'
+podman ps --format '{{.Names}}\t{{.Ports}}' | grep -- '->'  # nur Container mit veröffentlichten Ports (-> in der Spalte)
 #   …-nginx-1   127.0.0.1:443->443/tcp, 127.0.0.1:9392->9392/tcp     ← nur nginx ist veröffentlicht
 ```
 
@@ -3023,15 +3184,15 @@ Rootless darf Podman im Host weder Bridges anlegen noch NAT-Regeln schreiben. De
 ```
 
 ```bash
-podman network ls
-podman network inspect greenbone-community-edition_default | jq '.[0] | {name, driver, subnets, dns_enabled}'
-ip -br addr | grep -E 'podman|veth' ; echo "(leer: im Host gibt es keine Bridge)"
+podman network ls                                     # Netze des Benutzers
+podman network inspect greenbone-community-edition_default | jq '.[0] | {name, driver, subnets, dns_enabled}'  # Netz als JSON, jq zieht nur Name, Treiber, Subnetz und DNS heraus
+ip -br addr | grep -E 'podman|veth' ; echo "(leer: im Host gibt es keine Bridge)"  # Bridges im Host suchen, danach Hinweis ausgeben
 podman unshare --rootless-netns ip -br addr | head    # hier sind Bridge und veth-Enden
-podman unshare --rootless-netns nft list ruleset | grep -E 'dnat|masquerade' | head
+podman unshare --rootless-netns nft list ruleset | grep -E 'dnat|masquerade' | head  # NAT-Regeln im Netz-Namespace des Benutzers
 #   ip daddr 127.0.0.1 tcp dport 443 … dnat to 10.89.0.x:443     ← nginx-Container
 #   … masquerade                                                   ← ausgehend
 sudo nft list ruleset | grep -ci netavark             # 0 – im Host selbst keine einzige Podman-Regel (nur Nachweis, sudo zum Lesen)
-ps -eo comm,args | grep -E '^(pasta|rootlessport|aardvark)' | cut -c1-100
+ps -eo comm,args | grep -E '^(pasta|rootlessport|aardvark)' | cut -c1-100  # die Hilfsprozesse von rootless Podman mit Aufruf (auf 100 Zeichen gekürzt)
 ss -tlnp | grep -E ':443|:9392'                       # users:(("rootlessport",…))
 ```
 
@@ -3050,14 +3211,14 @@ Vergleich mit Tag 4 (Docker) und rootful Podman:
 **Aufgabe 5.1 – firewalld und rootless Podman:** Gibt es die Docker-Falle aus Tag 4 auch hier? Starte testweise einen Container mit offenem Port und teste von VM1 aus:
 
 ```bash
-podman run -d --name fwtest -p 8099:80 docker.io/library/nginx:1.27-alpine
+podman run -d --name fwtest -p 8099:80 docker.io/library/nginx:1.27-alpine  # Testcontainer mit veröffentlichtem Port 8099
 ss -tlnp | grep 8099                       # lauscht: der Prozess pasta, kein DNAT
 sudo firewall-cmd --list-ports             # 8099 nicht freigegeben
 # auf VM1:  curl -s -m3 -o /dev/null -w '%{http_code}\n' http://192.168.56.20:8099   → ?
 sudo firewall-cmd --add-port=8099/tcp      # nur zur Laufzeit freigeben
 # auf VM1:  noch einmal                                                              → ?
-sudo firewall-cmd --remove-port=8099/tcp
-podman rm -f fwtest
+sudo firewall-cmd --remove-port=8099/tcp   # Freigabe wieder entfernen
+podman rm -f fwtest                        # Testcontainer löschen
 ```
 
 Ergebnis notieren und mit Tag 4 vergleichen. Kernaussage: **Nie annehmen, sondern testen**, ob ein veröffentlichter Port von außen erreichbar ist.
@@ -3065,19 +3226,19 @@ Ergebnis notieren und mit Tag 4 vergleichen. Kernaussage: **Nie annehmen, sonder
 ### Erreicht der Scanner das Ziel?
 
 ```bash
-SCANNER=$(podman ps --filter name=ospd-openvas --format '{{.Names}}')
-podman exec -it $SCANNER bash
-  timeout 3 bash -c '</dev/tcp/192.168.56.10/8080' && echo "Web offen"
-  timeout 3 bash -c '</dev/tcp/192.168.56.10/6379' && echo "Redis offen"
-  timeout 3 bash -c '</dev/tcp/192.168.56.10/22'   && echo "SSH offen"
-  exit
+SCANNER=$(podman ps --filter name=ospd-openvas --format '{{.Names}}')  # Namen des Scanner-Containers merken
+podman exec -it $SCANNER bash                   # Shell im Scanner-Container
+  timeout 3 bash -c '</dev/tcp/192.168.56.10/8080' && echo "Web offen"  # /dev/tcp: bash-eigener TCP-Verbindungstest, timeout bricht nach 3 s ab
+  timeout 3 bash -c '</dev/tcp/192.168.56.10/6379' && echo "Redis offen"  # Redis-Port des Ziels
+  timeout 3 bash -c '</dev/tcp/192.168.56.10/22'   && echo "SSH offen"  # SSH-Port des Ziels
+  exit                                          # zurück auf VM2
 ```
 
 Mitschnitt auf **VM1** während des Tests: Welche Absender-IP sieht das Ziel?
 
 ```bash
 # VM1:
-sudo tcpdump -ni any 'tcp port 8080 and tcp[tcpflags] & tcp-syn != 0'
+sudo tcpdump -ni any 'tcp port 8080 and tcp[tcpflags] & tcp-syn != 0'  # nur SYN-Pakete (Verbindungsaufbau) an Port 8080 mitschneiden
 #   192.168.56.20.xxxxx > 192.168.56.10.8080   ← die IP von VM2, nicht die Container-IP 10.89.0.x
 ```
 
@@ -3106,8 +3267,8 @@ Der Scanner baut für Alive-Tests und Portscans eigene Pakete über **Raw-Socket
 > **Erfolg erkennst du an:** Login im Browser klappt, `openssl s_client` zeigt `X25519MLKEM768`, TLS 1.2 wird abgelehnt, alle Feeds stehen auf „Current“.
 
 ```bash
-gb exec -u gvmd gvmd gvmd --user=admin --new-password='Labor-Greenbone-2026!'
-gb exec -u gvmd gvmd gvmd --get-users
+gb exec -u gvmd gvmd gvmd --user=admin --new-password='Labor-Greenbone-2026!'  # Admin-Passwort setzen (im Container gvmd als Benutzer gvmd)
+gb exec -u gvmd gvmd gvmd --get-users                   # Benutzer anzeigen
 curl -sI http://127.0.0.1:9392/ | grep -i location      # → https://127.0.0.1:443/
 curl -skI https://127.0.0.1/ | head -1                   # HTTP/1.1 200 OK
 ```
@@ -3115,7 +3276,7 @@ curl -skI https://127.0.0.1/ | head -1                   # HTTP/1.1 200 OK
 Vom Arbeitsplatz:
 
 ```powershell
-ssh -L 8443:127.0.0.1:443 schulung@192.168.56.20
+ssh -L 8443:127.0.0.1:443 schulung@192.168.56.20  # Tunnel: Arbeitsplatz-Port 8443 → VM2 127.0.0.1:443
 ```
 
 Browser: **https://127.0.0.1:8443** → Zertifikatswarnung bestätigen → `admin` / Passwort.
@@ -3125,14 +3286,14 @@ Browser: **https://127.0.0.1:8443** → Zertifikatswarnung bestätigen → `admi
 Auf **VM2** (Kryptorichtlinie `DEFAULT:PQ` aus Hands-on 1):
 
 ```bash
-gb exec -T nginx nginx -T 2>/dev/null | grep -E 'ssl_protocols|ssl_ecdh_curve'
+gb exec -T nginx nginx -T 2>/dev/null | grep -E 'ssl_protocols|ssl_ecdh_curve'  # nginx -T: komplette geladene Konfiguration ausgeben, nur die TLS-Zeilen
 #   ssl_protocols TLSv1.3;
 #   ssl_ecdh_curve X25519MLKEM768;
-openssl s_client -connect 127.0.0.1:443 </dev/null 2>&1 | grep -E 'Protocol version|Negotiated TLS1.3 group'
+openssl s_client -connect 127.0.0.1:443 </dev/null 2>&1 | grep -E 'Protocol version|Negotiated TLS1.3 group'  # TLS-Verbindung aufbauen (</dev/null beendet sie sofort) und Protokoll/Gruppe zeigen
 #   Negotiated TLS1.3 group: X25519MLKEM768          ← hybrid, quantensicherer Schlüsselaustausch
-openssl s_client -connect 127.0.0.1:443 -tls1_2 </dev/null 2>&1 | grep -o 'alert protocol version'
+openssl s_client -connect 127.0.0.1:443 -tls1_2 </dev/null 2>&1 | grep -o 'alert protocol version'  # nur TLS 1.2 anbieten – muss scheitern
 #   alert protocol version                            ← TLS 1.2 abgelehnt
-openssl s_client -connect 127.0.0.1:443 -groups X25519 </dev/null 2>&1 | grep -o 'alert handshake failure'
+openssl s_client -connect 127.0.0.1:443 -groups X25519 </dev/null 2>&1 | grep -o 'alert handshake failure'  # nur klassischen Schlüsselaustausch anbieten – muss scheitern
 #   alert handshake failure                           ← rein klassischer Austausch abgelehnt
 ```
 
@@ -3145,9 +3306,9 @@ Im **Browser** am Arbeitsplatz: Entwicklertools (`F12`) → Reiter *Security* bz
 **Aufgabe 6.1:** Erlaube übergangsweise den klassischen Rückfall, und zwar **über das Playbook**, nicht von Hand auf VM2. Auf VM1:
 
 ```bash
-ansible-playbook greenbone-podman.yml --tags benutzer --diff -e gb_tls_groups=X25519MLKEM768:X25519
+ansible-playbook greenbone-podman.yml --tags benutzer --diff -e gb_tls_groups=X25519MLKEM768:X25519  # Variable nur für diesen Lauf überschreiben, --diff zeigt die Änderung
 #   --- before … ssl_ecdh_curve X25519MLKEM768;   +++ after … ssl_ecdh_curve X25519MLKEM768:X25519;
-#   RUNNING HANDLER [Stack aktualisieren]   ← podman compose up -d, nginx-tls-pq und nginx werden neu erzeugt
+#   RUNNING HANDLER [Stack aktualisieren]   ← podman compose up -d --remove-orphans, nginx-tls-pq und nginx werden neu erzeugt
 ```
 
 Dann auf VM2 prüfen: Was handelt ein moderner Client aus, was ein Client mit `-groups X25519`? Tipp: Ein klassischer Austausch erscheint in der `openssl`-Ausgabe nicht als „Negotiated TLS1.3 group“, sondern als `Peer Temp Key: X25519`. Danach wieder streng stellen: das Playbook **ohne** `-e` laufen lassen, die Variable im Playbook gilt wieder. Diskutieren: Wann ist der Rückfall in der Produktion sinnvoll, wann nicht? Und: Soll eine dauerhafte Änderung per `-e` passieren oder als Änderung der Variable im Playbook (mit Git-Commit)?
@@ -3155,8 +3316,8 @@ Dann auf VM2 prüfen: Was handelt ein moderner Client aus, was ein Client mit `-
 **Feed-Status prüfen:** *Administration → Feed Status*. Alle vier Feeds (NVT, SCAP, CERT, GVMD_DATA) müssen den Status **Current** haben. Kontrolle auf der Kommandozeile:
 
 ```bash
-gb logs ospd-openvas | grep -E 'Finished loading VTs'
-gb logs gvmd | grep -iE 'update_nvt_cache|Updating|finished' | tail -10
+gb logs ospd-openvas | grep -E 'Finished loading VTs'  # hat der Scanner die VTs fertig geladen?
+gb logs gvmd | grep -iE 'update_nvt_cache|Updating|finished' | tail -10  # letzte Feed-Meldungen von gvmd
 ```
 
 Erst wenn alles „Current“ ist, sind unter *Configuration → Scan Configs* „Full and fast“ & Co. mit Tausenden NVTs gefüllt und unter *Port Lists* die Standardlisten vorhanden.
@@ -3187,8 +3348,8 @@ systemctl --user cat greenbone-compose.service    # die erzeugte Unit, oben "Ans
 systemctl --user is-enabled greenbone-compose.service podman.socket   # enabled, enabled
 sudo reboot                                       # Neustart selbst braucht sudo
 # nach dem Neustart (ca. 2 Minuten warten), wieder als schulung:
-systemctl --user status greenbone-compose.service --no-pager
-journalctl --user -u greenbone-compose -b --no-pager | tail -5
+systemctl --user status greenbone-compose.service --no-pager                                     # Zustand des Autostart-Dienstes (--no-pager: ohne less)
+journalctl --user -u greenbone-compose -b --no-pager | tail -5                                   # Log des Dienstes seit dem letzten Booten (-b), letzte 5 Zeilen
 podman ps -a --format '{{.Names}} {{.Status}}' | sed 's/greenbone-community-edition-//' | sort   # alles Up, Daten-Container (healthy)
 curl -skI https://127.0.0.1/ | head -1                                                            # HTTP/1.1 200 OK
 ```
@@ -3198,8 +3359,8 @@ curl -skI https://127.0.0.1/ | head -1                                          
 **Sicherung** der wichtigsten Daten (Datenbank mit Zielen, Aufgaben, Berichten):
 
 ```bash
-gb exec -T -u postgres pg-gvm pg_dump -Fc gvmd > ~/gvmd-$(date +%F).dump
-ls -lh ~/gvmd-*.dump
+gb exec -T -u postgres pg-gvm pg_dump -Fc gvmd > ~/gvmd-$(date +%F).dump  # Datenbank als Dump (-Fc: komprimiertes Format) aus dem Container in eine Datei auf VM2
+ls -lh ~/gvmd-*.dump                            # Dump vorhanden und wie groß?
 ```
 
 Alternativ ganze Volumes: `podman volume export greenbone-community-edition_psql_data_vol > psql.tar` (nur bei gestopptem Stack konsistent).
@@ -3264,6 +3425,7 @@ Alternativ ganze Volumes: `podman volume export greenbone-community-edition_psql
 - Befunde **ohne Ausnutzung** nachvollziehen (Banner, unauthentifizierter Zugriff)
 - das Ziel „patchen“ (neues Image) und die Behebung per Re-Scan und Delta-Bericht nachweisen
 - Greenbone im Alltag betreiben: Feed-Update, Sicherung, Updates, Aufräumen
+- Greenbone **skalieren**: einen zweiten OpenVAS-Scanner an denselben gvmd hängen, zwei Scans parallel laufen lassen und eine zweite, getrennte Instanz über den Projektnamen planen
 - die Abschlussprüfung selbstständig bestehen
 
 ## Zeitplan
@@ -3278,8 +3440,9 @@ Alternativ ganze Volumes: `podman volume export greenbone-community-edition_psql
 | 12:00 | Mittag |
 | 13:00 | Hands-on 4: Ziel patchen, Re-Scan, Delta-Bericht |
 | 13:45 | Hands-on 5: Betrieb – Feed-Update, Sicherung, GMP auf der Kommandozeile |
-| 14:30 | **Abschlussprüfung** (praktisch, ca. 60 min) |
-| 15:30 | Prüfungsfragen mündlich, Feedback, Ausblick, Zertifikat |
+| 14:20 | Hands-on 6: **Greenbone skalieren** – zweiter Scanner, parallele Scans, zweite Instanz |
+| 15:00 | **Abschlussprüfung** (praktisch, ca. 60 min) |
+| 16:00 | Prüfungsfragen mündlich, Feedback, Ausblick, Zertifikat |
 
 ---
 
@@ -3293,14 +3456,14 @@ Auf **VM2**:
 
 ```bash
 bash ~/material/greenbone/gb-status.sh podman          # als schulung, ohne sudo
-SCANNER=$(podman ps --filter name=ospd-openvas --format '{{.Names}}')
-podman exec $SCANNER bash -c 'for p in 22 8080 6379; do timeout 3 bash -c "</dev/tcp/192.168.56.10/$p" && echo "Port $p offen" || echo "Port $p zu"; done'
+SCANNER=$(podman ps --filter name=ospd-openvas --format '{{.Names}}')  # Namen des Scanner-Containers merken
+podman exec $SCANNER bash -c 'for p in 22 8080 6379; do timeout 3 bash -c "</dev/tcp/192.168.56.10/$p" && echo "Port $p offen" || echo "Port $p zu"; done'  # aus dem Scanner heraus drei Ports des Ziels prüfen (Schleife über 22, 8080, 6379)
 ```
 
 Auf **VM1**:
 
 ```bash
-docker ps --filter label=kurs.rolle=scan-ziel --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'
+docker ps --filter label=kurs.rolle=scan-ziel --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'  # nur die Ziel-Container (Label), mit Image, Status und Ports
 ```
 
 In der Oberfläche (Tunnel `ssh -L 8443:127.0.0.1:443 schulung@192.168.56.20`, Browser `https://127.0.0.1:8443`): *Administration → Feed Status* zeigt überall **Current**.
@@ -3358,14 +3521,14 @@ Währenddessen in **drei SSH-Fenstern** auf Container-Ebene zusehen (genau dafü
 
 ```bash
 # Fenster 1 (VM2): Scanner-Logs
-gb logs -f --since 1m ospd-openvas openvas
+gb logs -f --since 1m ospd-openvas openvas      # Logs von Scanner-Dienst und openvas-Logcontainer live, ab der letzten Minute
 #   "Starting scan …", "Vulnerability scan … started for host: 192.168.56.10", "… finished"
 
 # Fenster 2 (VM2): Ressourcen
-watch -n5 "podman stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' | grep -E 'NAME|openvas|redis|gvmd|pg-gvm'"
+watch -n5 "podman stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' | grep -E 'NAME|openvas|redis|gvmd|pg-gvm'"  # alle 5 s neu: CPU und RAM der wichtigsten Greenbone-Container
 
 # Fenster 3 (VM1): Was kommt beim Ziel an?
-sudo tcpdump -ni any host 192.168.56.20 -c 50
+sudo tcpdump -ni any host 192.168.56.20 -c 50   # alle Pakete von bzw. an VM2 mitschneiden, nach 50 Paketen aufhören
 docker logs -f ziel-web          # Zugriffe des Scanners im Apache-Log
 ```
 
@@ -3420,14 +3583,14 @@ Ein Scanner kann irren. Deshalb prüft man die **Grundlage** eines Befunds selbs
 
 ```bash
 # Von VM2 aus: welche Version meldet der Webserver?
-curl -sI http://192.168.56.10:8080 | grep -i '^server'
+curl -sI http://192.168.56.10:8080 | grep -i '^server'  # -I: nur die Kopfzeilen der Antwort; grep: nur die Zeile "Server:"
 #   Server: Apache/2.4.49 (Unix)       → bestätigt die Versionsprüfung
 
 # Auf VM1: die Version direkt im Container ablesen (Shell im Container!)
-docker exec -it ziel-web httpd -v
+docker exec -it ziel-web httpd -v               # Apache-Version direkt im Container
 
 # Von VM2 aus: verlangt Redis eine Anmeldung?
-podman run --rm docker.io/library/redis:7.4 redis-cli -h 192.168.56.10 ping
+podman run --rm docker.io/library/redis:7.4 redis-cli -h 192.168.56.10 ping  # Wegwerf-Container mit redis-cli: verlangt der Server auf VM1 ein Passwort?
 #   PONG                               → keine Authentifizierung nötig (Befund bestätigt)
 ```
 
@@ -3460,11 +3623,11 @@ services:
 ```
 
 ```bash
-cd ~/ziel
-cp ~/material/ziel/compose.patch.yaml .
+cd ~/ziel                                                              # Ordner des Ziels
+cp ~/material/ziel/compose.patch.yaml .                                # Ergänzungsdatei für den gepatchten Stand holen
 docker compose -f compose.yaml -f compose.patch.yaml config | less     # das zusammengeführte Ergebnis ansehen
-docker compose -f compose.yaml -f compose.patch.yaml up -d --build
-docker ps --filter label=kurs.rolle=scan-ziel --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
+docker compose -f compose.yaml -f compose.patch.yaml up -d --build     # mit Ergänzung starten; --build baut die geänderten Images vorher neu
+docker ps --filter label=kurs.rolle=scan-ziel --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'  # läuft jetzt das neue Image?
 curl -sI http://localhost:8080 | grep -i '^server'       # Server: Apache
 docker exec ziel-web httpd -v | head -1                  # Apache/2.4.7x
 docker exec ziel-redis redis-cli ping                    # NOAUTH Authentication required.
@@ -3483,7 +3646,7 @@ Auf **VM2** in Greenbone:
 **Aufgabe 4.2 (Rückweg):** Setze das Ziel wieder auf den verwundbaren Stand zurück (für spätere Übungen):
 
 ```bash
-docker compose -f compose.yaml up -d --build --force-recreate --renew-anon-volumes
+docker compose -f compose.yaml up -d --build --force-recreate --renew-anon-volumes  # wieder ohne Patch; neu erzeugen und dabei anonyme Volumes verwerfen
 ```
 
 Ohne `--renew-anon-volumes` bleibt `ziel-redis` in einer Neustart-Schleife hängen (`docker logs ziel-redis` → „Can't handle RDB format version 12“). Grund: Das Redis-Image legt `/data` als **anonymes Volume** an. Compose übernimmt dieses Volume beim Neuerzeugen des Containers, und Redis 5 kann die Datei, die Redis 7.4 dort geschrieben hat, nicht lesen. Lehre: Auch Volumes, die man nie angelegt hat, überleben einen Container. Bei einem Downgrade müssen sie bewusst verworfen werden.
@@ -3507,27 +3670,27 @@ Greenbone veröffentlicht täglich neue Schwachstellentests. Ein Scanner mit alt
 #### Teil A – Schritt für Schritt von Hand (verstehen)
 
 ```bash
-DATA="vulnerability-tests notus-data scap-data cert-bund-data dfn-cert-data data-objects report-formats gpg-data"
+DATA="vulnerability-tests notus-data scap-data cert-bund-data dfn-cert-data data-objects report-formats gpg-data"  # Liste der Feed-Dienste in einer Variable
 
 # 1. Stand vorher: Oberfläche → Administration → Feed Status (Versionen notieren)
 # 2. Neue Feed-Images holen
-gb pull $DATA
-podman images --format '{{.Repository}} {{.Created}}' | grep -E 'vulnerability-tests|scap-data'
+gb pull $DATA                                                                     # nur die Feed-Images neu ziehen
+podman images --format '{{.Repository}} {{.Created}}' | grep -E 'vulnerability-tests|scap-data'  # Erstellungsdatum der Images: sind sie neu?
 
 # 3. Lädt der Scanner gerade? Die letzte Meldung muss "Finished loading VTs" oder "VTs were up to date" sein:
-gb logs ospd-openvas | grep -E 'Loading VTs|Finished loading VTs|VTs were up to date' | tail -1
+gb logs ospd-openvas | grep -E 'Loading VTs|Finished loading VTs|VTs were up to date' | tail -1  # letzte Lade-Meldung des Scanners
 
 # 4. Daten-Container mit den neuen Images neu erzeugen (nur diese, ohne Abhängigkeiten!)
-gb up -d --no-deps $DATA
+gb up -d --no-deps $DATA                                                          # nur die Daten-Container neu erzeugen, abhängige Dienste nicht anfassen
 gb ps --format 'table {{.Service}}\t{{.Status}}' | grep -E 'data|tests|formats'   # auf (healthy) warten
 
 # 5. Scanner neu starten, damit er die neuen VTs lädt
-gb restart ospd-openvas openvasd
+gb restart ospd-openvas openvasd                # Scanner und Notus-Dienst neu starten
 gb logs -f ospd-openvas            # "Loading VTs …" → "Finished loading VTs. The VT cache has been updated from version X to Y"
                                    # (ohne neue VTs stattdessen: "VTs were up to date. Feed version is …")
 
 # 6. gvmd übernimmt die neuen Daten selbst (kann bei SCAP 10–30 min dauern):
-gb logs -f gvmd | grep -iE 'update|sync'
+gb logs -f gvmd | grep -iE 'update|sync'        # Übernahme durch gvmd mitlesen
 # 7. Stand nachher: Feed Status → alle Einträge "Current", neue Versionsnummern
 ```
 
@@ -3538,7 +3701,7 @@ Fragen an den TN: Warum `--no-deps`? (Sonst prüft Compose auch gvmd & Co. und e
 `material/greenbone/feed-update.sh` macht dieselben Schritte und prüft dabei, ob überhaupt neue Daten da sind, ob der Scanner gerade lädt und ob gvmd noch übernimmt:
 
 ```bash
-cp ~/material/greenbone/feed-update.sh ~/greenbone/
+cp ~/material/greenbone/feed-update.sh ~/greenbone/                           # Skript neben die Compose-Dateien legen
 GMP_PASSWORD='Labor-Greenbone-2026!' bash ~/greenbone/feed-update.sh          # ohne sudo!
 ```
 
@@ -3564,7 +3727,7 @@ Typische Ausgabe:
 Gibt es nichts Neues, endet das Skript mit „Keine neuen Feed-Daten – nichts zu tun“. Zum Üben erzwingt `FORCE=1` den kompletten Durchlauf:
 
 ```bash
-FORCE=1 GMP_PASSWORD='Labor-Greenbone-2026!' bash ~/greenbone/feed-update.sh
+FORCE=1 GMP_PASSWORD='Labor-Greenbone-2026!' bash ~/greenbone/feed-update.sh  # FORCE=1: auch ohne neue Images alles einmal durchlaufen
 ```
 
 Mit `sudo` gestartet findet das Skript den Stack nicht und bricht mit einem Hinweis ab: Ein rootless-Stack ist nur für seinen Besitzer sichtbar.
@@ -3578,8 +3741,8 @@ Vorlagen: `material/greenbone/greenbone-feed-update.service` und `.timer` (tägl
 > **03:00 nach welcher Uhr?** systemd nimmt die Zeitzone der VM. Bei der grafischen Installation ist das meist Europe/Berlin, Cloud-Images stehen dagegen auf UTC (dann liefe der Timer um 04:00 bzw. im Sommer um 05:00 deutscher Zeit). Prüfen und ggf. umstellen:
 >
 > ```bash
-> timedatectl | grep 'Time zone'
-> sudo timedatectl set-timezone Europe/Berlin
+> timedatectl | grep 'Time zone'                # Zeitzone der VM anzeigen
+> sudo timedatectl set-timezone Europe/Berlin   # auf deutsche Zeit umstellen
 > ```
 
 > **Keine Scans um 03:00 planen.** Gibt es neue Feed-Daten, startet das Skript `ospd-openvas` neu, ein laufender Scan würde dabei abgebrochen. Zeitpläne für Scans daher frühestens ab ca. 04:00 legen.
@@ -3595,11 +3758,11 @@ journalctl --user -u greenbone-feed-update.service -f          # Protokoll
 ### Software-Update des Stacks
 
 ```bash
-cd ~/greenbone
-curl -f -L -o compose.yaml.neu https://greenbone.github.io/docs/latest/_static/compose.yaml
+cd ~/greenbone                            # Ordner des Stacks
+curl -f -L -o compose.yaml.neu https://greenbone.github.io/docs/latest/_static/compose.yaml  # neue Fassung der offiziellen Compose-Datei unter anderem Namen holen
 diff compose.yaml compose.yaml.neu        # Änderungen lesen!
-mv compose.yaml.neu compose.yaml
-gb pull && gb up -d
+mv compose.yaml.neu compose.yaml          # neue Datei übernehmen
+gb pull && gb up -d                       # neue Images holen, geänderte Container neu erzeugen
 ```
 
 Vorher Snapshot bzw. Datenbanksicherung (Tag 6, Hands-on 7).
@@ -3609,10 +3772,10 @@ Vorher Snapshot bzw. Datenbanksicherung (Tag 6, Hands-on 7).
 Der Dienst `gvm-tools` in der Compose-Datei enthält `gvm-cli`. Er spricht über den Unix-Socket von gvmd:
 
 ```bash
-GMP='--gmp-username admin --gmp-password Labor-Greenbone-2026!'
-gb run --rm --no-deps gvm-tools gvm-cli $GMP socket --xml '<get_version/>'
-gb run --rm --no-deps gvm-tools gvm-cli $GMP socket --pretty --xml '<get_tasks/>' | grep -E '<name>|<status>|<progress>'
-gb run --rm --no-deps gvm-tools gvm-cli $GMP socket --pretty --xml '<get_feeds/>' | grep -E '<type>|<version>|currently_syncing'
+GMP='--gmp-username admin --gmp-password Labor-Greenbone-2026!'  # Anmeldedaten in einer Variable (Labor! Für Skripte gvm-tools.conf verwenden)
+gb run --rm --no-deps gvm-tools gvm-cli $GMP socket --xml '<get_version/>'  # Wegwerf-Container mit gvm-cli spricht über den Socket mit gvmd: Version abfragen
+gb run --rm --no-deps gvm-tools gvm-cli $GMP socket --pretty --xml '<get_tasks/>' | grep -E '<name>|<status>|<progress>'  # alle Aufgaben, nur Name, Status, Fortschritt
+gb run --rm --no-deps gvm-tools gvm-cli $GMP socket --pretty --xml '<get_feeds/>' | grep -E '<type>|<version>|currently_syncing'  # Feed-Stände, und ob gvmd gerade übernimmt
 ```
 
 > **Immer `--no-deps`!** Ohne diese Option prüft Compose die Abhängigkeiten von `gvm-tools` (gvmd, ospd-openvas) und kann sie dabei **neu anlegen**. Im Test hat das einen laufenden gvmd ersetzt; er war danach etwa eine Minute nicht erreichbar.
@@ -3623,9 +3786,195 @@ Das Passwort steht hier im Klartext in der Kommandozeile (in `ps` und der Histor
 
 ```bash
 podman image prune                       # alte Feed-Images nach Updates
-podman system df
+podman system df                         # Platzbedarf von Images, Containern, Volumes
 docker image prune                       # VM1
 ```
+
+## Hands-on 6 – Greenbone skalieren: mehrere OpenVAS-Scanner
+
+> **Wozu?** Ein Scanner arbeitet seine Ziele nacheinander bzw. mit begrenzter Parallelität ab. Wer viele Netze prüfen muss oder Scans für verschiedene Abteilungen trennen will, braucht **mehr Scanner** oder **mehrere Instanzen**. An Tag 2 hast du gesehen, dass man zustandsbehaftete Dienste nicht einfach mit `--scale` vervielfacht. Hier siehst du, wie es richtig geht.
+> **Was passiert?** Per Playbook-Variable kommt ein zweiter Scanner `ospd-openvas-2` mit eigenem redis dazu. gvmd bekommt ihn als „OpenVAS Scanner 2“ angemeldet. Zwei Aufgaben laufen gleichzeitig auf beiden Scannern. Zum Schluss planen wir eine zweite, komplett getrennte Greenbone-Instanz über einen anderen Projektnamen.
+> **Erfolg erkennst du an:** `gvmd --get-scanners` listet zwei OpenVAS-Scanner, `--verify-scanner` meldet für beide eine Version, und zwei Aufgaben stehen gleichzeitig auf „Running“, jede auf einem anderen Scanner.
+
+### Theorie – Was lässt sich an Greenbone skalieren? (10 min)
+
+Erinnerung an das Gesamtbild von Tag 6: **gvmd** ist das Gehirn (Aufgaben, Ziele, Berichte in PostgreSQL), **ospd-openvas + openvas + redis** sind die Hände, die tatsächlich scannen.
+
+| Baustein | vervielfachen? | Begründung |
+|---|---|---|
+| nginx, gsad | nicht nötig | reichen nur Klicks weiter, kaum Last |
+| gvmd + pg-gvm | **nein** | eine Datenbank = ein Gehirn. Zwei gvmd auf derselben Datenbank würden sich gegenseitig Aufgaben wegnehmen |
+| **ospd-openvas + redis** | **ja**, als **zusätzlicher Scanner** | macht die eigentliche Arbeit. gvmd kann beliebig viele Scanner verwalten; jede Aufgabe sagt, welcher Scanner sie ausführt |
+| Feed-Container | nein | liefern nur Dateien, die sich alle Scanner teilen |
+
+Drei Wege, mehr Scan-Leistung zu bekommen:
+
+| Weg | Wie | Wann sinnvoll |
+|---|---|---|
+| **vertikal** | VM mit mehr CPU/RAM; in der Aufgabe *Maximum concurrently scanned hosts* und *… executed NVTs per host* erhöhen | erster Schritt, solange eine VM reicht |
+| **mehr Scanner an einem gvmd** (horizontal) | zusätzlicher `ospd-openvas` mit eigenem redis, in gvmd angemeldet | viele Ziele, Scans parallel, **eine** Oberfläche und **ein** Berichtsarchiv. In der kommerziellen Greenbone-Version heißen solche Scanner „Sensoren“ und stehen oft in anderen Netzsegmenten |
+| **mehrere komplette Instanzen** | gleiche `compose.yaml`, **anderer Projektname** (`-p`) | strikte Trennung: Test und Produktion, verschiedene Mandanten, Ausprobieren eines Updates |
+
+**Warum nicht einfach `gb up -d --scale ospd-openvas=2`?** (Gedankenexperiment, nicht ausführen) Beide Kopien hängen dieselben Volumes ein. Sie würden **denselben Socket** `/run/ospd/ospd-openvas.sock` und dieselbe PID-Datei anlegen wollen, und beide würden ihre VTs in **denselben redis** laden. gvmd könnte die zwei Kopien außerdem nicht unterscheiden: Er kennt Scanner über ihren Socket-Pfad, nicht über Container. Ein zweiter Scanner braucht also:
+
+1. einen **eigenen redis** (VT-Cache und Daten der laufenden Scans),
+2. einen **eigenen Socket-Namen** und eine eigene PID-Datei,
+3. einen **Eintrag in gvmd**, damit Aufgaben ihn auswählen können.
+
+Genau das steht in `material/greenbone/compose.scanner2.yaml`:
+
+```text
+            gvmd ──OSP──► /run/ospd/ospd-openvas.sock   ─► ospd-openvas    ─► redis-server    (Scanner 1, "OpenVAS Default")
+              │    ╲
+              │     ╲OSP► /run/ospd/ospd-openvas-2.sock ─► ospd-openvas-2  ─► redis-server-2  (Scanner 2, "OpenVAS Scanner 2")
+              │          (beide Sockets im selben Volume ospd_openvas_socket_vol – an gvmd ändert sich nichts)
+        gemeinsam: vt_data_vol (NVTs), notus_data_vol, openvas_data_vol (openvas.conf), openvasd (Notus)
+```
+
+### 6a – Zweiten Scanner per Playbook ausrollen
+
+Wie an Tag 6 ändern wir den Stack nicht von Hand, sondern über eine Variable im Playbook (`gb_scanner2`, Standard `false`).
+
+Auf **VM1**:
+
+```bash
+cd ~/material/ansible                                  # hier liegen Playbook, Inventar und ansible.cfg
+less ../greenbone/compose.scanner2.yaml                # zuerst lesen: zwei neue Dienste, ein neues Volume
+ansible-playbook greenbone-podman.yml --tags benutzer --check --diff -e gb_scanner2=true  # Probelauf mit zweitem Scanner
+#   --tags benutzer   nur der Benutzer-Teil (kein sudo nötig)
+#   --check --diff    Probelauf: zeigt, was sich ÄNDERN WÜRDE, ändert aber nichts
+#   -e gb_scanner2=true   Variable nur für diesen Lauf überschreiben
+#   Erwartet im Diff: neue Datei compose.scanner2.yaml, Alias gb und greenbone-compose.service
+#   bekommen ein drittes "-f …/compose.scanner2.yaml"
+ansible-playbook greenbone-podman.yml --tags benutzer -e gb_scanner2=true  # ausführen
+#   TASK [Ergänzung compose.scanner2.yaml …]        changed
+#   TASK [Zweiten Scanner bei gvmd anmelden …]      changed   ← gvmd --create-scanner
+#   RUNNING HANDLER [Stack aktualisieren]           ← up -d: startet redis-server-2 und ospd-openvas-2
+```
+
+> **Dauerhaft** wird das erst, wenn du `gb_scanner2: true` **im Playbook** einträgst (und in der Praxis committest). Ein späterer Lauf ohne `-e` würde den zweiten Scanner sonst wieder entfernen (Task „Ohne zweiten Scanner …“, Handler mit `--remove-orphans`). Genau das ist Konfigurationsdrift von Tag 6, nur andersherum.
+
+Auf **VM2** (als `schulung`) nachsehen:
+
+```bash
+source ~/.bashrc; alias gb             # Alias neu einlesen und anzeigen: jetzt mit drei -f-Dateien
+gb ps --format 'table {{.Service}}\t{{.Status}}' | grep -E 'ospd|redis'  # nur Scanner- und redis-Dienste
+#   ospd-openvas     Up …              ← Scanner 1
+#   ospd-openvas-2   Up …              ← Scanner 2 (neu)
+#   redis-server     Up …
+#   redis-server-2   Up …              ← eigener redis für Scanner 2
+gb logs -f ospd-openvas-2              # live mitlesen (Strg+C beendet nur das Mitlesen)
+#   … Loading VTs. Scans will be [requested|queued] until VTs are loaded …
+#   … Finished loading VTs. The VT cache has been updated from version 0 to …   ← nach 1–5 Minuten
+gb exec -T gvmd ls -l /run/ospd        # Blick in das gemeinsame Socket-Volume, aus Sicht von gvmd
+#   srw-rw-rw- … ospd-openvas.sock      ← Briefkasten von Scanner 1
+#   srw-rw-rw- … ospd-openvas-2.sock    ← Briefkasten von Scanner 2
+gb exec -T redis-server-2 redis-cli -s /run/redis/redis.sock info keyspace  # Schlüssel in den Datenbanken von redis 2
+#   db1:keys=98056 …  db2:keys=190774 … ← Scanner 2 hat die VTs in SEINEN redis geladen
+gb exec -T -u gvmd gvmd gvmd --get-scanners 2>/dev/null  # Scanner-Einträge in gvmd
+#   08b69003-…  OpenVAS  /run/ospd/ospd-openvas.sock    0  OpenVAS Default
+#   aa642028-…  OpenVAS  /run/ospd/ospd-openvas-2.sock  0  OpenVAS Scanner 2
+#   (2>/dev/null blendet die Startmeldungen von gvmd aus; die erste Spalte ist die UUID)
+gb exec -T -u gvmd gvmd gvmd --verify-scanner=<UUID von Scanner 2> 2>/dev/null  # UUID aus der Liste davor einsetzen
+#   Scanner version: OpenVAS 23.x       ← gvmd erreicht den Scanner über den Socket
+podman stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}' | grep -E 'ospd|redis'  # RAM der Scanner und redis-Instanzen
+#   Was kostet Scanner 2 im Leerlauf? (Test: ospd ~110 MB + redis ~380 MB ≈ 0,5 GB)
+```
+
+Die ausführlichen Logs **beider** `openvas`-Prozesse landen in derselben Datei im gemeinsamen Volume `openvas_log_data_vol` und erscheinen deshalb zusammen in `gb logs openvas`; die Scan-ID am Zeilenanfang zeigt, welcher Scan gemeint ist.
+
+Auch `gb-status.sh` und `feed-update.sh` kennen den zweiten Scanner: Liegt `~/greenbone/compose.scanner2.yaml` vor, startet das Feed-Update **beide** Scanner neu und wartet, bis beide ihre VTs geladen haben.
+
+**Zum Nachschlagen – dieselben Schritte von Hand** (ohne Ansible, z. B. auf einer Docker-VM):
+
+```bash
+cp ~/material/greenbone/compose.scanner2.yaml ~/greenbone/            # Ergänzungsdatei neben die compose.yaml legen
+alias gb='podman compose -p greenbone-community-edition -f ~/greenbone/compose.yaml -f ~/greenbone/compose.tls-pq.yaml -f ~/greenbone/compose.scanner2.yaml'  # Alias mit drei Compose-Dateien (gilt bis zum Abmelden)
+gb up -d                                                               # erzeugt nur die neuen Dienste, der Rest bleibt
+gb exec -T -u gvmd gvmd gvmd --create-scanner="OpenVAS Scanner 2" \
+   --scanner-type=OpenVAS --scanner-host=/run/ospd/ospd-openvas-2.sock --no-default-certs  # Scanner bei gvmd anmelden (Optionen darunter erklärt)
+#   --scanner-type=OpenVAS        Art des Scanners (wie "OpenVAS Default")
+#   --scanner-host=<Socket>       ein Pfad statt Rechnername = Verbindung über Unix-Socket
+#   --no-default-certs            über einen lokalen Socket braucht es keine TLS-Zertifikate
+#                                 (ohne diese Option bricht gvmd mit "cacert.pem: No such file" ab)
+#   → "Scanner created."
+```
+
+### 6b – Zwei Scans gleichzeitig
+
+In der Oberfläche (*Scans → Tasks*):
+
+1. Die Aufgabe `scan-vm1-vorher` **klonen** und `scan-vm1-scanner1` nennen. Scanner: `OpenVAS Default`.
+2. Noch einmal klonen, `scan-vm1-scanner2` nennen und bei **Scanner** `OpenVAS Scanner 2` wählen.
+3. Beide kurz hintereinander starten.
+
+Gleichzeitig beobachten:
+
+```bash
+# Fenster 1 (VM2): beide Scanner in einem Log-Strom, vorne steht der Dienst
+gb logs -f --since 1m ospd-openvas ospd-openvas-2 | grep -iE 'start|finish|192.168'  # beide Scanner-Logs gleichzeitig, gefiltert
+# Fenster 2 (VM2): wer arbeitet gerade, wie viel RAM?
+watch -n5 "podman stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' | grep -E 'NAME|ospd|redis|gvmd'"  # alle 5 s: wer braucht CPU und RAM?
+# Fenster 3 (VM2): welche Aufgabe läuft auf welchem Scanner? (GMP über gvm-tools, Passwort aus Tag 6)
+gb run --rm --no-deps gvm-tools gvm-cli --gmp-username admin --gmp-password 'Labor-Greenbone-2026!' \
+   socket --pretty --xml '<get_tasks/>' | grep -E '<name>|<status>|<progress>'  # Aufgaben mit Status und Fortschritt
+```
+
+Fragen an den TN:
+
+- Laufen beide Aufgaben wirklich gleichzeitig? Woran siehst du in `podman stats`, dass beide Scanner arbeiten?
+- Ist **ein** Ziel mit zwei Scannern schneller gescannt? (Nein: Jede Aufgabe scannt das Ziel vollständig. Mehr Scanner helfen bei **vielen** Zielen, die man auf mehrere Aufgaben verteilt.)
+- Was begrenzt jetzt? (CPU und RAM der VM, und gvmd, der alle Ergebnisse in **eine** Datenbank schreibt.)
+
+### 6c – Zweite, komplett getrennte Instanz
+
+Der **Projektname** (`-p`) ist das Präfix aller Container, Netze und Volumes (Tag 2, „Überblick behalten“). Startet man dieselbe `compose.yaml` mit einem anderen Projektnamen, entsteht eine zweite Instanz mit **eigener** Datenbank, **eigenem** Feed, **eigenen** Benutzern. Der einzige Konflikt sind die veröffentlichten Ports von nginx: `127.0.0.1:443` gehört schon Instanz 1. `material/greenbone/compose.instanz2.yaml` legt Instanz 2 deshalb auf `127.0.0.1:8444`.
+
+Erst ein **Trockenlauf** (startet nichts, zeigt nur, was entstehen würde):
+
+```bash
+cd ~/greenbone                                          # hier liegen compose.yaml und compose.tls-pq.yaml
+cp ~/material/greenbone/compose.instanz2.yaml .         # Ergänzung: nur andere Ports für nginx
+alias gb2='podman compose -p greenbone-test -f ~/greenbone/compose.yaml -f ~/greenbone/compose.tls-pq.yaml -f ~/greenbone/compose.instanz2.yaml'  # Kurzform für Instanz 2 (eigener Projektname, eigene Ports)
+#   gb2 = Kurzform wie gb, aber Projektname greenbone-test und andere Ports (gilt nur in dieser Shell)
+gb2 config | grep -E 'name: greenbone-test' | head -5   # zusammengeführte Konfiguration lesen
+#   name: greenbone-test_cert_data_vol      ← alle Volumes mit neuem Präfix = eigene Daten
+#   name: greenbone-test_default            ← eigenes Netz
+gb2 config | grep -B3 -A1 'published'                  # nginx: host_ip 127.0.0.1, published 8444 → target 443, kein 9392 mehr
+```
+
+> **Falle:** Ohne `-p` nimmt Compose den Namen aus der ersten Zeile der `compose.yaml` (`name: greenbone-community-edition`) und **würde Instanz 1 umbauen**. Bei mehreren Instanzen den Projektnamen also immer ausdrücklich angeben.
+
+Was kostet eine zweite Instanz? Sie lädt den **kompletten Feed noch einmal** in eigene Volumes und baut ihre eigene Datenbank auf:
+
+| | zweiter Scanner (6a) | zweite Instanz (6c) |
+|---|---|---|
+| zusätzlicher Plattenplatz | praktisch keiner | **~25–30 GB** (SCAP-Daten, Datenbank, VTs) |
+| zusätzlicher RAM im Leerlauf | ~0,5 GB | **mehrere GB** (eigener gvmd, PostgreSQL, redis), während der Feed-Übernahme deutlich mehr |
+| Bereit nach | wenigen Minuten (VTs laden) | wie am ersten Tag: Feed-Übernahme dauert lange |
+| Oberfläche / Berichte | eine gemeinsame | zwei getrennte (eigene Benutzer, eigenes Admin-Passwort) |
+
+**Starten nur, wenn die VM es hergibt** (mindestens 8 GB `available` bei `free -h` und 40 GB frei bei `df -h ~`). Auf der Labor-VM mit 12 GB RAM und 80 GB Platte reicht es in der Regel **nicht** für zwei volle Instanzen. Dann bleibt es beim Trockenlauf.
+
+```bash
+free -h ; df -h ~                                  # erst prüfen: reicht RAM und Platz?
+gb2 up -d                                          # Instanz 2 starten (Images sind schon da, nur die Volumes sind neu)
+gb2 ps --format 'table {{.Service}}\t{{.Status}}'  # wie gb ps, nur für Instanz 2
+podman volume ls --format '{{.Name}}' | cut -d_ -f1 | sort | uniq -c   # Volumes je Projekt zählen: zwei Projekte
+gb2 exec -u gvmd gvmd gvmd --user=admin --new-password='Labor-Test-2026!'   # eigenes Admin-Passwort
+# Arbeitsplatz: ssh -L 8445:127.0.0.1:8444 schulung@192.168.56.20  → Browser https://127.0.0.1:8445
+gb2 down -v                                        # ⚠️ Instanz 2 samt ALLEN ihren Volumes entfernen – Instanz 1 bleibt unberührt
+```
+
+Instanz 2 hat keinen Autostart: Der Dienst `greenbone-compose.service` kennt nur Instanz 1. Für den Dauerbetrieb bräuchte sie einen eigenen Dienst, im Playbook z. B. als zweiter Durchlauf mit `-e gb_project=greenbone-test …`.
+
+**Aufgabe 6.1:** Welche Dienste gibt es nach 6a doppelt, welche nur einmal? Begründe für `gvmd`, `redis-server` und `vulnerability-tests`, warum.
+
+**Aufgabe 6.2 (Gedankenexperiment, Ergebnis aus dem Test):** `gvmd --delete-scanner=<UUID>` löscht einen Scanner **ohne Rückfrage**, auch wenn eine Aufgabe ihn gerade benutzt. Im Test lief der begonnene Scan zu Ende (der Scanner-Prozess hatte ihn schon), danach ließ sich die Aufgabe nicht mehr starten: `Internal error`, und umstellen ging auch nicht (`Status must be New to edit scanner`). In welcher Reihenfolge baust du den zweiten Scanner also sauber zurück (Aufgaben, Scanner-Eintrag, Playbook-Variable), und was lernst du über Befehle, die direkt an der Datenbank vorbei an der Oberfläche arbeiten?
+
+**Aufgabe 6.3 (Gedankenexperiment):** Der zweite Scanner soll in einem **anderen Netzsegment** auf einer eigenen VM stehen. Warum reicht ein Unix-Socket dann nicht mehr (Tag 6, Aufgabe 4b.3)? Was müsste stattdessen zwischen gvmd und Scanner laufen? (Stichworte: TCP, TLS, Zertifikate, `--scanner-host=<IP> --scanner-port=…`)
+
+**Aufgabe 6.4:** Vergleiche mit Tag 2 und Tag 3: Warum klappt `--scale` beim `whoami`-Dienst, `kubectl scale` beim nginx-Deployment, aber nicht beim Greenbone-Scanner?
 
 ## Abschlussprüfung (praktisch, ca. 60 min, TN arbeitet allein)
 
@@ -3661,6 +4010,7 @@ Der Trainer setzt VM2 auf den Snapshot `t5-podman` zurück (Podman installiert, 
 7. Wie hältst du den Feed aktuell, und was ist dabei die Falle? Warum gibt es dafür keinen Knopf in der Oberfläche?
 8. Wann würdest du Kubernetes statt Podman/Compose einsetzen?
 9. Warum richten wir VM2 mit einem Playbook ein und nicht mit einer Liste von Befehlen? Was passiert mit einer Änderung, die jemand von Hand auf VM2 macht?
+10. Du sollst doppelt so viele Netze scannen wie bisher. Welche Möglichkeiten hast du (vertikal, zweiter Scanner, zweite Instanz), und was kostet jede?
 
 ### Musterlösung (Trainer)
 
@@ -3689,7 +4039,7 @@ Der Trainer setzt VM2 auf den Snapshot `t5-podman` zurück (Podman installiert, 
 - [BSI IT-Grundschutz](https://www.bsi.bund.de/DE/Themen/Unternehmen-und-Organisationen/Standards-und-Zertifizierung/IT-Grundschutz/it-grundschutz_node.html) (DE): Rahmen für Schwachstellen- und Patchmanagement im Unternehmen
 - [CIS Docker Benchmark](https://www.cisecurity.org/benchmark/docker) (EN): Härtungsempfehlungen für Container-Hosts, Anschluss für die Zeit nach dem Kurs
 
-## Feedback und Ausblick (15:30)
+## Feedback und Ausblick (16:00)
 
 - Tageslog als persönliches Handbuch durchgehen. Was fehlt noch?
 - Weiterführend:
@@ -3708,6 +4058,7 @@ Der Trainer setzt VM2 auf den Snapshot `t5-podman` zurück (Podman installiert, 
 systemctl --user disable --now greenbone-feed-update.timer greenbone-compose.service   # Autostart aus
 gb down            # Container weg, Daten bleiben
 gb down -v         # ⚠️ inkl. Datenbank und Feed (Volumes ~25 GB)
+podman compose -p greenbone-test -f ~/greenbone/compose.yaml down -v 2>/dev/null   # falls Instanz 2 aus Hands-on 6c noch existiert
 podman image prune -a                            # Images (~9 GB) aus ~/.local/share/containers entfernen
 # VM1
 cd ~/ziel && docker compose down --rmi local     # verwundbares Ziel entfernen!
@@ -3716,6 +4067,10 @@ cd ~/ziel && docker compose down --rmi local     # verwundbares Ziel entfernen!
 Das verwundbare Ziel **nicht** dauerhaft laufen lassen.
 
 # Spickzettel – Linux · Docker · Podman · Kubernetes · Greenbone
+
+> **Zum Ausdrucken für die TN:** `handout/spickzettel.pdf` (zwei A4-Seiten: Tastatur & Terminal, Befehle). Die Quelle `handout/spickzettel.html` lässt sich im Browser öffnen und mit *Drucken → A4* neu erzeugen.
+
+**So liest du die Befehle:** `# …` erklärt den Befehl (wird nicht ausgeführt) · `#   …` in einer eigenen Zeile zeigt die erwartete Ausgabe · `<…>` ist ein Platzhalter · `\` am Zeilenende: Befehl geht weiter · `|` reicht die Ausgabe weiter · `2>/dev/null` wirft Fehlermeldungen weg · `&&` nur bei Erfolg · `$(…)` setzt die Ausgabe eines Befehls ein.
 
 ## 1. Linux-Grundbefehle
 
@@ -3765,7 +4120,37 @@ Das verwundbare Ziel **nicht** dauerhaft laufen lassen.
 
 **Keine bash im Container?** → `sh`, `/bin/sh`, `ash` probieren. Keine Shell überhaupt → `logs`, `inspect`, `cp` oder Debug-Container: `docker run -it --rm --network container:x --pid container:x nicolaka/netshoot`.
 
-## 3. Den Überblick behalten
+## 3. Skalieren – mehrere Instanzen
+
+| Aufgabe | Docker / Podman Compose | Kubernetes |
+|---|---|---|
+| Dienst auf 3 Instanzen | `docker compose up -d --scale app=3` | `kubectl scale deployment web --replicas=3` |
+| dauerhaft in der Datei | `deploy:` → `replicas: 3` | `spec.replicas: 3` |
+| Instanz fällt aus | bleibt weg bis zum nächsten `up` | wird sofort ersetzt |
+| Last verteilen | Container-DNS liefert alle IPs (`nslookup app`), Verteiler davor | Service |
+| automatisch nach Last | – | `kubectl autoscale deployment web --min=2 --max=10 --cpu-percent=70` |
+
+Grenzen: Ein fester Host-Port (`"8090:80"`) passt nur zu **einer** Instanz (Fehler „port is already allocated“) → Verteiler davor, Port-Bereich `"8091-8093:80"` oder nur `"80"` (`docker compose port --index 2 app 80` zeigt den Zufallsport). **Zustandsbehaftete** Dienste (Datenbank, redis, Greenbone-Scanner) brauchen eigene Daten, Sockets und Sperren je Instanz.
+
+**Greenbone skalieren** (Tag 7, Hands-on 6):
+
+```bash
+# zweiter OpenVAS-Scanner mit eigenem redis am selben gvmd (auf VM1, Playbook-Variable)
+ansible-playbook greenbone-podman.yml --tags benutzer -e gb_scanner2=true
+# auf VM2 prüfen
+gb ps --format 'table {{.Service}}\t{{.Status}}' | grep -E 'ospd|redis'   # ospd-openvas-2, redis-server-2
+gb exec -T -u gvmd gvmd gvmd --get-scanners 2>/dev/null               # zwei OpenVAS-Scanner
+gb exec -T -u gvmd gvmd gvmd --verify-scanner=<UUID> 2>/dev/null      # "Scanner version: OpenVAS …"
+# von Hand (ohne Ansible): dritte Compose-Datei + Anmeldung bei gvmd
+gb exec -T -u gvmd gvmd gvmd --create-scanner="OpenVAS Scanner 2" --scanner-type=OpenVAS \
+   --scanner-host=/run/ospd/ospd-openvas-2.sock --no-default-certs
+# zweite, getrennte Instanz: anderer Projektname, nginx auf 127.0.0.1:8444
+podman compose -p greenbone-test -f compose.yaml -f compose.tls-pq.yaml -f compose.instanz2.yaml config   # erst trocken
+```
+
+Nicht `--scale ospd-openvas=2`: Beide Kopien würden Socket, PID-Datei und redis teilen. Ohne `-p` trifft Compose immer Instanz 1 (Name aus der ersten Zeile der `compose.yaml`).
+
+## 4. Den Überblick behalten
 
 ```bash
 # Tabellen mit genau den Spalten, die man braucht
@@ -3797,7 +4182,7 @@ Regeln:
 6. Grafisch: **Cockpit** (`https://<host>:9090` → Podman containers).
 7. Regelmäßig `system df` und `prune` – aber **Volumes nur bewusst löschen**.
 
-## 4. Netzwerk und NAT
+## 5. Netzwerk und NAT
 
 | Begriff | Bedeutung | Nachweis |
 |---|---|---|
@@ -3817,7 +4202,7 @@ Regeln:
 
 SSH-Tunnel zur Greenbone-Oberfläche (nginx lauscht auf 127.0.0.1:443, Port 9392 leitet nur dorthin um): `ssh -L 8443:127.0.0.1:443 schulung@<vm>` → Browser `https://127.0.0.1:8443`
 
-## 5. Greenbone Community Edition
+## 6. Greenbone Community Edition
 
 ```bash
 # Alias (Docker)
@@ -3878,7 +4263,7 @@ gb restart ospd-openvas openvasd                                 # lädt neue VT
 
 Weboberfläche: **Administration → Feed Status** (alles „Current“?) · **Configuration → Targets / Port Lists / Scan Configs** · **Scans → Tasks / Reports / Results**
 
-## 6. Fehlersuche-Reihenfolge
+## 7. Fehlersuche-Reihenfolge
 
 1. `ps -a` – läuft der Container? Exit-Code?
 2. `logs` – was sagt der Prozess?
@@ -3886,6 +4271,39 @@ Weboberfläche: **Administration → Feed Status** (alles „Current“?) · **C
 4. `exec -it … sh` – von innen nachsehen (`/dev/tcp`, `cat`, `env`)
 5. Host: `ss -tlnp`, `nft list ruleset`, `firewall-cmd --list-all`, `ausearch -m avc`, `journalctl`
 6. Ressourcen: `stats`, `free -h`, `df -h` (OOM? Platte voll?)
+
+## 8. Tastenkürzel (deutsche Tastatur)
+
+**Sonderzeichen:** `|` AltGr+< · `~` AltGr++ dann Leertaste · `\` AltGr+ß · `{ }` AltGr+7/0 · `[ ]` AltGr+8/9 · `@` AltGr+Q · `>` Umschalt+< · `$` Umschalt+4 · `'` Umschalt+# · `"` Umschalt+2. Tippt die VM-Konsole `z` statt `y`, ist US-Layout aktiv: `sudo localectl set-keymap de-nodeadkeys`.
+
+| Wo | Kopieren | Einfügen |
+|---|---|---|
+| Linux-Terminal (GNOME, Konsole) | Strg+Umschalt+C | Strg+Umschalt+V, oder markieren + mittlere Maustaste |
+| Windows Terminal / PowerShell | markieren + Strg+C | Strg+V oder Rechtsklick |
+| PuTTY, MobaXterm | markieren (kopiert sofort) | Rechtsklick |
+| Browser, Cockpit | Strg+C | Strg+V |
+
+⚠️ Im Terminal ist Strg+C ohne Markierung **Abbrechen**, nicht Kopieren.
+
+| Taste | Wirkung |
+|---|---|
+| Tab · Tab Tab | vervollständigen (auch Container- und Dienstnamen) · alle Möglichkeiten |
+| ↑ / Strg+R | frühere Befehle / Verlauf durchsuchen |
+| Strg+A / Strg+E · Strg+W · Strg+U | Zeilenanfang / -ende · Wort löschen · bis Anfang löschen |
+| Alt+. | letztes Argument des vorigen Befehls |
+| Strg+L · Strg+C · Strg+D | Bildschirm leeren · abbrechen · Shell beenden (= `exit`) |
+| `exit` / Strg+D in `exec -it` | Container-Shell verlassen, Container läuft weiter |
+| Strg+P, Strg+Q | von `run -it` / `attach` lösen, ohne zu stoppen |
+| Strg+C in `logs -f`, `stats`, `watch` | nur das Mitlesen beenden · ⚠️ in `attach` stoppt es den Container |
+| Windows Terminal: Strg+Umschalt+T · Strg+Tab · Strg+Alt+1…9 | neuer Tab · nächster Tab · Tab Nummer |
+| Windows Terminal: Alt+Umschalt++ / Alt+Umschalt+- · Alt+Pfeil | Fenster teilen nebeneinander / untereinander · Bereich wechseln |
+| GNOME Terminal: Strg+Umschalt+T · Strg+Bild↓/↑ · Alt+1…9 | neuer Tab · Tab wechseln · Tab Nummer |
+| tmux (`tmux new -s gb`): Strg+B, dann c · n/p · % · " · d | neues Fenster · weiter/zurück · teilen · teilen · abkoppeln (`tmux attach -t gb`) |
+| less: Leertaste · /wort · n · q | blättern · suchen · nächster Treffer · beenden |
+| nano: Strg+O · Strg+X — vim: i · Esc · `:wq` · `:q!` | speichern · beenden — schreiben · Befehlsmodus · speichern+beenden · ohne Speichern |
+| VirtualBox: rechte Strg · VMware: Strg+Alt · Hyper-V: Strg+Alt+← | Maus und Tastatur aus dem VM-Fenster freigeben |
+
+Zwischen Containern springen: ein Terminal-Tab (oder tmux-Fenster) je VM bzw. Container-Shell; `docker exec -it <Tab>` ergänzt den Namen; `podman exec -it -l sh` nimmt den zuletzt gestarteten Container; `gb exec <dienst> sh` im Greenbone-Projekt. VM1 = `docker`, VM2 = `podman` – und dort sind `podman` und `sudo podman` zwei getrennte Welten.
 
 **Merkhilfen** zu den wichtigsten Befehlen: Kapitel „Eselsbrücken – Befehle, die hängen bleiben“.
 
@@ -3943,6 +4361,8 @@ Befehle vergisst man, Bilder und Sprüche nicht. Die Sammlung ist nach Kurstagen
 | `:Z` und `:z` | **„Großes Z = ganz meins, kleines z = zusammen.“** `:Z` setzt ein privates SELinux-Label für **einen** Container, `:z` ein geteiltes für **mehrere**. |
 | `docker compose up -d` / `down` / `down -v` | **„up = hoch, down = runter, -v = vernichtet die Daten.“** `down -v` löscht auch die Volumes, bei Greenbone also Datenbank und Feed. |
 | `docker system prune` | **„prune = Rosen schneiden“**: Was tot ist, fliegt raus. Vorher mit `docker system df` nachsehen, was betroffen ist. |
+| `--scale app=3` | **„Viele Köche, eine Tür.“** Drei Instanzen ja, aber nur **einer** bekommt den Host-Port. Vor die Köche gehört ein Kellner (Verteiler), der die Bestellungen verteilt. |
+| zustandslos / zustandsbehaftet | **„Kopieren kann man Kassierer, nicht das Kassenbuch.“** Webserver lassen sich vervielfachen, Datenbank und redis nur mit eigenem Buch je Kopie. |
 
 ---
 
@@ -4039,6 +4459,8 @@ Befehle vergisst man, Bilder und Sprüche nicht. Die Sammlung ist nach Kurstagen
 | `gb run --rm --no-deps gvm-tools …` | **„--no-deps = fass die anderen nicht an.“** Sonst startet Compose abhängige Container neu. |
 | Feed-Timer | **„Feed um drei, Scan ab vier.“** Der Timer läuft um 03:00, Scan-Zeitpläne frühestens ab 04:00. |
 | `down -v` | **„Wer `-v` tippt, fängt von vorne an.“** Datenbank, Berichte und Feed sind weg. |
+| Zweiter Scanner | **„Ein Gehirn, mehrere Hände – jede Hand mit eigenem Notizblock.“** Ein gvmd, mehrere `ospd-openvas`, jeder mit eigenem redis und eigenem Socket. |
+| `-p greenbone-test` | **„Neuer Nachname, neuer Haushalt.“** Der Projektname ist das Präfix aller Volumes: anderer Name = eigene Datenbank, eigener Feed. Ohne `-p` landet man immer im alten Haushalt. |
 
 # Lösungen (für den Trainer)
 
@@ -4092,6 +4514,13 @@ docker ps -a --filter label=kurs.tag=2 --format 'table {{.Names}}\t{{.Status}}'
 6. SELinux erlaubt `container_t` nur Zugriff auf `container_file_t`. `:Z` setzt das Label um.
 7. `docker compose ls`, Label `com.docker.compose.project`, Containername `<projekt>-<dienst>-<n>`.
 8. Wer den Docker-Socket nutzen darf, kann Container mit `-v /:/host --privileged` starten und damit root auf dem Host werden.
+9. Compose startet zwei weitere Container desselben Dienstes (`<projekt>-app-2`, `-3`). Ohne `--scale` gilt beim nächsten `up` wieder die Anzahl aus der Datei (1), die zusätzlichen werden entfernt. Dauerhaft: `deploy: replicas: 3`.
+10. Ein Host-Port kann nur von einem Prozess belegt werden („port is already allocated“). Auswege: kein Host-Port und ein Verteiler davor, ein Port-Bereich (`"8091-8093:80"`), oder nur der Container-Port (`"80"`, Docker wählt einen Zufallsport).
+11. Zustandslos: merkt sich lokal nichts (Webserver mit fester Seite), beliebig vervielfachbar. Zustandsbehaftet: hat Daten, Sockets oder Sperren (Datenbank, redis, Greenbone-Scanner). Kopien teilen sich sonst Dateien oder arbeiten auf getrennten Daten → jede Instanz braucht eigene Daten, oder die Software muss Mehrfachbetrieb können.
+
+**Aufgabe 6b.1:** `seq 1 20` erzeugt die Zahlen 1 bis 20, die Schleife ruft 20-mal die Seite ab, `grep` behält nur die Zeile mit dem Hostnamen, `sort` legt gleiche Zeilen nebeneinander, `uniq -c` zählt sie. Ergebnis: fünf verschiedene Hostnamen, grob gleich oft (im Test 5/5/2/6/2), weil der DNS die Reihenfolge der IPs mischt.
+
+**Aufgabe 6b.2:** Eine `whoami`-Instanz braucht rund 5 MB RAM, die VM könnte also Hunderte tragen. Ein Greenbone-Scanner braucht mit seinem redis schon im Leerlauf rund 0,5 GB und beim Scannen deutlich mehr; dazu kommen gvmd und PostgreSQL. Beim Skalieren entscheidet der Speicherbedarf **je Instanz**.
 
 ## Tag 3
 
@@ -4204,6 +4633,16 @@ podman rm -f ziel-test ; podman rmi localhost/lab-ziel-web:test
 
 ## Tag 6 und Tag 7
 
+**Tag 7, Aufgabe 6.1:** Doppelt: `ospd-openvas`(-2) und `redis-server`(-2). Einmal: alles andere. `gvmd` bleibt einzeln, weil es ein Gehirn mit einer Datenbank ist und beliebig viele Scanner ansteuern kann. `redis-server` gibt es doppelt, weil jeder Scanner seinen VT-Cache und die Daten laufender Scans dort ablegt; zwei Scanner in einem redis würden sich die Datenbanken streitig machen. `vulnerability-tests` bleibt einzeln: Es liefert nur Dateien in `vt_data_vol`, die beide Scanner lesend nutzen.
+
+**Tag 7, Aufgabe 6.2:** Erst die Aufgaben, die Scanner 2 nutzen, auf `OpenVAS Default` umstellen (geht nur, solange sie nicht laufen) oder löschen; dann den Scanner-Eintrag mit `gvmd --delete-scanner=<UUID>` entfernen; zuletzt `gb_scanner2: false` im Playbook und einen Lauf mit `--tags benutzer` (entfernt `compose.scanner2.yaml`, der Handler räumt `ospd-openvas-2` und `redis-server-2` mit `--remove-orphans` ab). Lehre: Die Kommandozeile von gvmd prüft keine Abhängigkeiten, sie ist ein Admin-Werkzeug. Vorher nachsehen, was davon abhängt (`<get_tasks/>`, Spalte Scanner in der Oberfläche).
+
+**Tag 7, Aufgabe 6.3:** Ein Unix-Socket ist eine Datei im Dateisystem eines Hosts. Auf einer anderen VM gibt es kein gemeinsames Volume, also braucht es eine Netzverbindung: OSP über **TCP mit TLS** und gegenseitiger Prüfung per Zertifikat (`gvmd --create-scanner=… --scanner-host=<IP> --scanner-port=<Port> --scanner-ca-pub=… --scanner-key-pub=… --scanner-key-priv=…`), auf dem Scanner `ospd-openvas` mit `--port`/`--bind-address` und Zertifikat statt `--unix-socket`. Genau so arbeiten die „Sensoren“ der kommerziellen Greenbone-Version.
+
+**Tag 7, Aufgabe 6.4:** `whoami` und das nginx-Deployment sind zustandslos: Jede Kopie ist gleich, keine teilt Dateien mit einer anderen. Der Scanner ist zustandsbehaftet (redis-Datenbank, Socket- und PID-Datei im gemeinsamen Volume), und gvmd muss jeden Scanner einzeln kennen. Deshalb braucht jede Kopie eigene Daten, einen eigenen Namen und einen Eintrag in gvmd.
+
+**Tag 7, Prüfungsfrage 10:** Vertikal (mehr CPU/RAM, mehr gleichzeitige Hosts je Aufgabe): billig, aber durch eine VM begrenzt. Zweiter Scanner: wenig Platz, ~0,5 GB RAM im Leerlauf, eine Oberfläche, Aufgaben auf beide verteilen; gvmd und die Datenbank bleiben der gemeinsame Engpass. Zweite Instanz: komplett getrennt (eigene Benutzer, eigene Berichte), aber ~25–30 GB Platz und mehrere GB RAM zusätzlich, eigener Feed, eigene Pflege.
+
 Siehe die Erwartungswerte direkt in den Tagesdateien (Abschnitte „Erwartetes Ergebnis“) sowie die Musterlösung der Abschlussprüfung in „Tag 7 – Schwachstellenscan, Auswertung, Behebung, Betrieb und Abschluss“, Anhang.
 
 # Anhang: Begleitmaterial
@@ -4222,13 +4661,16 @@ scp -r material schulung@192.168.56.20:~/     # VM2, Tag 5
 | Pfad | Tag | Inhalt |
 |---|---|---|
 | `compose-demo/` | 2, 5 | nginx + redis + Werkzeug-Container, Compose-Grundlagen |
+| `skalieren/` | 2 | Skalier-Beispiel: Dienst `app` (whoami) mehrfach starten, nginx-Verteiler `lb` davor (`nginx.conf`) |
 | `k8s/01…06-*.yaml` | 3, 5 | Pod, Zwei-Container-Pod, Deployment, Services, ConfigMap/Secret, Fehlersuche-Parcours |
 | `ziel/` | 4, 7 | **absichtlich veraltetes Scan-Ziel** (Apache 2.4.49, Redis 5 ohne Passwort) + `compose.patch.yaml` für den Re-Scan |
 | `podman/kursweb.container` | 5 | Quadlet-Beispiel (systemd-Autostart) |
 | `greenbone/gb-status.sh` | 6, 7 | Kurzstatus des Greenbone-Stacks (Docker oder rootless Podman, ohne sudo) |
 | `greenbone/feed-update.sh` | 7 | Feed-Update mit Schutzprüfungen (lädt Scanner gerade? übernimmt gvmd noch?), als Besitzer des Stacks ohne sudo |
 | `greenbone/greenbone-feed-update.service/.timer` | 7 | Bonus: tägliches automatisches Feed-Update um 03:00 (systemd-Benutzerunits, rootless) |
-| `ansible/greenbone-podman.yml` | 6 | **Playbook**: richtet VM2 von VM1 aus ein (Admin-Teil mit sudo, Benutzer-Teil rootless) und rollt den Greenbone-Stack mit seinen Eigenschaften als Variablen aus |
+| `greenbone/compose.scanner2.yaml` | 7 | Ergänzung: **zweiter OpenVAS-Scanner** (`ospd-openvas-2` mit eigenem `redis-server-2`) am selben gvmd; ausgerollt per Playbook-Variable `gb_scanner2` |
+| `greenbone/compose.instanz2.yaml` | 7 | Ergänzung für eine **zweite, getrennte Greenbone-Instanz** (eigener Projektname, nginx auf `127.0.0.1:8444`) |
+| `ansible/greenbone-podman.yml` | 6 | **Playbook**: richtet VM2 von VM1 aus ein (Admin-Teil mit sudo, Benutzer-Teil rootless) und rollt den Greenbone-Stack mit seinen Eigenschaften als Variablen aus (Tag 7: `gb_scanner2` für einen zweiten Scanner) |
 | `ansible/inventory.ini`, `ansible/ansible.cfg` | 6 | Inventar (Gruppe `greenbone` = VM2) und Einstellungen, gelten beim Aufruf in diesem Ordner |
 | `ansible/templates/compose.tls-pq.yaml.j2` | 6 | Vorlage der Ergänzung zur offiziellen Compose-Datei: Oberfläche nur mit TLS 1.3 und Post-Quanten-Schlüsselaustausch `X25519MLKEM768` (Variablen `gb_tls_protocols`, `gb_tls_groups`) |
 | `ansible/templates/greenbone-compose.service.j2` | 6 | Vorlage des Autostarts als systemd-Benutzerdienst (rootless) |
@@ -4245,6 +4687,7 @@ scp -r material schulung@192.168.56.20:~/     # VM2, Tag 5
 - nicht getestet: grafische RHEL-Installation (Cloud-Image verwendet), `subscription-manager`, Bedienung der Oberfläche im Browser über Laden und Login hinaus, Safari und Edge
 - Ansible-Playbook (Dez. 2026, ansible-core 2.14 auf Rocky 9 als Steuerknoten, Rocky 9 mit systemd als VM2 in einem Container nachgebaut): Admin-Teil komplett, Benutzer-Teil bis einschließlich Autostart-Dienst, zweiter Lauf `changed=0`, `--check --diff` mit `-e gb_tls_groups=…`, `--tags benutzer` einzeln. **Nicht** im Nachbau testbar: Images ziehen und Stack starten (rootless Podman braucht eine echte VM) – diese Schritte entsprechen den von Hand getesteten Befehlen `gb pull` / `gb up -d`
 - podman-compose 1.5.0: gvmd scheitert an Volume-Rechten – reproduzierbar, siehe Tag 6, Hands-on 3
+- Skalieren (Dez. 2026, Docker 29 mit Compose-Plugin): `skalieren/` mit `--scale app=3/5`, Verteilung über nginx, Ausfall und Wiederherstellung, Port-Konflikt in der Compose-Demo, Port-Bereich und Zufallsport. Zweiter Scanner (`compose.scanner2.yaml`) in einem eigenen Testprojekt neben zwei laufenden Greenbone-Stacks: beide Scanner laden ihre VTs in den eigenen redis, `--create-scanner` (nur mit `--no-default-certs`) und `--verify-scanner`, zwei Scans **gleichzeitig** auf beiden Scannern bis „Done“, `feed-update.sh` startet beide neu und wartet auf beide, `gb-status.sh` zeigt beide. Zweite Instanz (`compose.instanz2.yaml`): nginx antwortet auf `127.0.0.1:8444` neben einer Instanz auf 443. Playbook-Erweiterung `gb_scanner2`: Syntax geprüft (ansible-core 2.14), `gb_compose` für true/false/ohne `-e` gerendert, die Anmelde-Logik zweimal hintereinander gegen gvmd ausgeführt (`Scanner created`, dann `schon angemeldet`). **Nicht** getestet: das Playbook selbst gegen eine VM und der zweite Scanner unter rootless Podman
 
 ## material/ziel/compose.yaml
 
@@ -4374,6 +4817,58 @@ services:
     command: ["sleep", "infinity"]
 volumes:
   redisdaten:
+```
+
+## material/skalieren/compose.yaml
+
+```yaml
+# Skalieren mit Compose (Tag 2, Hands-on 6b)
+#   docker compose up -d --scale app=3
+name: skalieren
+services:
+  app:
+    # Kleiner Webdienst, der in jeder Antwort seinen eigenen Hostnamen nennt.
+    # So sieht man, WELCHE Instanz geantwortet hat.
+    image: docker.io/traefik/whoami:v1.10
+    # Bewusst KEIN "ports:" – ein fester Host-Port kann nur von EINER Instanz belegt
+    # werden. Von außen kommt man über den Verteiler "lb" herein.
+    labels:
+      kurs.tag: "2"
+  lb:
+    # Lastverteiler: nimmt Anfragen auf Port 8095 an und reicht sie reihum an die
+    # Instanzen von "app" weiter (Konfiguration in nginx.conf).
+    image: docker.io/library/nginx:1.27-alpine
+    ports:
+      - "8095:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro,Z
+    depends_on:
+      - app
+    labels:
+      kurs.tag: "2"
+  werkzeug:
+    image: docker.io/library/alpine:3.20
+    command: ["sleep", "infinity"]
+```
+
+## material/skalieren/nginx.conf
+
+```text
+# Lastverteiler für den Dienst "app" (siehe compose.yaml)
+server {
+    listen 80;
+
+    # Den Namen "app" bei JEDER Anfrage neu beim Container-DNS nachschlagen
+    # (höchstens 5 s merken). So sieht nginx neue Instanzen nach einem
+    # "--scale", ohne neu gestartet zu werden.
+    # 127.0.0.11 = DNS von Docker. Unter Podman: IP des Netz-Gateways, siehe Tag 5.
+    resolver 127.0.0.11 valid=5s ipv6=off;
+    set $ziel http://app:80;
+
+    location / {
+        proxy_pass $ziel;            # liefert DNS mehrere IPs, verteilt nginx die Anfragen darauf
+    }
+}
 ```
 
 ## material/k8s/01-pod.yaml
@@ -4596,7 +5091,7 @@ WantedBy=default.target
 #   1. Daten-Images neu ziehen (der Feed wird als Container-Images ausgeliefert)
 #   2. Warten, falls ospd-openvas gerade VTs lädt (sonst beginnt das Laden von vorn)
 #   3. Geänderte Daten-Container neu erzeugen -> sie kopieren den Feed in die Volumes
-#   4. ospd-openvas und openvasd neu starten, wenn sich VTs/Notus geändert haben
+#   4. ospd-openvas (und ggf. ospd-openvas-2) und openvasd neu starten, wenn sich VTs/Notus geändert haben
 #   5. Auf "Finished loading VTs" warten; gvmd übernimmt die Daten danach selbst
 
 set -uo pipefail
@@ -4613,6 +5108,9 @@ fehler()  { printf '\033[31mFEHLER: %s\033[0m\n' "$*" >&2; exit 1; }
 FILES=(-f "$FILE")
 TLSPQ="$(dirname "$FILE")/compose.tls-pq.yaml"   # Ergänzung aus Tag 6, wird mitgenommen, falls vorhanden
 [[ -f "$TLSPQ" ]] && FILES+=(-f "$TLSPQ")
+SCANNER2="$(dirname "$FILE")/compose.scanner2.yaml"   # zweiter Scanner aus Tag 7, falls vorhanden
+SCANNER=(ospd-openvas)
+if [[ -f "$SCANNER2" ]]; then FILES+=(-f "$SCANNER2"); SCANNER+=(ospd-openvas-2); fi
 
 compose() { "$ENGINE" compose -p "$P" "${FILES[@]}" "$@" 2> >(grep -v -e 'Executing external compose provider' -e '^\s*$' >&2); }
 cid()     { compose ps -a -q "$1" 2>/dev/null | head -1; }
@@ -4638,11 +5136,15 @@ feeds_anzeigen() {
   done
 }
 
-feeds_syncen() { gmp '<get_feeds/>' | grep -q '<currently_syncing>'; }
+feeds_syncen() { grep -q '<currently_syncing>' <<<"$(gmp '<get_feeds/>')"; }
 
-ospd_laedt() {   # true, wenn die letzte Lade-Meldung "Loading VTs" ist
-  local c; c=$(cid ospd-openvas); [[ -n "$c" ]] || return 1
-  "$ENGINE" logs "$c" 2>&1 | grep -E 'Loading VTs|Finished loading VTs|VTs were up to date' | tail -1 | grep -q 'Loading VTs'
+ospd_laedt() {   # true, wenn bei einem der Scanner die letzte Lade-Meldung "Loading VTs" ist
+  local s c
+  for s in "${SCANNER[@]}"; do
+    c=$(cid "$s"); [[ -n "$c" ]] || continue
+    grep -q 'Loading VTs' <<<"$("$ENGINE" logs "$c" 2>&1 | grep -E 'Loading VTs|Finished loading VTs|VTs were up to date' | tail -1)" && return 0
+  done
+  return 1
 }
 
 warte() {   # warte <max-sekunden> <beschreibung> <bedingung …>  (wartet, solange Bedingung wahr)
@@ -4705,14 +5207,16 @@ for s in "${GEAENDERT[@]}"; do
 done
 
 # --- 4. Scanner neu starten, wenn VTs/Notus neu sind ----------------------------
-if printf '%s\n' "${GEAENDERT[@]}" | grep -qxE 'vulnerability-tests|notus-data|gpg-data'; then
+if grep -qxE 'vulnerability-tests|notus-data|gpg-data' < <(printf '%s\n' "${GEAENDERT[@]}"); then
   schritt "4/5 Scanner neu starten (neue VTs/Notus-Daten)"
   START=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-  compose restart ospd-openvas openvasd
-  schritt "5/5 Warten, bis ospd-openvas die VTs geladen hat (einige Minuten)"
-  c=$(cid ospd-openvas)
-  warte 3600 "Laden der VTs" bash -c "! $ENGINE logs --since $START $c 2>&1 | grep -qE 'Finished loading VTs|VTs were up to date'"
-  "$ENGINE" logs --since "$START" "$c" 2>&1 | grep -E 'Finished loading VTs|VTs were up to date' | tail -1 | sed 's/^/    /'
+  compose restart "${SCANNER[@]}" openvasd
+  schritt "5/5 Warten, bis ${SCANNER[*]} die VTs geladen haben (einige Minuten)"
+  for s in "${SCANNER[@]}"; do
+    c=$(cid "$s")
+    warte 3600 "Laden der VTs ($s)" bash -c "! $ENGINE logs --since $START $c 2>&1 | grep -qE 'Finished loading VTs|VTs were up to date'"
+    "$ENGINE" logs --since "$START" "$c" 2>&1 | grep -E 'Finished loading VTs|VTs were up to date' | tail -1 | sed "s/^/    $s: /"
+  done
 else
   schritt "4/5 Scanner-Neustart nicht nötig (nur SCAP/CERT/Datenobjekte geändert)"
   schritt "5/5 –"
@@ -4748,11 +5252,18 @@ echo; echo "== Probleme"
 $ENGINE ps -a --filter "label=com.docker.compose.project=$P" --format '{{.Names}} {{.Status}}' \
   | grep -E 'Exited \([1-9]|unhealthy|Restarting|Created' || echo "keine"
 
-ospd=$($ENGINE ps --filter "label=com.docker.compose.project=$P" --format '{{.Names}}' | grep ospd-openvas)
+# Nur Scanner 1: "…-ospd-openvas-1" (Docker) bzw. "…_ospd-openvas_1"; ein zweiter Scanner (Tag 7) heißt "…-ospd-openvas-2-1"
+ospd=$($ENGINE ps --filter "label=com.docker.compose.project=$P" --format '{{.Names}}' | grep -E '[-_]ospd-openvas[-_][0-9]+$' | head -1)
 gvmd=$($ENGINE ps --filter "label=com.docker.compose.project=$P" --format '{{.Names}}' | grep -- '[-_]gvmd[-_]')
 
 echo; echo "== Scanner (ospd-openvas): letzter VT-Ladevorgang"
 [ -n "$ospd" ] && $ENGINE logs "$ospd" 2>&1 | grep -E 'Loading VTs|Finished loading VTs' | tail -1
+
+ospd2=$($ENGINE ps --filter "label=com.docker.compose.project=$P" --format '{{.Names}}' | grep -E '[-_]ospd-openvas-2[-_][0-9]+$' | head -1)
+if [ -n "$ospd2" ]; then
+  echo; echo "== Zweiter Scanner (ospd-openvas-2): letzter VT-Ladevorgang"
+  $ENGINE logs "$ospd2" 2>&1 | grep -E 'Loading VTs|Finished loading VTs' | tail -1
+fi
 
 echo; echo "== gvmd: letzte Feed-Meldungen"
 [ -n "$gvmd" ] && $ENGINE logs "$gvmd" 2>&1 | grep -iE 'sync_|update|SCAP|CERT|nvt' | tail -4
@@ -4807,6 +5318,106 @@ Persistent=true
 WantedBy=timers.target
 ```
 
+## material/greenbone/compose.scanner2.yaml
+
+```yaml
+# Zweiter OpenVAS-Scanner am selben gvmd (Tag 7, Hands-on 6)
+#
+# Ergänzung zur offiziellen compose.yaml, wird mit einem weiteren -f eingebunden:
+#   podman compose -p greenbone-community-edition -f compose.yaml -f compose.tls-pq.yaml \
+#                  -f compose.scanner2.yaml up -d
+#
+# Warum nicht einfach "--scale ospd-openvas=2"? Beide Kopien würden denselben Socket
+# /run/ospd/ospd-openvas.sock und denselben redis benutzen und sich gegenseitig stören.
+# Ein zweiter Scanner braucht deshalb:
+#   * einen EIGENEN redis (dort liegen die geladenen VTs und die Daten laufender Scans),
+#   * einen EIGENEN Socket-Namen und eine eigene PID-Datei im gemeinsamen Socket-Volume,
+#     damit gvmd ihn findet, ohne dass an gvmd etwas geändert werden muss.
+# Alles andere (Feed-Daten, openvas.conf, openvasd für Notus) teilt er mit Scanner 1.
+
+services:
+  redis-server-2:
+    image: registry.community.greenbone.net/community/redis-server
+    deploy:
+      restart_policy:
+        condition: any
+    volumes:
+      - redis2_socket_vol:/run/redis/          # eigener Briefkasten für den eigenen redis
+
+  ospd-openvas-2:
+    image: registry.community.greenbone.net/community/ospd-openvas:stable
+    deploy:
+      restart_policy:
+        condition: any
+    hostname: ospd-openvas-2.local
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    security_opt:
+      - seccomp=unconfined
+      - apparmor=unconfined
+    command:
+      [
+        "ospd-openvas",
+        "-f",
+        "--config",
+        "/etc/gvm/ospd-openvas.conf",
+        "--notus-feed-dir",
+        "/var/lib/notus/advisories",
+        "-m",
+        "666",
+        "--unix-socket",                        # anderer Socket-Name als Scanner 1 …
+        "/run/ospd/ospd-openvas-2.sock",
+        "--pid-file",                           # … und eine eigene PID-Datei
+        "/run/ospd/ospd-openvas-2.pid",
+        "--lock-file-dir",                      # Sperrdateien nicht mit Scanner 1 teilen
+        "/var/lib/openvas",
+      ]
+    volumes:
+      - gpg_data_vol:/etc/openvas/gnupg
+      - vt_data_vol:/var/lib/openvas/plugins
+      - notus_data_vol:/var/lib/notus
+      - ospd_openvas_socket_vol:/run/ospd      # gemeinsam mit gvmd: dort liegt der neue Socket
+      - redis2_socket_vol:/run/redis/          # NICHT redis_socket_vol von Scanner 1
+      - openvas_data_vol:/etc/openvas/
+      - openvas_log_data_vol:/var/log/openvas
+    depends_on:
+      redis-server-2:
+        condition: service_started
+      gpg-data:
+        condition: service_completed_successfully
+      configure-openvas:
+        condition: service_completed_successfully
+      vulnerability-tests:
+        condition: service_healthy
+      notus-data:
+        condition: service_healthy
+
+volumes:
+  redis2_socket_vol:
+```
+
+## material/greenbone/compose.instanz2.yaml
+
+```yaml
+# Zweite, komplett getrennte Greenbone-Instanz auf derselben VM (Tag 7, Hands-on 6c)
+#
+# Wird mit einem ANDEREN Projektnamen gestartet. Der Projektname ist das Präfix aller
+# Container, Netze und Volumes – dadurch bekommt die zweite Instanz eigene Datenbank,
+# eigenen Feed und eigene Benutzer:
+#   cd ~/greenbone
+#   podman compose -p greenbone-test -f compose.yaml -f compose.tls-pq.yaml \
+#                  -f compose.instanz2.yaml up -d
+#
+# Einziger Konflikt zwischen zwei Instanzen: die veröffentlichten Ports auf dem Host.
+# Instanz 1 belegt 127.0.0.1:443 und 127.0.0.1:9392. Instanz 2 bekommt 127.0.0.1:8444.
+# "!override" ersetzt die Port-Liste aus compose.yaml, statt sie zu ergänzen.
+services:
+  nginx:
+    ports: !override
+      - 127.0.0.1:8444:443
+```
+
 ## material/ansible/inventory.ini
 
 ```text
@@ -4837,6 +5448,9 @@ interpreter_python = auto_silent
 #
 # Einzelne Variablen für einen Lauf überschreiben (Beispiel Aufgabe 6.1, klassischer Rückfall):
 #   ansible-playbook greenbone-podman.yml -K -e gb_tls_groups=X25519MLKEM768:X25519
+#
+# Zweiten OpenVAS-Scanner dazunehmen (Tag 7, Hands-on 6) – dauerhaft: gb_scanner2 unten auf true setzen:
+#   ansible-playbook greenbone-podman.yml --tags benutzer -e gb_scanner2=true
 #
 # Aufbau:
 #   Play 1  „Admin-Teil“     become: true   – Pakete, Linger, Port 443, Kryptorichtlinie, Prüfungen
@@ -4960,8 +5574,11 @@ interpreter_python = auto_silent
     gb_tls_protocols: "TLSv1.3"                              # nur TLS 1.3
     gb_tls_groups: "X25519MLKEM768"                          # nur hybrider Post-Quanten-Schlüsselaustausch
     gb_autostart: true                                       # Benutzerdienst beim Booten starten
+    gb_scanner2: false                                       # zweiter OpenVAS-Scanner mit eigenem redis (Tag 7)
+    gb_scanner2_name: "OpenVAS Scanner 2"                    # so heißt er in der Oberfläche (Aufgabe → Scanner)
     gb_compose: >-
       podman compose -p {{ gb_project }} -f {{ gb_dir }}/compose.yaml -f {{ gb_dir }}/compose.tls-pq.yaml
+      {%- if gb_scanner2 | bool %} -f {{ gb_dir }}/compose.scanner2.yaml{% endif %}
 
   # systemctl --user und podman brauchen das Laufzeitverzeichnis des Benutzers.
   # default(''): Beim Faktensammeln selbst ist die UID noch unbekannt (z. B. bei --tags benutzer).
@@ -4993,6 +5610,21 @@ interpreter_python = auto_silent
         src: compose.tls-pq.yaml.j2
         dest: "{{ gb_dir }}/compose.tls-pq.yaml"
         mode: "0644"
+      notify: Stack aktualisieren
+
+    - name: Ergänzung compose.scanner2.yaml (zweiter Scanner) anlegen bzw. entfernen
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../greenbone/compose.scanner2.yaml"
+        dest: "{{ gb_dir }}/compose.scanner2.yaml"
+        mode: "0644"
+      when: gb_scanner2 | bool
+      notify: Stack aktualisieren
+
+    - name: Ohne zweiten Scanner keine compose.scanner2.yaml (Container verschwinden beim nächsten up)
+      ansible.builtin.file:
+        path: "{{ gb_dir }}/compose.scanner2.yaml"
+        state: absent
+      when: not gb_scanner2 | bool
       notify: Stack aktualisieren
 
     - name: Alias gb in ~/.bashrc
@@ -5037,9 +5669,28 @@ interpreter_python = auto_silent
         enabled: "{{ gb_autostart }}"
         state: started
 
+    - name: Zweiten Scanner bei gvmd anmelden (nur einmal; gvmd braucht nach dem ersten Start etwas Zeit)
+      ansible.builtin.shell: |
+        if grep -q /run/ospd/ospd-openvas-2.sock <<<"$({{ gb_compose }} exec -T -u gvmd gvmd gvmd --get-scanners 2>/dev/null)"; then
+          echo "schon angemeldet"
+        else
+          {{ gb_compose }} exec -T -u gvmd gvmd gvmd --create-scanner="{{ gb_scanner2_name }}" \
+            --scanner-type=OpenVAS --scanner-host=/run/ospd/ospd-openvas-2.sock --no-default-certs 2>/dev/null
+        fi
+      args:
+        executable: /bin/bash
+      register: gb_scanner2_reg
+      changed_when: "'Scanner created' in gb_scanner2_reg.stdout"
+      until: gb_scanner2_reg.rc == 0
+      retries: 20
+      delay: 15
+      when: gb_scanner2 | bool and not ansible_check_mode
+
   handlers:
-    - name: Stack aktualisieren      # erzeugt nur geänderte Container neu (hier nginx-tls-pq und nginx)
-      ansible.builtin.command: "{{ gb_compose }} up -d"
+    - name: Stack aktualisieren      # erzeugt nur geänderte Container neu (z. B. nginx-tls-pq und nginx)
+      # --remove-orphans: Container, die in keiner Compose-Datei mehr stehen (z. B. ospd-openvas-2 nach
+      # gb_scanner2: false), werden entfernt statt als Waisen weiterzulaufen.
+      ansible.builtin.command: "{{ gb_compose }} up -d --remove-orphans"
       changed_when: true
 ```
 

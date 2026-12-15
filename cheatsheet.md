@@ -1,5 +1,9 @@
 # Spickzettel – Linux · Docker · Podman · Kubernetes · Greenbone
 
+> **Zum Ausdrucken für die TN:** `handout/spickzettel.pdf` (zwei A4-Seiten: Tastatur & Terminal, Befehle). Die Quelle `handout/spickzettel.html` lässt sich im Browser öffnen und mit *Drucken → A4* neu erzeugen.
+
+**So liest du die Befehle:** `# …` erklärt den Befehl (wird nicht ausgeführt) · `#   …` in einer eigenen Zeile zeigt die erwartete Ausgabe · `<…>` ist ein Platzhalter · `\` am Zeilenende: Befehl geht weiter · `|` reicht die Ausgabe weiter · `2>/dev/null` wirft Fehlermeldungen weg · `&&` nur bei Erfolg · `$(…)` setzt die Ausgabe eines Befehls ein.
+
 ## 1. Linux-Grundbefehle
 
 | Zweck | Befehl |
@@ -48,7 +52,37 @@
 
 **Keine bash im Container?** → `sh`, `/bin/sh`, `ash` probieren. Keine Shell überhaupt → `logs`, `inspect`, `cp` oder Debug-Container: `docker run -it --rm --network container:x --pid container:x nicolaka/netshoot`.
 
-## 3. Den Überblick behalten
+## 3. Skalieren – mehrere Instanzen
+
+| Aufgabe | Docker / Podman Compose | Kubernetes |
+|---|---|---|
+| Dienst auf 3 Instanzen | `docker compose up -d --scale app=3` | `kubectl scale deployment web --replicas=3` |
+| dauerhaft in der Datei | `deploy:` → `replicas: 3` | `spec.replicas: 3` |
+| Instanz fällt aus | bleibt weg bis zum nächsten `up` | wird sofort ersetzt |
+| Last verteilen | Container-DNS liefert alle IPs (`nslookup app`), Verteiler davor | Service |
+| automatisch nach Last | – | `kubectl autoscale deployment web --min=2 --max=10 --cpu-percent=70` |
+
+Grenzen: Ein fester Host-Port (`"8090:80"`) passt nur zu **einer** Instanz (Fehler „port is already allocated“) → Verteiler davor, Port-Bereich `"8091-8093:80"` oder nur `"80"` (`docker compose port --index 2 app 80` zeigt den Zufallsport). **Zustandsbehaftete** Dienste (Datenbank, redis, Greenbone-Scanner) brauchen eigene Daten, Sockets und Sperren je Instanz.
+
+**Greenbone skalieren** (Tag 7, Hands-on 6):
+
+```bash
+# zweiter OpenVAS-Scanner mit eigenem redis am selben gvmd (auf VM1, Playbook-Variable)
+ansible-playbook greenbone-podman.yml --tags benutzer -e gb_scanner2=true
+# auf VM2 prüfen
+gb ps --format 'table {{.Service}}\t{{.Status}}' | grep -E 'ospd|redis'   # ospd-openvas-2, redis-server-2
+gb exec -T -u gvmd gvmd gvmd --get-scanners 2>/dev/null               # zwei OpenVAS-Scanner
+gb exec -T -u gvmd gvmd gvmd --verify-scanner=<UUID> 2>/dev/null      # "Scanner version: OpenVAS …"
+# von Hand (ohne Ansible): dritte Compose-Datei + Anmeldung bei gvmd
+gb exec -T -u gvmd gvmd gvmd --create-scanner="OpenVAS Scanner 2" --scanner-type=OpenVAS \
+   --scanner-host=/run/ospd/ospd-openvas-2.sock --no-default-certs
+# zweite, getrennte Instanz: anderer Projektname, nginx auf 127.0.0.1:8444
+podman compose -p greenbone-test -f compose.yaml -f compose.tls-pq.yaml -f compose.instanz2.yaml config   # erst trocken
+```
+
+Nicht `--scale ospd-openvas=2`: Beide Kopien würden Socket, PID-Datei und redis teilen. Ohne `-p` trifft Compose immer Instanz 1 (Name aus der ersten Zeile der `compose.yaml`).
+
+## 4. Den Überblick behalten
 
 ```bash
 # Tabellen mit genau den Spalten, die man braucht
@@ -80,7 +114,7 @@ Regeln:
 6. Grafisch: **Cockpit** (`https://<host>:9090` → Podman containers).
 7. Regelmäßig `system df` und `prune` – aber **Volumes nur bewusst löschen**.
 
-## 4. Netzwerk und NAT
+## 5. Netzwerk und NAT
 
 | Begriff | Bedeutung | Nachweis |
 |---|---|---|
@@ -100,7 +134,7 @@ Regeln:
 
 SSH-Tunnel zur Greenbone-Oberfläche (nginx lauscht auf 127.0.0.1:443, Port 9392 leitet nur dorthin um): `ssh -L 8443:127.0.0.1:443 schulung@<vm>` → Browser `https://127.0.0.1:8443`
 
-## 5. Greenbone Community Edition
+## 6. Greenbone Community Edition
 
 ```bash
 # Alias (Docker)
@@ -161,7 +195,7 @@ gb restart ospd-openvas openvasd                                 # lädt neue VT
 
 Weboberfläche: **Administration → Feed Status** (alles „Current“?) · **Configuration → Targets / Port Lists / Scan Configs** · **Scans → Tasks / Reports / Results**
 
-## 6. Fehlersuche-Reihenfolge
+## 7. Fehlersuche-Reihenfolge
 
 1. `ps -a` – läuft der Container? Exit-Code?
 2. `logs` – was sagt der Prozess?
@@ -169,5 +203,38 @@ Weboberfläche: **Administration → Feed Status** (alles „Current“?) · **C
 4. `exec -it … sh` – von innen nachsehen (`/dev/tcp`, `cat`, `env`)
 5. Host: `ss -tlnp`, `nft list ruleset`, `firewall-cmd --list-all`, `ausearch -m avc`, `journalctl`
 6. Ressourcen: `stats`, `free -h`, `df -h` (OOM? Platte voll?)
+
+## 8. Tastenkürzel (deutsche Tastatur)
+
+**Sonderzeichen:** `|` AltGr+< · `~` AltGr++ dann Leertaste · `\` AltGr+ß · `{ }` AltGr+7/0 · `[ ]` AltGr+8/9 · `@` AltGr+Q · `>` Umschalt+< · `$` Umschalt+4 · `'` Umschalt+# · `"` Umschalt+2. Tippt die VM-Konsole `z` statt `y`, ist US-Layout aktiv: `sudo localectl set-keymap de-nodeadkeys`.
+
+| Wo | Kopieren | Einfügen |
+|---|---|---|
+| Linux-Terminal (GNOME, Konsole) | Strg+Umschalt+C | Strg+Umschalt+V, oder markieren + mittlere Maustaste |
+| Windows Terminal / PowerShell | markieren + Strg+C | Strg+V oder Rechtsklick |
+| PuTTY, MobaXterm | markieren (kopiert sofort) | Rechtsklick |
+| Browser, Cockpit | Strg+C | Strg+V |
+
+⚠️ Im Terminal ist Strg+C ohne Markierung **Abbrechen**, nicht Kopieren.
+
+| Taste | Wirkung |
+|---|---|
+| Tab · Tab Tab | vervollständigen (auch Container- und Dienstnamen) · alle Möglichkeiten |
+| ↑ / Strg+R | frühere Befehle / Verlauf durchsuchen |
+| Strg+A / Strg+E · Strg+W · Strg+U | Zeilenanfang / -ende · Wort löschen · bis Anfang löschen |
+| Alt+. | letztes Argument des vorigen Befehls |
+| Strg+L · Strg+C · Strg+D | Bildschirm leeren · abbrechen · Shell beenden (= `exit`) |
+| `exit` / Strg+D in `exec -it` | Container-Shell verlassen, Container läuft weiter |
+| Strg+P, Strg+Q | von `run -it` / `attach` lösen, ohne zu stoppen |
+| Strg+C in `logs -f`, `stats`, `watch` | nur das Mitlesen beenden · ⚠️ in `attach` stoppt es den Container |
+| Windows Terminal: Strg+Umschalt+T · Strg+Tab · Strg+Alt+1…9 | neuer Tab · nächster Tab · Tab Nummer |
+| Windows Terminal: Alt+Umschalt++ / Alt+Umschalt+- · Alt+Pfeil | Fenster teilen nebeneinander / untereinander · Bereich wechseln |
+| GNOME Terminal: Strg+Umschalt+T · Strg+Bild↓/↑ · Alt+1…9 | neuer Tab · Tab wechseln · Tab Nummer |
+| tmux (`tmux new -s gb`): Strg+B, dann c · n/p · % · " · d | neues Fenster · weiter/zurück · teilen · teilen · abkoppeln (`tmux attach -t gb`) |
+| less: Leertaste · /wort · n · q | blättern · suchen · nächster Treffer · beenden |
+| nano: Strg+O · Strg+X — vim: i · Esc · `:wq` · `:q!` | speichern · beenden — schreiben · Befehlsmodus · speichern+beenden · ohne Speichern |
+| VirtualBox: rechte Strg · VMware: Strg+Alt · Hyper-V: Strg+Alt+← | Maus und Tastatur aus dem VM-Fenster freigeben |
+
+Zwischen Containern springen: ein Terminal-Tab (oder tmux-Fenster) je VM bzw. Container-Shell; `docker exec -it <Tab>` ergänzt den Namen; `podman exec -it -l sh` nimmt den zuletzt gestarteten Container; `gb exec <dienst> sh` im Greenbone-Projekt. VM1 = `docker`, VM2 = `podman` – und dort sind `podman` und `sudo podman` zwei getrennte Welten.
 
 **Merkhilfen** zu den wichtigsten Befehlen: Kapitel [Eselsbrücken](eselsbruecken.md).

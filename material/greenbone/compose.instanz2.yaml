@@ -1,0 +1,16 @@
+# Zweite, komplett getrennte Greenbone-Instanz auf derselben VM (Tag 7, Hands-on 6c)
+#
+# Wird mit einem ANDEREN Projektnamen gestartet. Der Projektname ist das Präfix aller
+# Container, Netze und Volumes – dadurch bekommt die zweite Instanz eigene Datenbank,
+# eigenen Feed und eigene Benutzer:
+#   cd ~/greenbone
+#   podman compose -p greenbone-test -f compose.yaml -f compose.tls-pq.yaml \
+#                  -f compose.instanz2.yaml up -d
+#
+# Einziger Konflikt zwischen zwei Instanzen: die veröffentlichten Ports auf dem Host.
+# Instanz 1 belegt 127.0.0.1:443 und 127.0.0.1:9392. Instanz 2 bekommt 127.0.0.1:8444.
+# "!override" ersetzt die Port-Liste aus compose.yaml, statt sie zu ergänzen.
+services:
+  nginx:
+    ports: !override
+      - 127.0.0.1:8444:443

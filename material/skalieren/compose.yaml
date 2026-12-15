@@ -1,0 +1,27 @@
+# Skalieren mit Compose (Tag 2, Hands-on 6b)
+#   docker compose up -d --scale app=3
+name: skalieren
+services:
+  app:
+    # Kleiner Webdienst, der in jeder Antwort seinen eigenen Hostnamen nennt.
+    # So sieht man, WELCHE Instanz geantwortet hat.
+    image: docker.io/traefik/whoami:v1.10
+    # Bewusst KEIN "ports:" – ein fester Host-Port kann nur von EINER Instanz belegt
+    # werden. Von außen kommt man über den Verteiler "lb" herein.
+    labels:
+      kurs.tag: "2"
+  lb:
+    # Lastverteiler: nimmt Anfragen auf Port 8095 an und reicht sie reihum an die
+    # Instanzen von "app" weiter (Konfiguration in nginx.conf).
+    image: docker.io/library/nginx:1.27-alpine
+    ports:
+      - "8095:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro,Z
+    depends_on:
+      - app
+    labels:
+      kurs.tag: "2"
+  werkzeug:
+    image: docker.io/library/alpine:3.20
+    command: ["sleep", "infinity"]

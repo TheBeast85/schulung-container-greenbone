@@ -12,7 +12,7 @@
 #   1. Daten-Images neu ziehen (der Feed wird als Container-Images ausgeliefert)
 #   2. Warten, falls ospd-openvas gerade VTs lädt (sonst beginnt das Laden von vorn)
 #   3. Geänderte Daten-Container neu erzeugen -> sie kopieren den Feed in die Volumes
-#   4. ospd-openvas und openvasd neu starten, wenn sich VTs/Notus geändert haben
+#   4. ospd-openvas (und ggf. ospd-openvas-2) und openvasd neu starten, wenn sich VTs/Notus geändert haben
 #   5. Auf "Finished loading VTs" warten; gvmd übernimmt die Daten danach selbst
 
 set -uo pipefail
@@ -29,6 +29,9 @@ fehler()  { printf '\033[31mFEHLER: %s\033[0m\n' "$*" >&2; exit 1; }
 FILES=(-f "$FILE")
 TLSPQ="$(dirname "$FILE")/compose.tls-pq.yaml"   # Ergänzung aus Tag 6, wird mitgenommen, falls vorhanden
 [[ -f "$TLSPQ" ]] && FILES+=(-f "$TLSPQ")
+SCANNER2="$(dirname "$FILE")/compose.scanner2.yaml"   # zweiter Scanner aus Tag 7, falls vorhanden
+SCANNER=(ospd-openvas)
+if [[ -f "$SCANNER2" ]]; then FILES+=(-f "$SCANNER2"); SCANNER+=(ospd-openvas-2); fi
 
 compose() { "$ENGINE" compose -p "$P" "${FILES[@]}" "$@" 2> >(grep -v -e 'Executing external compose provider' -e '^\s*$' >&2); }
 cid()     { compose ps -a -q "$1" 2>/dev/null | head -1; }
@@ -54,11 +57,15 @@ feeds_anzeigen() {
   done
 }
 
-feeds_syncen() { gmp '<get_feeds/>' | grep -q '<currently_syncing>'; }
+feeds_syncen() { grep -q '<currently_syncing>' <<<"$(gmp '<get_feeds/>')"; }
 
-ospd_laedt() {   # true, wenn die letzte Lade-Meldung "Loading VTs" ist
-  local c; c=$(cid ospd-openvas); [[ -n "$c" ]] || return 1
-  "$ENGINE" logs "$c" 2>&1 | grep -E 'Loading VTs|Finished loading VTs|VTs were up to date' | tail -1 | grep -q 'Loading VTs'
+ospd_laedt() {   # true, wenn bei einem der Scanner die letzte Lade-Meldung "Loading VTs" ist
+  local s c
+  for s in "${SCANNER[@]}"; do
+    c=$(cid "$s"); [[ -n "$c" ]] || continue
+    grep -q 'Loading VTs' <<<"$("$ENGINE" logs "$c" 2>&1 | grep -E 'Loading VTs|Finished loading VTs|VTs were up to date' | tail -1)" && return 0
+  done
+  return 1
 }
 
 warte() {   # warte <max-sekunden> <beschreibung> <bedingung …>  (wartet, solange Bedingung wahr)
@@ -121,14 +128,16 @@ for s in "${GEAENDERT[@]}"; do
 done
 
 # --- 4. Scanner neu starten, wenn VTs/Notus neu sind ----------------------------
-if printf '%s\n' "${GEAENDERT[@]}" | grep -qxE 'vulnerability-tests|notus-data|gpg-data'; then
+if grep -qxE 'vulnerability-tests|notus-data|gpg-data' < <(printf '%s\n' "${GEAENDERT[@]}"); then
   schritt "4/5 Scanner neu starten (neue VTs/Notus-Daten)"
   START=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-  compose restart ospd-openvas openvasd
-  schritt "5/5 Warten, bis ospd-openvas die VTs geladen hat (einige Minuten)"
-  c=$(cid ospd-openvas)
-  warte 3600 "Laden der VTs" bash -c "! $ENGINE logs --since $START $c 2>&1 | grep -qE 'Finished loading VTs|VTs were up to date'"
-  "$ENGINE" logs --since "$START" "$c" 2>&1 | grep -E 'Finished loading VTs|VTs were up to date' | tail -1 | sed 's/^/    /'
+  compose restart "${SCANNER[@]}" openvasd
+  schritt "5/5 Warten, bis ${SCANNER[*]} die VTs geladen haben (einige Minuten)"
+  for s in "${SCANNER[@]}"; do
+    c=$(cid "$s")
+    warte 3600 "Laden der VTs ($s)" bash -c "! $ENGINE logs --since $START $c 2>&1 | grep -qE 'Finished loading VTs|VTs were up to date'"
+    "$ENGINE" logs --since "$START" "$c" 2>&1 | grep -E 'Finished loading VTs|VTs were up to date' | tail -1 | sed "s/^/    $s: /"
+  done
 else
   schritt "4/5 Scanner-Neustart nicht nötig (nur SCAP/CERT/Datenobjekte geändert)"
   schritt "5/5 –"

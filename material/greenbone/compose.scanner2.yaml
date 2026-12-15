@@ -1,0 +1,74 @@
+# Zweiter OpenVAS-Scanner am selben gvmd (Tag 7, Hands-on 6)
+#
+# Ergänzung zur offiziellen compose.yaml, wird mit einem weiteren -f eingebunden:
+#   podman compose -p greenbone-community-edition -f compose.yaml -f compose.tls-pq.yaml \
+#                  -f compose.scanner2.yaml up -d
+#
+# Warum nicht einfach "--scale ospd-openvas=2"? Beide Kopien würden denselben Socket
+# /run/ospd/ospd-openvas.sock und denselben redis benutzen und sich gegenseitig stören.
+# Ein zweiter Scanner braucht deshalb:
+#   * einen EIGENEN redis (dort liegen die geladenen VTs und die Daten laufender Scans),
+#   * einen EIGENEN Socket-Namen und eine eigene PID-Datei im gemeinsamen Socket-Volume,
+#     damit gvmd ihn findet, ohne dass an gvmd etwas geändert werden muss.
+# Alles andere (Feed-Daten, openvas.conf, openvasd für Notus) teilt er mit Scanner 1.
+
+services:
+  redis-server-2:
+    image: registry.community.greenbone.net/community/redis-server
+    deploy:
+      restart_policy:
+        condition: any
+    volumes:
+      - redis2_socket_vol:/run/redis/          # eigener Briefkasten für den eigenen redis
+
+  ospd-openvas-2:
+    image: registry.community.greenbone.net/community/ospd-openvas:stable
+    deploy:
+      restart_policy:
+        condition: any
+    hostname: ospd-openvas-2.local
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    security_opt:
+      - seccomp=unconfined
+      - apparmor=unconfined
+    command:
+      [
+        "ospd-openvas",
+        "-f",
+        "--config",
+        "/etc/gvm/ospd-openvas.conf",
+        "--notus-feed-dir",
+        "/var/lib/notus/advisories",
+        "-m",
+        "666",
+        "--unix-socket",                        # anderer Socket-Name als Scanner 1 …
+        "/run/ospd/ospd-openvas-2.sock",
+        "--pid-file",                           # … und eine eigene PID-Datei
+        "/run/ospd/ospd-openvas-2.pid",
+        "--lock-file-dir",                      # Sperrdateien nicht mit Scanner 1 teilen
+        "/var/lib/openvas",
+      ]
+    volumes:
+      - gpg_data_vol:/etc/openvas/gnupg
+      - vt_data_vol:/var/lib/openvas/plugins
+      - notus_data_vol:/var/lib/notus
+      - ospd_openvas_socket_vol:/run/ospd      # gemeinsam mit gvmd: dort liegt der neue Socket
+      - redis2_socket_vol:/run/redis/          # NICHT redis_socket_vol von Scanner 1
+      - openvas_data_vol:/etc/openvas/
+      - openvas_log_data_vol:/var/log/openvas
+    depends_on:
+      redis-server-2:
+        condition: service_started
+      gpg-data:
+        condition: service_completed_successfully
+      configure-openvas:
+        condition: service_completed_successfully
+      vulnerability-tests:
+        condition: service_healthy
+      notus-data:
+        condition: service_healthy
+
+volumes:
+  redis2_socket_vol:

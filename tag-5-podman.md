@@ -77,25 +77,25 @@ Werkzeug-Familie: **Podman** (Container betreiben), **Buildah** (Images bauen), 
 
 ```bash
 sudo dnf -y install container-tools        # podman, buildah, skopeo, crun, netavark, aardvark-dns …
-sudo dnf -y install bash-completion tcpdump bind-utils jq git
-podman version
+sudo dnf -y install bash-completion tcpdump bind-utils jq git  # Werkzeuge wie an Tag 1 auf VM1
+podman version                              # Version von Client und Bibliothek – es gibt keinen Server-Teil
 podman info | less                          # rootless? Speicherpfad? Netzwerk-Backend?
-podman info --format '{{.Host.NetworkBackend}} {{.Host.OCIRuntime.Name}} rootless={{.Host.Security.Rootless}}'
+podman info --format '{{.Host.NetworkBackend}} {{.Host.OCIRuntime.Name}} rootless={{.Host.Security.Rootless}}'  # Netz-Backend, Laufzeit und ob man rootless arbeitet
 ```
 
 Die bekannten Befehle – diesmal **ohne sudo und ohne Daemon**:
 
 ```bash
-podman run -d --name web1 -p 8080:80 docker.io/library/nginx:1.27
-podman ps
-curl localhost:8080
-podman logs web1
+podman run -d --name web1 -p 8080:80 docker.io/library/nginx:1.27  # derselbe Befehl wie bei Docker, nur ohne sudo und ohne Daemon
+podman ps                                   # läuft? (nur die Container DIESES Benutzers)
+curl localhost:8080                         # Port 8080 antwortet
+podman logs web1                            # Ausgabe des Containers
 podman exec -it web1 bash                   # Shell im Container – genau wie bei Docker
-  cat /etc/os-release ; exit
-podman exec -it -u root web1 bash
+  cat /etc/os-release ; exit                # im Container: Betriebssystem anzeigen, dann zurück
+podman exec -it -u root web1 bash                              # Shell als root im Container (bleibt rootless: root im Container ≠ root auf dem Host)
 podman run -it --rm registry.access.redhat.com/ubi9/ubi bash   # Red Hats Universal Base Image
-  dnf -y install procps-ng && ps aux ; exit
-podman stop web1 ; podman rm web1
+  dnf -y install procps-ng && ps aux ; exit                    # im UBI-Container: Paket nachinstallieren und Prozesse zeigen, dann zurück
+podman stop web1 ; podman rm web1                              # stoppen und löschen
 ```
 
 ### Kurznamen und Registries
@@ -115,7 +115,7 @@ ls /etc/containers/registries.conf.d/       # Aliase für bekannte Kurznamen
 
 ```bash
 ps aux | grep -E 'dockerd|podman' | grep -v grep     # kein Daemon
-podman run -d --name web2 docker.io/library/nginx:1.27-alpine
+podman run -d --name web2 docker.io/library/nginx:1.27-alpine  # ein Container im Hintergrund, um den Elternprozess zu sehen
 ps -ef --forest | grep -B1 -A2 conmon                # conmon ist der Elternprozess
 ```
 
@@ -128,7 +128,7 @@ ps -ef --forest | grep -B1 -A2 conmon                # conmon ist der Elternproz
 ```bash
 podman ps                    # Container von schulung
 sudo podman ps               # Container von root – eine VÖLLIG getrennte Welt!
-podman images ; sudo podman images
+podman images ; sudo podman images              # Images des Benutzers und Images von root: zwei getrennte Listen
 ```
 
 > **Überblick-Falle Nr. 1 bei Podman:** Jeder Benutzer hat seine eigenen Container, Images, Volumes und Netze. „Mein Container ist weg“ heißt oft: mit bzw. ohne `sudo` gestartet. Deshalb zeigt `container-uebersicht.sh` beide Welten an.
@@ -137,11 +137,11 @@ podman images ; sudo podman images
 
 ```bash
 podman run --rm docker.io/library/alpine:3.20 id          # uid=0(root) – im Container
-podman run -d --name schlaf docker.io/library/alpine:3.20 sleep 600
+podman run -d --name schlaf docker.io/library/alpine:3.20 sleep 600  # Container, der 10 Minuten schläft
 ps -o user,pid,cmd -C sleep                               # auf dem Host: Benutzer schulung!
 grep schulung /etc/subuid /etc/subgid                     # zugewiesener UID-Bereich
-podman unshare cat /proc/self/uid_map
-podman rm -f schlaf
+podman unshare cat /proc/self/uid_map                     # Zuordnung UID im Container → UID auf dem Host
+podman rm -f schlaf                                       # entfernen
 ```
 
 Root im Container ist bei rootless **kein** root auf dem Host → Ausbruch aus dem Container ist deutlich weniger gefährlich.
@@ -149,7 +149,7 @@ Root im Container ist bei rootless **kein** root auf dem Host → Ausbruch aus d
 ### Grenzen von rootless
 
 ```bash
-podman run -d --name web80 -p 80:80 docker.io/library/nginx:1.27-alpine
+podman run -d --name web80 -p 80:80 docker.io/library/nginx:1.27-alpine  # Port unter 1024 als normaler Benutzer
 # Error: … cannot expose privileged port 80 …
 sysctl net.ipv4.ip_unprivileged_port_start          # 1024
 ```
@@ -158,12 +158,12 @@ Netzwerk-Vergleich:
 
 ```bash
 # rootless: pasta – der Container übernimmt die Adressen des Hosts, kein podman0-Bridge im Host
-podman run --rm docker.io/library/alpine:3.20 ip addr
-podman network ls
+podman run --rm docker.io/library/alpine:3.20 ip addr           # Schnittstellen im rootless-Container
+podman network ls                                               # Netze des Benutzers (podman = Standardnetz)
 
 # rootful: Bridge podman0 + NAT wie bei Docker
 sudo podman run --rm docker.io/library/alpine:3.20 ip addr      # 10.88.0.x
-sudo podman network ls ; sudo podman network inspect podman
+sudo podman network ls ; sudo podman network inspect podman         # Netze von root, Details zum Standardnetz (Subnetz 10.88.0.0/16)
 ip -br addr | grep podman0                                          # existiert nur, solange ein rootful Container läuft
 sudo nft list ruleset | grep -i -B2 -A5 netavark | head -40         # NAT-Regeln von netavark
 ```
@@ -188,28 +188,28 @@ sudo nft list ruleset | grep -i -B2 -A5 netavark | head -40         # NAT-Regeln
 Ein **Pod** ist wie an Tag 3: mehrere Container teilen sich einen Netz-Namespace. Podman startet dazu einen kleinen **Infra-Container**, der den Namespace hält.
 
 ```bash
-podman pod create --name webpod -p 8088:80
-podman run -d --pod webpod --name webpod-nginx docker.io/library/nginx:1.27-alpine
-podman run -d --pod webpod --name webpod-helfer docker.io/library/alpine:3.20 sleep infinity
-podman pod ps
+podman pod create --name webpod -p 8088:80          # Pod anlegen; Ports werden am POD veröffentlicht, nicht am Container
+podman run -d --pod webpod --name webpod-nginx docker.io/library/nginx:1.27-alpine  # --pod: Container in den Pod stecken
+podman run -d --pod webpod --name webpod-helfer docker.io/library/alpine:3.20 sleep infinity  # zweiter Container im selben Pod (teilt IP und localhost)
+podman pod ps                                       # Pods mit Anzahl der Container
 podman ps --pod                                     # Spalte POD NAME (plus "<id>-infra" = Infra-Container)
 podman exec -it webpod-helfer sh -c 'wget -qO- http://localhost | head -3'   # über localhost!
-curl localhost:8088
+curl localhost:8088                                                          # der Pod antwortet auf dem veröffentlichten Port
 ```
 
 Von Podman nach Kubernetes – und zurück:
 
 ```bash
-podman kube generate webpod > webpod.yaml
+podman kube generate webpod > webpod.yaml          # Pod als Kubernetes-YAML exportieren
 less webpod.yaml                                   # gültiges Kubernetes-Manifest (vgl. Tag 3)
 podman pod rm -f webpod                            # Warnung "StopSignal SIGTERM failed … SIGKILL" ist bei sleep-Containern normal
 podman kube play webpod.yaml                       # aus YAML wieder starten
-podman pod ps
-podman kube down webpod.yaml
+podman pod ps                                      # läuft wieder
+podman kube down webpod.yaml                                 # alles aus der YAML-Datei wieder entfernen
 
 podman kube play ~/material/k8s/02-pod-zwei-container.yaml   # Manifest von Tag 3 direkt in Podman
-podman ps --pod
-podman kube down ~/material/k8s/02-pod-zwei-container.yaml
+podman ps --pod                                              # Container mit zugehörigem Pod
+podman kube down ~/material/k8s/02-pod-zwei-container.yaml   # Pod aus dem Manifest von Tag 3 entfernen
 ```
 
 > Damit ist der Kreis zu Tag 3 geschlossen: Dasselbe YAML läuft in Kubernetes und in Podman.
@@ -221,18 +221,18 @@ podman kube down ~/material/k8s/02-pod-zwei-container.yaml
 > **Erfolg erkennst du an:** Erst 403, nach `:Z` die eigene Seite; `ls -Z` zeigt den geänderten Kontext.
 
 ```bash
-mkdir -p ~/uebung/tag5/html && echo '<h1>Podman + SELinux</h1>' > ~/uebung/tag5/html/index.html
-podman run -d --name sel1 -p 8085:80 -v ~/uebung/tag5/html:/usr/share/nginx/html docker.io/library/nginx:1.27-alpine
+mkdir -p ~/uebung/tag5/html && echo '<h1>Podman + SELinux</h1>' > ~/uebung/tag5/html/index.html  # Ordner anlegen und eine Seite hineinschreiben
+podman run -d --name sel1 -p 8085:80 -v ~/uebung/tag5/html:/usr/share/nginx/html docker.io/library/nginx:1.27-alpine  # Bind-Mount OHNE :Z – unter Podman ist SELinux immer aktiv
 curl -s localhost:8085 | head -2           # 403 – SELinux (Podman setzt SELinux immer durch)
-sudo ausearch -m avc -ts recent | grep -m2 nginx
-podman rm -f sel1
-podman run -d --name sel1 -p 8085:80 -v ~/uebung/tag5/html:/usr/share/nginx/html:Z docker.io/library/nginx:1.27-alpine
-curl -s localhost:8085
-ls -Z ~/uebung/tag5/html
+sudo ausearch -m avc -ts recent | grep -m2 nginx  # SELinux-Verweigerungen der letzten Minuten, nur die ersten zwei mit nginx
+podman rm -f sel1                          # entfernen
+podman run -d --name sel1 -p 8085:80 -v ~/uebung/tag5/html:/usr/share/nginx/html:Z docker.io/library/nginx:1.27-alpine  # jetzt mit :Z (Label für diesen Container)
+curl -s localhost:8085                                       # klappt
+ls -Z ~/uebung/tag5/html                                     # Label des Ordners: container_file_t
 
 podman volume create daten ; podman volume inspect daten     # rootless: ~/.local/share/containers/storage/volumes
 podman volume export daten > daten.tar                       # Sicherung eines Volumes (wichtig für Tag 7)
-podman rm -f sel1
+podman rm -f sel1                                            # aufräumen
 ```
 
 ## Hands-on 6 – Compose mit Podman
@@ -243,24 +243,24 @@ podman rm -f sel1
 
 ```bash
 # RHEL 9:
-sudo subscription-manager repos --enable codeready-builder-for-rhel-9-$(arch)-rpms
-sudo dnf -y install https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm
+sudo subscription-manager repos --enable codeready-builder-for-rhel-9-$(arch)-rpms  # RHEL: zusätzliche Paketquelle CodeReady Builder (EPEL braucht sie)
+sudo dnf -y install https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm  # EPEL-Paketquelle einrichten (Extra Packages for Enterprise Linux)
 # Rocky Linux 9 / AlmaLinux 9 stattdessen:
 #   sudo dnf -y install epel-release && sudo crb enable
-sudo dnf -y install podman-compose
+sudo dnf -y install podman-compose              # podman-compose aus EPEL
 podman compose version          # "podman compose" ruft den installierten Provider auf
 ```
 
 Die Compose-Demo von Tag 2 unverändert mit Podman:
 
 ```bash
-cp -r ~/material/compose-demo ~/uebung/tag5/ && cd ~/uebung/tag5/compose-demo
-podman compose up -d
-podman compose ps
-podman ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}\t{{.Labels}}'
-podman compose exec werkzeug sh -c 'apk add -q redis && redis-cli -h cache ping'
-podman compose logs web
-podman compose down
+cp -r ~/material/compose-demo ~/uebung/tag5/ && cd ~/uebung/tag5/compose-demo  # Compose-Demo von Tag 2 kopieren und hineinwechseln
+podman compose up -d                            # dieselbe compose.yaml wie an Tag 2, jetzt mit Podman
+podman compose ps                               # Zustand der Dienste
+podman ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}\t{{.Labels}}'  # mit Labels: auch hier setzt Compose das Projekt-Label
+podman compose exec werkzeug sh -c 'apk add -q redis && redis-cli -h cache ping'  # im Werkzeug-Container redis-cli installieren und den Dienst cache anpingen
+podman compose logs web                         # Logs des Dienstes web
+podman compose down                             # alles wieder abbauen
 ```
 
 Unterschiede beobachten: Containernamen (`demo_web_1` vs. `demo-web-1` je nach Provider), Netzname, Labels (`io.podman.compose.project`).
@@ -278,17 +278,17 @@ Unterschiede beobachten: Containernamen (`demo_web_1` vs. `demo-web-1` je nach P
 Statt eines Daemons übernimmt **systemd** das Starten und Überwachen. Man beschreibt einen Container in einer `.container`-Datei, systemd erzeugt daraus einen Dienst.
 
 ```bash
-mkdir -p ~/.config/containers/systemd
-cp ~/material/podman/kursweb.container ~/.config/containers/systemd/
-cat ~/.config/containers/systemd/kursweb.container
-systemctl --user daemon-reload
-systemctl --user start kursweb
-systemctl --user status kursweb
+mkdir -p ~/.config/containers/systemd       # Ordner für Quadlet-Dateien des Benutzers
+cp ~/material/podman/kursweb.container ~/.config/containers/systemd/  # Quadlet-Datei hineinkopieren
+cat ~/.config/containers/systemd/kursweb.container  # lesen: [Container] beschreibt den Container, [Install] den Autostart
+systemctl --user daemon-reload              # systemd erzeugt aus der Quadlet-Datei einen Dienst
+systemctl --user start kursweb              # Dienst starten → Podman startet den Container
+systemctl --user status kursweb             # Zustand des Dienstes
 podman ps                                   # Container "kursweb" läuft
-curl localhost:8086
-journalctl --user -u kursweb -n 20
+curl localhost:8086                         # Seite antwortet
+journalctl --user -u kursweb -n 20          # letzte 20 Logzeilen des Dienstes
 loginctl enable-linger schulung             # Benutzerdienste laufen auch ohne Anmeldung / nach Reboot
-sudo reboot
+sudo reboot                                 # Neustart: kommt kursweb von selbst wieder?
 # nach dem Neustart:
 podman ps                                   # kursweb läuft wieder
 ```
@@ -318,9 +318,9 @@ Bonus: `podman auto-update --dry-run` zeigt, ob es neuere Images gibt (wegen `Au
 ### Cockpit – grafischer Überblick
 
 ```bash
-sudo dnf -y install cockpit cockpit-podman
-sudo systemctl enable --now cockpit.socket
-sudo firewall-cmd --permanent --add-service=cockpit && sudo firewall-cmd --reload
+sudo dnf -y install cockpit cockpit-podman      # Weboberfläche Cockpit plus Erweiterung für Podman
+sudo systemctl enable --now cockpit.socket      # Cockpit startet beim ersten Zugriff auf Port 9090
+sudo firewall-cmd --permanent --add-service=cockpit && sudo firewall-cmd --reload  # Port 9090 in der Firewall dauerhaft freigeben und übernehmen
 ```
 
 Browser am Arbeitsplatz: **https://192.168.56.20:9090** (Zertifikatswarnung bestätigen), anmelden als `schulung`. Menüpunkt **Podman containers**: Container, Pods, Images, Logs, **Konsole im Container**, CPU/RAM – getrennt nach Benutzer- und System-Containern (rootless/rootful).
