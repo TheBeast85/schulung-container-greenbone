@@ -33,16 +33,17 @@ Dazu kann er sicher mit Containern umgehen: Container starten/stoppen, **eine Sh
 |---|---|---|
 | 0 | [00-laborumgebung.md](00-laborumgebung.md) | Vorbereitung durch den Trainer: VMs, Netzwerk, Subscriptions |
 | 1 | [tag-1-linux-grundlagen.md](tag-1-linux-grundlagen.md) | RHEL 9 installieren, SSH, Shell, Dateien, Rechte, Pakete, Dienste, Netzwerk, Firewall, SELinux |
-| 2 | [tag-2-docker-grundlagen.md](tag-2-docker-grundlagen.md) | Container-Konzept, Docker installieren, Images, Container, **bash im Container**, Volumes, Dockerfile, Compose, **Überblick behalten** |
+| 2 | [tag-2-docker-grundlagen.md](tag-2-docker-grundlagen.md) | Container-Konzept, Docker installieren, Images, Container, **bash im Container**, Volumes, Dockerfile, Compose, **Skalieren**, **Überblick behalten** |
 | 3 | [tag-3-kubernetes.md](tag-3-kubernetes.md) | Kubernetes-Konzepte, k3s, Pods/Deployments/Services, `kubectl exec`, Skalieren, Self-Healing, Namespaces |
 | 4 | [tag-4-greenbone-docker-netzwerk.md](tag-4-greenbone-docker-netzwerk.md) | **Docker-Netzwerk, NAT, Port-Publishing, Firewall**, isoliert testen, Route statt NAT, Ziel-Container bauen, Greenbone-Stack unter Docker |
 | 5 | [tag-5-podman.md](tag-5-podman.md) | Podman installieren, rootless vs. rootful, Pods, `podman kube`, Quadlet, Cockpit |
 | 6 | [tag-6-greenbone-podman.md](tag-6-greenbone-podman.md) | **Ansible** (Playbook von VM1 aus), Greenbone CE auf Podman **rootless** (ohne sudo), Feed, Zugriff per SSH-Tunnel, Autostart als Benutzerdienst |
-| 7 | [tag-7-scan-und-abschluss.md](tag-7-scan-und-abschluss.md) | Ziel/Aufgabe anlegen, Scan, Bericht, Befund nachweisen, Patch, Re-Scan, Betrieb, Prüfung |
+| 7 | [tag-7-scan-und-abschluss.md](tag-7-scan-und-abschluss.md) | Ziel/Aufgabe anlegen, Scan, Bericht, Befund nachweisen, Patch, Re-Scan, Betrieb, **Greenbone skalieren (zweiter OpenVAS-Scanner, zweite Instanz)**, Prüfung |
 
 Begleitmaterial:
 
-- [cheatsheet.md](cheatsheet.md) – Docker ↔ Podman ↔ kubectl, Linux-Grundbefehle, „Überblick behalten“
+- [cheatsheet.md](cheatsheet.md) – Docker ↔ Podman ↔ kubectl, Linux-Grundbefehle, Skalieren, „Überblick behalten“, Tastenkürzel
+- `handout/spickzettel.pdf` – **zum Ausdrucken für die TN**: zwei A4-Seiten mit Tastenkürzeln (deutsche Tastatur: Sonderzeichen, Kopieren/Einfügen je Terminal, bash, Tabs, tmux, Container-Shells) und den wichtigsten Befehlen (Quelle: `handout/spickzettel.html`)
 - [eselsbruecken.md](eselsbruecken.md) – Merksprüche zu den wichtigsten Befehlen, nach Tagen geordnet
 - [loesungen.md](loesungen.md) – Lösungen zu Kontrollfragen und Übungen (nur für den Trainer)
 - [material/](material/) – Dockerfiles, Compose-Dateien, Kubernetes-Manifeste, Hilfsskripte
@@ -85,6 +86,7 @@ Der TN kann nach der Schulung …
 - Container starten, stoppen, löschen, neu erzeugen; Logs lesen; **eine Shell im laufenden Container öffnen** und weiß, was zu tun ist, wenn es kein `bash` gibt
 - eigene Images mit einem Dockerfile bauen, Daten in Volumes persistieren
 - Multi-Container-Anwendungen mit Compose betreiben
+- einen Dienst **skalieren** (`--scale`, `replicas`), die Last verteilen und begründen, warum zustandsbehaftete Dienste wie Datenbank oder Scanner eigene Daten je Instanz brauchen
 - **den Überblick behalten**: Namenskonventionen, Labels, Compose-Projekte, `ps --format`, Filter, `stats`, `system df`, Cockpit
 - Netzwerkmodi (bridge, host, none, eigene Netze) und **NAT (MASQUERADE/DNAT) bei veröffentlichten Ports** erklären und mit `nft`/`iptables` nachweisen
 - einen Dienst in einem isolierten Container-Netz prüfen und ein Container-Netz per **Route** vom Arbeitsplatz erreichen (routed-Modus statt NAT)
@@ -103,6 +105,7 @@ Der TN kann nach der Schulung …
 **Greenbone**
 - den Greenbone-Community-Stack aufsetzen, den Feed-Status prüfen, Admin-Passwort setzen
 - Ziel, Portliste und Aufgabe anlegen, Scan starten und überwachen, Bericht interpretieren (Severity, QoD, CVE), Behebung per Re-Scan nachweisen
+- **mehrere OpenVAS-Scanner** an einem gvmd betreiben (eigener redis und Socket je Scanner, per Playbook-Variable) und eine zweite, getrennte Greenbone-Instanz über den Projektnamen planen
 
 ## 6. Wichtige Sicherheitsregeln (am Tag 1 besprechen!)
 
@@ -115,6 +118,7 @@ Der TN kann nach der Schulung …
 
 - **Jeder Tag beginnt mit 15 min Wiederholung** (der TN erklärt dem Trainer den Vortag – nicht umgekehrt) und endet mit Kontrollfragen + Tageslog.
 - **Tageslog:** Der TN führt eine Datei `~/tageslog.md`, in der er jeden neuen Befehl mit einem Satz in eigenen Worten notiert. Das ist am Ende sein persönliches Nachschlagewerk.
+- **Jeder Befehl in den Unterlagen hat einen Kommentar** (`# …`), der sagt, was er tut; eigene Zeilen `#   …` zeigen die erwartete Ausgabe. Die Lesehilfe dazu steht in Tag 1, Hands-on 3, und auf dem Spickzettel.
 - **Vor jedem Hands-on steht ein Kasten „Wozu? / Was passiert? / Erfolg erkennst du an“.** Ihn zuerst gemeinsam lesen: Der TN soll wissen, wofür er gleich tippt und woran er merkt, dass es geklappt hat. Am Ende des Hands-on die Erfolgszeile vom TN selbst prüfen lassen.
 - „Erst kaputt machen, dann reparieren“: Viele Übungen enthalten absichtlich Fehler (falscher Port, fehlendes Netz, SELinux-Label). Fehlermeldungen lesen ist ein Lernziel.
 - **Lange Wartezeiten einplanen:** Der Greenbone-Feed lädt beim ersten Start 20 Minuten bis mehrere Stunden (je nach Leitung/CPU). Deshalb wird der Stack an Tag 4 und Tag 6 **morgens** gestartet; die Wartezeit wird mit Theorie und Übungen gefüllt.

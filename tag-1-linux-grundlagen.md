@@ -58,15 +58,15 @@ An der VM-Konsole anmelden als `schulung`:
 
 ```bash
 sudo subscription-manager register --username <RH-Benutzer>   # fragt nach dem Passwort
-sudo subscription-manager status
-sudo dnf -y update
-sudo reboot
+sudo subscription-manager status                              # ist das System bei Red Hat registriert? (nur RHEL)
+sudo dnf -y update                                            # alle Pakete auf den neuesten Stand bringen (-y: ohne Rückfrage)
+sudo reboot                                                   # neu starten, damit ein neuer Kernel aktiv wird
 ```
 
 Vom **Arbeitsplatz** (Windows: PowerShell/Windows Terminal):
 
 ```powershell
-ssh schulung@192.168.56.10
+ssh schulung@192.168.56.10                      # Anmeldung als schulung auf VM1 (fragt beim ersten Mal nach dem Fingerabdruck)
 ```
 
 Beim ersten Mal erscheint der **Host-Key-Fingerprint** → erklären, was das ist (Schutz vor Man-in-the-Middle), mit `yes` bestätigen.
@@ -75,7 +75,7 @@ Beim ersten Mal erscheint der **Host-Key-Fingerprint** → erklären, was das is
 
 ```powershell
 ssh-keygen -t ed25519            # auf dem Arbeitsplatz, Enter für Standardpfad
-type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh schulung@192.168.56.10 "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
+type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh schulung@192.168.56.10 "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"  # öffentlichen Schlüssel an VM1 anhängen (Windows-Ersatz für ssh-copy-id)
 ```
 
 > **Und Post-Quanten-Sicherheit?** Einen post-quantensicheren **Schlüsseltyp** gibt es in OpenSSH (Stand Dez. 2026) nicht. `ssh -Q key` listet nur ed25519, ECDSA und RSA, deshalb bleibt `ed25519` die richtige Wahl. Bei SSH sitzt der Quantenschutz an anderer Stelle, im **Schlüsselaustausch** (Key Exchange). Dort wird der Sitzungsschlüssel ausgehandelt, der den gesamten Verkehr verschlüsselt. Ist der Austausch nur klassisch, könnte jemand die Sitzung heute mitschneiden und später mit einem Quantencomputer entschlüsseln („harvest now, decrypt later“). Der hybride Austausch **`mlkem768x25519-sha256`** (ML-KEM nach FIPS 203 plus X25519) verhindert das. Der `ed25519`-Schlüssel dient nur der Anmeldung im Moment des Verbindungsaufbaus; ein künftiger Quantencomputer kann eine vergangene Anmeldung nicht nachträglich fälschen.
@@ -85,7 +85,7 @@ type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh schulung@192.168.56.10 "mkdir -p
 > ```bash
 > ssh -Q kex | grep mlkem                              # mlkem768x25519-sha256 – wird unterstützt
 > sudo update-crypto-policies --set DEFAULT:PQ         # Richtlinie DEFAULT plus Post-Quanten-Verfahren
-> sudo systemctl restart sshd
+> sudo systemctl restart sshd                          # sshd neu starten, damit er die neue Richtlinie liest
 > update-crypto-policies --show                        # DEFAULT:PQ
 > ```
 >
@@ -93,7 +93,7 @@ type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh schulung@192.168.56.10 "mkdir -p
 >
 > ```powershell
 > ssh -V                                               # OpenSSH ab 9.9 kann mlkem768x25519
-> ssh -v schulung@192.168.56.10 exit 2>&1 | findstr "kex: algorithm"
+> ssh -v schulung@192.168.56.10 exit 2>&1 | findstr "kex: algorithm"  # -v: Verbindung ausführlich protokollieren, findstr filtert das Schlüsselaustausch-Verfahren heraus
 > #   debug1: kex: algorithm: mlkem768x25519-sha256    ← quantensicherer Schlüsselaustausch
 > #   debug1: kex: algorithm: curve25519-sha256        ← klassisch: Client zu alt oder Richtlinie nicht aktiv
 > ```
@@ -126,6 +126,24 @@ type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh schulung@192.168.56.10 "mkdir -p
 - Absolute (`/etc/hosts`) vs. relative Pfade (`../datei`), `.` = hier, `..` = eine Ebene höher, `~` = Home
 - **Tab-Vervollständigung** und **Pfeil hoch** (History), `Strg+R` (History durchsuchen), `Strg+C` (abbrechen), `Strg+L` (Bildschirm leeren)
 
+**So liest du die Befehle in diesen Unterlagen** (gilt für alle Tage, steht auch im Spickzettel):
+
+| Zeichen | Bedeutung | Beispiel |
+|---|---|---|
+| `# …` | Kommentar: erklärt den Befehl, die Shell ignoriert alles ab `#` | `df -h   # freier Platz` |
+| `#   …` in einer eigenen Zeile | so sieht die **Ausgabe** aus, nicht abtippen | `#   active (running)` |
+| `<…>` | Platzhalter, durch den eigenen Wert ersetzen (ohne `< >`) | `docker logs <container>` |
+| `\` am Zeilenende | der Befehl geht in der nächsten Zeile weiter | lange `docker run`-Befehle |
+| `\|` (Pipe) | Ausgabe des linken Befehls wird Eingabe des rechten | `ps aux \| grep sshd` |
+| `>` / `>>` | Ausgabe in Datei schreiben (überschreiben / anhängen) | `echo hallo > datei` |
+| `2>/dev/null` | Fehlermeldungen wegwerfen | `ls /gibtsnicht 2>/dev/null` |
+| `;` | Befehle nacheinander, egal ob erfolgreich | `docker stop x ; docker rm x` |
+| `&&` / `\|\|` | nächster Befehl nur bei Erfolg / nur bei Fehler | `mkdir a && cd a` |
+| `$(…)` | Ausgabe eines Befehls an dieser Stelle einsetzen | `docker exec $(docker ps -q) …` |
+| `$NAME` | Inhalt einer Variable | `echo $HOME` |
+| eingerückte Zeilen nach `exec -it … bash` | werden **im Container** getippt, `exit` führt zurück | Tag 2, Hands-on 3 |
+| `sudo` vorne | als root ausführen (fragt das eigene Passwort) | `sudo dnf install …` |
+
 ### Übung
 
 ```bash
@@ -133,10 +151,10 @@ pwd                      # wo bin ich?
 ls                       # was liegt hier?
 ls -la                   # alles, auch versteckte Dateien, mit Details
 cd /etc ; ls ; cd ~      # wechseln und zurück
-ls -l /etc/os-release
+ls -l /etc/os-release    # Rechte, Besitzer und Größe einer Datei anzeigen
 cat /etc/os-release      # Distribution und Version
 uname -r                 # Kernel-Version
-hostnamectl
+hostnamectl              # Rechnername, Betriebssystem, Kernel und Virtualisierung auf einen Blick
 man ls                   # Handbuch (q = beenden, /wort = suchen)
 ls --help | less         # Kurzhilfe seitenweise
 ```
@@ -150,12 +168,12 @@ ls --help | less         # Kurzhilfe seitenweise
 > **Erfolg erkennst du an:** Du kannst eine Datei mit vim ändern und speichern und eine Ausgabe mit `| grep` auf die interessante Zeile eingrenzen.
 
 ```bash
-mkdir -p ~/uebung/tag1 && cd ~/uebung/tag1
-touch leer.txt
+mkdir -p ~/uebung/tag1 && cd ~/uebung/tag1  # -p: auch fehlende Elternordner anlegen; && = nur bei Erfolg hineinwechseln
+touch leer.txt                            # leere Datei anlegen (bzw. Zeitstempel aktualisieren)
 echo "Hallo Container" > gruss.txt        # > überschreibt
 echo "Zweite Zeile"   >> gruss.txt        # >> hängt an
-cat gruss.txt
-cp gruss.txt kopie.txt ; mv kopie.txt umbenannt.txt ; rm umbenannt.txt
+cat gruss.txt                             # Inhalt ausgeben
+cp gruss.txt kopie.txt ; mv kopie.txt umbenannt.txt ; rm umbenannt.txt  # kopieren, umbenennen, löschen (ohne Papierkorb!); ; trennt Befehle
 nano notizen.txt                          # Strg+O speichern, Strg+X beenden
 ```
 
@@ -176,7 +194,7 @@ cat /etc/passwd | wc -l                   # wie viele Benutzer?
 grep schulung /etc/passwd                 # Zeile mit 'schulung'
 grep -i "error" /var/log/messages 2>/dev/null | tail -5   # Fehlerkanal unterdrücken
 ls -l /etc | sort -k5 -n | tail -3        # die drei größten Dateien in /etc
-find /etc -name "*.conf" | head
+find /etc -name "*.conf" | head           # alle .conf-Dateien unter /etc suchen, head zeigt nur die ersten 10
 sudo tail -f /var/log/messages            # live mitlesen, Strg+C beendet
 ```
 
@@ -209,13 +227,13 @@ r=4, w=2, x=1 → `chmod 750` = rwx r-x ---
 
 ```bash
 id                                         # meine UID, Gruppen
-sudo useradd -m testuser ; sudo passwd testuser
-sudo groupadd labor ; sudo usermod -aG labor schulung
+sudo useradd -m testuser ; sudo passwd testuser  # Benutzer mit Home-Verzeichnis (-m) anlegen, dann Passwort setzen
+sudo groupadd labor ; sudo usermod -aG labor schulung  # Gruppe anlegen; -aG = zusätzlich (append) in die Gruppe aufnehmen, ohne -a fliegt man aus allen anderen
 id schulung                                # neue Gruppe erst nach neuem Login aktiv!
-cd ~/uebung/tag1
+cd ~/uebung/tag1                           # zurück in den Übungsordner
 printf '#!/bin/bash\necho "Ich laufe als $(whoami)"\n' > skript.sh
 ./skript.sh                                # Permission denied – warum?
-chmod +x skript.sh ; ./skript.sh
+chmod +x skript.sh ; ./skript.sh           # Ausführrecht setzen und das Skript aus dem aktuellen Ordner (./) starten
 sudo ./skript.sh                           # läuft als root
 sudo -i ; whoami ; exit                    # root-Shell (sparsam verwenden!)
 ls -l /run/ | grep sock                    # Sockets – an Tag 2 wichtig: docker.sock
@@ -231,20 +249,20 @@ ls -l /run/ | grep sock                    # Sockets – an Tag 2 wichtig: docke
 
 ```bash
 dnf repolist                               # aktive Paketquellen
-dnf search tcpdump
-sudo dnf -y install tcpdump bind-utils nmap-ncat vim tree bash-completion git jq
+dnf search tcpdump                         # Paketquellen nach einem Paket durchsuchen
+sudo dnf -y install tcpdump bind-utils nmap-ncat vim tree bash-completion git jq  # Werkzeuge für die ganze Woche installieren
 rpm -qa | grep -i podman                   # installierte Pakete filtern
 dnf provides */ss                          # welches Paket liefert 'ss'?
 
-systemctl status sshd
-sudo systemctl restart sshd
-systemctl list-units --type=service --state=running
-systemctl is-enabled firewalld
-journalctl -u sshd --since "1 hour ago"
+systemctl status sshd                      # Zustand des SSH-Dienstes (läuft? seit wann? letzte Logzeilen)
+sudo systemctl restart sshd                # Dienst neu starten (braucht root)
+systemctl list-units --type=service --state=running  # alle laufenden Dienste auflisten
+systemctl is-enabled firewalld             # startet der Dienst beim Booten? (enabled/disabled)
+journalctl -u sshd --since "1 hour ago"    # Logs eines Dienstes (-u = Unit) der letzten Stunde
 journalctl -f                              # live, wie tail -f
 journalctl -p err -b                       # nur Fehler seit Boot
 
-ps aux | head ; ps aux | grep sshd
+ps aux | head ; ps aux | grep sshd         # alle Prozesse (erste 10 Zeilen), dann nur die mit "sshd"
 top                                        # q beendet; besser: sudo dnf install htop (EPEL)
 kill <PID>                                 # Prozess beenden
 ```
@@ -264,7 +282,7 @@ kill <PID>                                 # Prozess beenden
 ```bash
 ip -br addr                 # Kurzform aller Schnittstellen
 ip route                    # Routing-Tabelle – wo ist das Default-Gateway?
-nmcli connection show
+nmcli connection show       # Verbindungsprofile von NetworkManager
 cat /etc/resolv.conf        # DNS-Server
 ping -c 3 192.168.56.1      # Arbeitsplatz
 ping -c 3 redhat.com        # Internet über NAT-Karte
@@ -283,16 +301,16 @@ ss -tulpn                   # wer lauscht auf welchem Port? (t=TCP u=UDP l=liste
 ### firewalld
 
 ```bash
-sudo firewall-cmd --state
-sudo firewall-cmd --get-active-zones
-sudo firewall-cmd --list-all
-sudo dnf -y install httpd && sudo systemctl start httpd
+sudo firewall-cmd --state                             # läuft firewalld?
+sudo firewall-cmd --get-active-zones                  # welche Zone gilt für welche Schnittstelle?
+sudo firewall-cmd --list-all                          # alles, was in der aktiven Zone erlaubt ist (Dienste, Ports)
+sudo dnf -y install httpd && sudo systemctl start httpd  # Webserver installieren und starten (zum Testen der Firewall)
 # Vom Arbeitsplatz: Browser http://192.168.56.10  → geht NICHT. Warum?
 sudo firewall-cmd --add-service=http                  # nur bis Neustart/Reload
 sudo firewall-cmd --permanent --add-service=http      # dauerhaft
-sudo firewall-cmd --reload
+sudo firewall-cmd --reload                            # --permanent-Regeln in die laufende Firewall übernehmen
 sudo nft list ruleset | less                          # was firewalld daraus macht
-sudo systemctl disable --now httpd ; sudo firewall-cmd --permanent --remove-service=http ; sudo firewall-cmd --reload
+sudo systemctl disable --now httpd ; sudo firewall-cmd --permanent --remove-service=http ; sudo firewall-cmd --reload  # Aufräumen: Webserver aus, Freigabe dauerhaft entfernen, neu laden
 ```
 
 > **Vorschau Tag 4:** Ports, die Docker veröffentlicht (`-p 8080:80`), sind von außen erreichbar, **obwohl** firewalld sie nicht freigibt – Docker schreibt eigene NAT-Regeln vor die firewalld-Regeln. Das wird dort nachgewiesen.
@@ -305,7 +323,7 @@ sudo systemctl disable --now httpd ; sudo firewall-cmd --permanent --remove-serv
 ```bash
 getenforce                         # Enforcing (so soll es bleiben!)
 ls -Z ~/uebung/tag1/gruss.txt      # unconfined_u:object_r:user_home_t:s0
-ps -eZ | grep sshd
+ps -eZ | grep sshd                 # -Z: SELinux-Kontext der Prozesse anzeigen (sshd läuft als sshd_t)
 sudo ausearch -m avc -ts recent    # SELinux-Verweigerungen anzeigen
 ```
 

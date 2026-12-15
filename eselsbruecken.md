@@ -52,6 +52,8 @@ Befehle vergisst man, Bilder und Sprüche nicht. Die Sammlung ist nach Kurstagen
 | `:Z` und `:z` | **„Großes Z = ganz meins, kleines z = zusammen.“** `:Z` setzt ein privates SELinux-Label für **einen** Container, `:z` ein geteiltes für **mehrere**. |
 | `docker compose up -d` / `down` / `down -v` | **„up = hoch, down = runter, -v = vernichtet die Daten.“** `down -v` löscht auch die Volumes, bei Greenbone also Datenbank und Feed. |
 | `docker system prune` | **„prune = Rosen schneiden“**: Was tot ist, fliegt raus. Vorher mit `docker system df` nachsehen, was betroffen ist. |
+| `--scale app=3` | **„Viele Köche, eine Tür.“** Drei Instanzen ja, aber nur **einer** bekommt den Host-Port. Vor die Köche gehört ein Kellner (Verteiler), der die Bestellungen verteilt. |
+| zustandslos / zustandsbehaftet | **„Kopieren kann man Kassierer, nicht das Kassenbuch.“** Webserver lassen sich vervielfachen, Datenbank und redis nur mit eigenem Buch je Kopie. |
 
 ---
 
@@ -148,3 +150,5 @@ Befehle vergisst man, Bilder und Sprüche nicht. Die Sammlung ist nach Kurstagen
 | `gb run --rm --no-deps gvm-tools …` | **„--no-deps = fass die anderen nicht an.“** Sonst startet Compose abhängige Container neu. |
 | Feed-Timer | **„Feed um drei, Scan ab vier.“** Der Timer läuft um 03:00, Scan-Zeitpläne frühestens ab 04:00. |
 | `down -v` | **„Wer `-v` tippt, fängt von vorne an.“** Datenbank, Berichte und Feed sind weg. |
+| Zweiter Scanner | **„Ein Gehirn, mehrere Hände – jede Hand mit eigenem Notizblock.“** Ein gvmd, mehrere `ospd-openvas`, jeder mit eigenem redis und eigenem Socket. |
+| `-p greenbone-test` | **„Neuer Nachname, neuer Haushalt.“** Der Projektname ist das Präfix aller Volumes: anderer Name = eigene Datenbank, eigener Feed. Ohne `-p` landet man immer im alten Haushalt. |

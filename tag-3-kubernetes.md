@@ -91,17 +91,17 @@ Greenbone liefert für die Community Edition **offiziell** eine Compose-Datei, k
 
 ```bash
 # Firewall für k3s vorbereiten (Pod- und Service-Netz vertrauen, API-Port öffnen)
-sudo firewall-cmd --permanent --add-port=6443/tcp
+sudo firewall-cmd --permanent --add-port=6443/tcp             # API-Port von Kubernetes (kubectl spricht mit ihm)
 sudo firewall-cmd --permanent --add-port=30000-32767/tcp      # NodePorts für Zugriff vom Arbeitsplatz
 sudo firewall-cmd --permanent --zone=trusted --add-source=10.42.0.0/16   # Pods
 sudo firewall-cmd --permanent --zone=trusted --add-source=10.43.0.0/16   # Services
-sudo firewall-cmd --reload
+sudo firewall-cmd --reload                                               # dauerhafte Regeln aktivieren
 
 # Installation (installiert auch das Paket k3s-selinux)
-curl -sfL https://get.k3s.io | sh -s - --write-kubeconfig-mode 644
-sudo systemctl status k3s
+curl -sfL https://get.k3s.io | sh -s - --write-kubeconfig-mode 644  # Installationsskript holen und ausführen; kubeconfig für alle lesbar (nur Labor!)
+sudo systemctl status k3s            # k3s läuft als normaler systemd-Dienst
 kubectl get nodes -o wide            # STATUS Ready nach ca. 30–60 s
-kubectl version
+kubectl version                      # Version von kubectl und vom Cluster (API-Server)
 ```
 
 > `curl … | sh` führt ein Skript aus dem Internet aus. In Produktion: Skript vorher herunterladen und lesen. Gute Gelegenheit, das anzusprechen.
@@ -109,19 +109,19 @@ kubectl version
 Bash-Vervollständigung und Kurzform:
 
 ```bash
-echo 'source <(kubectl completion bash)' >> ~/.bashrc
-echo 'alias k=kubectl' >> ~/.bashrc
-echo 'complete -o default -F __start_kubectl k' >> ~/.bashrc
-source ~/.bashrc
+echo 'source <(kubectl completion bash)' >> ~/.bashrc  # Tab-Vervollständigung für kubectl bei jeder Anmeldung laden
+echo 'alias k=kubectl' >> ~/.bashrc             # Kurzform k statt kubectl
+echo 'complete -o default -F __start_kubectl k' >> ~/.bashrc  # Vervollständigung auch für die Kurzform k
+source ~/.bashrc                                # .bashrc sofort neu einlesen, ohne neu anzumelden
 ```
 
 Cluster erkunden:
 
 ```bash
-kubectl get namespaces
+kubectl get namespaces               # Namespaces = logische Bereiche im Cluster
 kubectl get pods -A                  # -A = alle Namespaces – die "Systemcontainer" von k3s
-kubectl get all -n kube-system
-kubectl describe node lab-docker | less
+kubectl get all -n kube-system       # alles im Namespace kube-system (DNS, Ingress, Metriken)
+kubectl describe node lab-docker | less  # Details zum Node: Kapazität, belegte Ressourcen, Pods
 kubectl api-resources | less         # welche Objekttypen gibt es?
 kubectl explain pod.spec.containers | less   # eingebaute Doku zu jedem YAML-Feld
 sudo k3s crictl ps                   # die Container darunter (containerd) – NICHT in "docker ps"!
@@ -139,14 +139,14 @@ docker ps                            # Docker sieht die k3s-Container nicht: and
 Imperativ (schnell, zum Ausprobieren):
 
 ```bash
-kubectl run testpod --image=docker.io/library/nginx:1.27
+kubectl run testpod --image=docker.io/library/nginx:1.27  # einzelnen Pod direkt starten (ohne YAML)
 kubectl get pods -o wide             # IP aus 10.42.0.0/16
 kubectl describe pod testpod         # Events unten lesen!
-kubectl logs testpod
+kubectl logs testpod                 # Ausgabe des Containers (wie docker logs)
 kubectl exec -it testpod -- bash     # "--" trennt kubectl-Optionen vom Befehl
-  curl -s localhost | head -3 ; exit
-kubectl exec testpod -- cat /etc/hostname
-kubectl delete pod testpod
+  curl -s localhost | head -3 ; exit  # im Pod: Startseite abrufen, dann Shell verlassen
+kubectl exec testpod -- cat /etc/hostname  # einzelner Befehl im Pod, ohne Shell
+kubectl delete pod testpod           # Pod löschen – er kommt NICHT wieder (kein Deployment dahinter)
 ```
 
 Deklarativ (so arbeitet man richtig): `material/k8s/01-pod.yaml`
@@ -166,20 +166,20 @@ spec:
 ```
 
 ```bash
-cd ~/material/k8s
-kubectl apply -f 01-pod.yaml
+cd ~/material/k8s                            # Ordner mit den Manifesten
+kubectl apply -f 01-pod.yaml                 # Objekt aus der YAML-Datei anlegen bzw. auf diesen Stand bringen
 kubectl get pod werkzeug -o yaml | less      # was Kubernetes daraus gemacht hat
-kubectl exec -it werkzeug -- sh
+kubectl exec -it werkzeug -- sh              # Shell im Pod (Alpine: sh statt bash)
 ```
 
 **Mehrere Container in einem Pod** (`02-pod-zwei-container.yaml`): Container teilen sich die IP und erreichen sich über `localhost`.
 
 ```bash
-kubectl apply -f 02-pod-zwei-container.yaml
+kubectl apply -f 02-pod-zwei-container.yaml   # Pod mit zwei Containern anlegen
 kubectl exec -it duo -c helfer -- sh          # -c wählt den Container im Pod
   wget -qO- http://localhost                  # erreicht nginx im ANDEREN Container
-  exit
-kubectl logs duo -c web
+  exit                                        # Shell verlassen
+kubectl logs duo -c web                       # -c: Logs genau eines Containers im Pod
 ```
 
 ## Hands-on 3 – Deployments, Skalieren, Self-Healing, Rolling Update
@@ -217,22 +217,35 @@ spec:
 ```
 
 ```bash
-kubectl apply -f 03-deployment.yaml
-kubectl get deploy,rs,pods -l app=web -o wide
+kubectl apply -f 03-deployment.yaml           # Deployment anlegen (erzeugt ReplicaSet und 3 Pods)
+kubectl get deploy,rs,pods -l app=web -o wide  # Deployment, ReplicaSet und Pods mit Label app=web, -o wide zeigt Node und IP
 
 # Self-Healing: zweites Terminal mit  kubectl get pods -l app=web -w
 kubectl delete pod <einer der web-Pods>       # sofort entsteht ein neuer
 
 # Skalieren
-kubectl scale deployment web --replicas=5
-kubectl get pods -l app=web
+kubectl scale deployment web --replicas=5     # Soll-Zustand auf 5 Pods ändern
+kubectl get pods -l app=web                   # -l: nur Pods mit diesem Label
 
 # Rolling Update auf neue Version
-kubectl set image deployment/web nginx=docker.io/library/nginx:1.27
-kubectl rollout status deployment/web
-kubectl rollout history deployment/web
+kubectl set image deployment/web nginx=docker.io/library/nginx:1.27  # neues Image setzen → Kubernetes tauscht die Pods nacheinander aus
+kubectl rollout status deployment/web         # wartet und zeigt den Fortschritt des Austauschs
+kubectl rollout history deployment/web        # bisherige Versionen (Revisionen) des Deployments
 kubectl rollout undo deployment/web           # zurück auf 1.26
 ```
+
+**Skalieren: Compose (Tag 2) und Kubernetes im Vergleich**
+
+| | Docker Compose | Kubernetes |
+|---|---|---|
+| Befehl | `docker compose up -d --scale app=3` | `kubectl scale deployment web --replicas=3` |
+| dauerhaft in der Datei | `deploy: replicas: 3` | `spec.replicas: 3` |
+| Instanz fällt aus | bleibt weg bis zum nächsten `up` | wird **sofort** ersetzt (ReplicaSet zählt ständig nach) |
+| Verteilung der Anfragen | Container-DNS liefert alle IPs, ein Verteiler (nginx) davor | **Service** mit einer festen IP verteilt selbst |
+| über mehrere Server | nein, alles auf **einem** Host | ja, Pods landen auf verschiedenen Nodes |
+| automatisch nach Last | nein | ja, mit `HorizontalPodAutoscaler` (`kubectl autoscale deployment web --min=2 --max=10 --cpu-percent=70`) |
+
+In beiden Welten gilt dieselbe Grenze: Nur **zustandslose** Dienste lassen sich ohne Umbau vervielfachen. Eine Datenbank mit `replicas: 3` ergibt drei getrennte Datenbanken, nicht eine schnellere.
 
 **Aufgabe 3.1:** Setze das Image auf eine nicht existierende Version (`nginx:9.99`). Was zeigt `kubectl get pods`? Finde mit `kubectl describe pod` die Ursache (`ErrImagePull` / `ImagePullBackOff`). Warum bleibt die Anwendung trotzdem erreichbar? Repariere es mit `rollout undo`.
 
@@ -245,22 +258,22 @@ kubectl rollout undo deployment/web           # zurück auf 1.26
 `material/k8s/04-service.yaml` – ClusterIP **und** NodePort:
 
 ```bash
-kubectl apply -f 04-service.yaml
-kubectl get svc,endpoints
-kubectl exec -it werkzeug -- sh
+kubectl apply -f 04-service.yaml           # Services anlegen (ClusterIP und NodePort)
+kubectl get svc,endpoints                  # Services und die Pod-IPs dahinter (Endpoints)
+kubectl exec -it werkzeug -- sh            # Shell im Werkzeug-Pod
   wget -qO- http://web-intern              # DNS-Name des Service
   nslookup web-intern.default.svc.cluster.local   # → 10.43.x.x (Service-IP, virtuell); voller Name = <service>.<namespace>.svc.cluster.local
-  for i in 1 2 3 4 5 6; do wget -qO- http://web-intern/hostname.txt 2>/dev/null; done
-  exit
+  for i in 1 2 3 4 5 6; do wget -qO- http://web-intern/hostname.txt 2>/dev/null; done  # sechsmal abrufen: verschiedene Pods antworten
+  exit                                       # Shell verlassen
 curl http://192.168.56.10:30080              # NodePort von außen bzw. vom Arbeitsplatz im Browser
 ```
 
 Damit jeder Pod seinen Namen ausgibt (Lastverteilung sichtbar machen):
 
 ```bash
-for p in $(kubectl get pods -l app=web -o name); do
-  kubectl exec $p -- sh -c 'hostname > /usr/share/nginx/html/hostname.txt'
-done
+for p in $(kubectl get pods -l app=web -o name); do  # für jeden web-Pod (Namen von kubectl) …
+  kubectl exec $p -- sh -c 'hostname > /usr/share/nginx/html/hostname.txt'  # … seinen Hostnamen in eine Datei der Webseite schreiben
+done                                            # Ende der Schleife
 ```
 
 **Netzwerk-Ebenen im Überblick** (wird an Tag 4 für Docker vertieft):
@@ -283,11 +296,11 @@ sudo nft list ruleset 2>/dev/null | grep -m3 30080   # auch Kubernetes arbeitet 
 > **Erfolg erkennst du an:** Der Pod zeigt den Wert aus der ConfigMap und das Passwort aus dem Secret, und du weißt, warum base64 keine Verschlüsselung ist.
 
 ```bash
-kubectl create namespace kurs
-kubectl apply -n kurs -f 05-configmap-secret.yaml
-kubectl get all -n kurs
-kubectl exec -n kurs -it konfig-demo -- sh -c 'echo $BEGRUESSUNG; cat /etc/geheim/passwort'
-kubectl get secret -n kurs lab-secret -o jsonpath='{.data.passwort}' | base64 -d ; echo
+kubectl create namespace kurs                   # eigenen Namespace anlegen
+kubectl apply -n kurs -f 05-configmap-secret.yaml  # -n: in diesen Namespace anwenden
+kubectl get all -n kurs                         # alles im Namespace kurs
+kubectl exec -n kurs -it konfig-demo -- sh -c 'echo $BEGRUESSUNG; cat /etc/geheim/passwort'  # Wert aus ConfigMap (Umgebungsvariable) und Secret (Datei) im Pod ausgeben
+kubectl get secret -n kurs lab-secret -o jsonpath='{.data.passwort}' | base64 -d ; echo  # Secret auslesen und base64 zurückwandeln; echo für den Zeilenumbruch
 ```
 
 > Secrets sind nur **base64-kodiert, nicht verschlüsselt** – Zugriff über RBAC schützen.
@@ -295,11 +308,11 @@ kubectl get secret -n kurs lab-secret -o jsonpath='{.data.passwort}' | base64 -d
 Den Überblick behalten in Kubernetes:
 
 ```bash
-kubectl get pods -A -o wide
+kubectl get pods -A -o wide                                  # alle Pods aller Namespaces mit Node und IP
 kubectl get pods -A --field-selector=status.phase!=Running   # Problemkinder
-kubectl get events -A --sort-by=.lastTimestamp | tail -20
+kubectl get events -A --sort-by=.lastTimestamp | tail -20  # letzte 20 Ereignisse im Cluster, nach Zeit sortiert
 kubectl top pods -A                         # k3s bringt metrics-server mit
-kubectl get pods -l app=web --show-labels
+kubectl get pods -l app=web --show-labels                    # Labels der Pods anzeigen (darauf filtern -l und Services)
 kubectl config set-context --current --namespace=kurs        # Standard-Namespace setzen
 ```
 
@@ -312,8 +325,8 @@ kubectl config set-context --current --namespace=kurs        # Standard-Namespac
 > **Erfolg erkennst du an:** Alle drei Pods laufen, und du kannst für jeden die Ursache in einem Satz nennen.
 
 ```bash
-kubectl apply -f 06-kaputt.yaml
-kubectl get pods -n parcours
+kubectl apply -f 06-kaputt.yaml                 # drei absichtlich kaputte Pods anlegen
+kubectl get pods -n parcours                    # Zustand ansehen: STATUS und RESTARTS lesen
 ```
 
 Drei Pods sind kaputt. Für jeden: Ursache finden (`describe`, `logs`, `logs --previous`, `get events`), Datei korrigieren, erneut `apply`. Erwartete Ursachen: falscher Image-Name, Container beendet sich sofort (CrashLoopBackOff), zu wenig Speicher (OOMKilled). Lösungen in `loesungen.md`.
@@ -327,10 +340,10 @@ Drei Pods sind kaputt. Für jeden: Ursache finden (`describe`, `logs`, `logs --p
 k3s und Docker schreiben beide NAT-Regeln und kosten RAM. Für Tag 4 (Greenbone braucht viel RAM) wird k3s entfernt:
 
 ```bash
-/usr/local/bin/k3s-uninstall.sh
-sudo firewall-cmd --permanent --remove-port=6443/tcp --remove-port=30000-32767/tcp
-sudo firewall-cmd --permanent --zone=trusted --remove-source=10.42.0.0/16 --remove-source=10.43.0.0/16
-sudo firewall-cmd --reload
+/usr/local/bin/k3s-uninstall.sh        # k3s samt Pods und Daten entfernen (Skript vom Installer)
+sudo firewall-cmd --permanent --remove-port=6443/tcp --remove-port=30000-32767/tcp  # Firewall-Freigaben von k3s wieder entfernen …
+sudo firewall-cmd --permanent --zone=trusted --remove-source=10.42.0.0/16 --remove-source=10.43.0.0/16  # … und die vertrauten Netze
+sudo firewall-cmd --reload             # übernehmen
 sudo systemctl restart docker          # Docker legt seine Regeln neu an
 docker run --rm hello-world            # Docker funktioniert noch
 ```

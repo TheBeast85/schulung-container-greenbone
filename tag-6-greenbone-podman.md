@@ -152,7 +152,7 @@ Abgrenzung: **Compose** beschreibt den Soll-Zustand der **Container** (welche Im
 | **Modul** | das Werkzeug, das ein Task benutzt | `dnf`, `copy`, `template`, `systemd`, `get_url`, `lineinfile`, `command` |
 | **Variable** | ein benannter Wert, an **einer** Stelle geändert | `gb_tls_groups: X25519MLKEM768`, `gb_project`, `gb_autostart` = die **Eigenschaften des Stacks** |
 | **Template** | Datei mit Platzhaltern (Jinja2, `{{ … }}`), Ansible füllt sie aus | `templates/compose.tls-pq.yaml.j2` → `~/greenbone/compose.tls-pq.yaml` |
-| **Handler** | Task, der nur läuft, wenn ein anderer etwas **geändert** hat | „Stack aktualisieren“ (`podman compose up -d`) nach geänderter TLS-Datei |
+| **Handler** | Task, der nur läuft, wenn ein anderer etwas **geändert** hat | „Stack aktualisieren“ (`podman compose up -d --remove-orphans`) nach geänderter TLS-Datei |
 | **Fakten** | Was Ansible zu Beginn über die Maschine herausfindet | Home-Verzeichnis, UID, CPU, RAM: `ansible lab-podman -m setup` |
 | **Tags** | Teile eines Playbooks gezielt ausführen | `--tags admin`, `--tags benutzer` |
 
@@ -196,8 +196,8 @@ ssh-copy-id schulung@192.168.56.20                 # einmal das Passwort von sch
 ssh schulung@192.168.56.20 hostname                # lab-podman, ohne Passwortabfrage
 
 # Ist das Material aktuell? (Tag 2 per scp kopiert – bei Bedarf erneut vom Arbeitsplatz kopieren)
-cd ~/material/ansible && ls -R
-cat inventory.ini ansible.cfg
+cd ~/material/ansible && ls -R                     # in den Ansible-Ordner wechseln und alle Dateien darin auflisten (-R: mit Unterordnern)
+cat inventory.ini ansible.cfg                      # Inventar (WER wird verwaltet) und Einstellungen lesen
 ```
 
 Erste Kontakte über das Inventar, noch ohne Playbook (**Ad-hoc-Befehle**):
@@ -215,8 +215,8 @@ ansible-inventory --graph                          # @greenbone: lab-podman
 ### 1b – Das Playbook lesen: Welcher Handgriff ist welcher Task?
 
 ```bash
-less ~/material/ansible/greenbone-podman.yml
-less ~/material/ansible/templates/compose.tls-pq.yaml.j2
+less ~/material/ansible/greenbone-podman.yml    # das Playbook lesen (q beendet less, / sucht)
+less ~/material/ansible/templates/compose.tls-pq.yaml.j2  # die Vorlage für die TLS-Ergänzung lesen ({{ … }} = Variablen)
 ```
 
 Gemeinsam durchgehen und zuordnen (die Handbefehle stehen weiter unten unter „Zum Nachschlagen“):
@@ -242,6 +242,7 @@ gb_project: greenbone-community-edition        # Präfix aller Container und Vol
 gb_tls_protocols: "TLSv1.3"                    # → ssl_protocols in compose.tls-pq.yaml
 gb_tls_groups: "X25519MLKEM768"                # → ssl_ecdh_curve in compose.tls-pq.yaml
 gb_autostart: true                             # → systemctl --user enable greenbone-compose
+gb_scanner2: false                             # → zweiter OpenVAS-Scanner (Tag 7, Hands-on 6)
 ```
 
 Geändert wird **dort** (oder für einen Lauf mit `-e name=wert`), nicht in den Dateien auf VM2. Die erzeugten Dateien tragen deshalb oben den Hinweis `Ansible managed`.
@@ -251,8 +252,8 @@ Geändert wird **dort** (oder für einen Lauf mit `-e name=wert`), nicht in den 
 ### 1c – Probelauf und Admin-Teil
 
 ```bash
-cd ~/material/ansible
-ansible-playbook greenbone-podman.yml --syntax-check
+cd ~/material/ansible                                                  # alle ansible-Befehle in diesem Ordner, sonst fehlen Inventar und ansible.cfg
+ansible-playbook greenbone-podman.yml --syntax-check                   # nur prüfen, ob das YAML gültig ist – führt nichts aus
 ansible-playbook greenbone-podman.yml -K --tags admin --check --diff   # Probelauf: was WÜRDE sich ändern?
 ansible-playbook greenbone-podman.yml -K --tags admin                  # jetzt wirklich (fragt das sudo-Passwort von schulung auf VM2)
 ```
@@ -286,27 +287,27 @@ Das Playbook tut genau das, was hier steht. Diese Befehle helfen beim Verstehen 
 
 ```bash
 # 1. Compose-Plugin aus der Docker-Paketquelle (KEINE Docker-Engine!)
-sudo dnf -y install dnf-plugins-core
-sudo dnf config-manager --add-repo https://download.docker.com/linux/rhel/docker-ce.repo
-sudo dnf -y install docker-compose-plugin
-rpm -q docker-ce || echo "gut so: keine Docker-Engine installiert"
+sudo dnf -y install dnf-plugins-core                # bringt "dnf config-manager" mit
+sudo dnf config-manager --add-repo https://download.docker.com/linux/rhel/docker-ce.repo  # Docker-Paketquelle eintragen (nur für das Compose-Plugin)
+sudo dnf -y install docker-compose-plugin           # nur das Compose-Plugin, keine Docker-Engine
+rpm -q docker-ce || echo "gut so: keine Docker-Engine installiert"  # -q: ist das Paket installiert? Hier soll es fehlen
 
 # 2. Benutzerdienste laufen auch ohne Anmeldung und nach dem Booten ("linger")
-sudo loginctl enable-linger schulung
+sudo loginctl enable-linger schulung                # Benutzerdienste von schulung laufen ab dem Booten, auch ohne Anmeldung
 loginctl show-user schulung -p Linger               # Linger=yes
 
 # 3. Benutzer dürfen Ports ab 443 öffnen (nginx im Greenbone-Stack lauscht auf 443)
-echo 'net.ipv4.ip_unprivileged_port_start=443' | sudo tee /etc/sysctl.d/90-greenbone-rootless.conf
-sudo sysctl --system >/dev/null
+echo 'net.ipv4.ip_unprivileged_port_start=443' | sudo tee /etc/sysctl.d/90-greenbone-rootless.conf  # Grenze für "privilegierte" Ports dauerhaft auf 443 senken
+sudo sysctl --system >/dev/null                     # alle sysctl-Dateien sofort einlesen (Ausgabe verwerfen)
 sysctl net.ipv4.ip_unprivileged_port_start          # 443
 
 # 4. Platz im Home-Verzeichnis? (mind. 60 GB frei, Images + Feed landen dort)
-df -h /home
+df -h /home                                         # freier Platz auf /home (dort landen rootless Images und Volumes)
 grep schulung /etc/subuid /etc/subgid               # UID-Bereich für den Benutzer vorhanden
 
 # 5. Kryptorichtlinie mit Post-Quanten-Verfahren (siehe Theorie). Ohne sie können curl und
 #    openssl auf der VM die streng eingestellte Greenbone-Oberfläche nicht mehr erreichen.
-sudo update-crypto-policies --set DEFAULT:PQ
+sudo update-crypto-policies --set DEFAULT:PQ       # systemweite Kryptorichtlinie umstellen (wirkt auf neu gestartete Programme)
 update-crypto-policies --show                      # DEFAULT:PQ
 sudo systemctl restart sshd                        # SSH bietet jetzt mlkem768x25519-sha256 an (Tag 1)
 ```
@@ -317,40 +318,40 @@ sudo systemctl restart sshd                        # SSH bietet jetzt mlkem768x2
 
 ```bash
 # 6. Podman-API-Socket des Benutzers aktivieren
-systemctl --user enable --now podman.socket
+systemctl --user enable --now podman.socket          # Podman-API-Socket des Benutzers starten und beim Anmelden/Booten aktivieren
 ls -l $XDG_RUNTIME_DIR/podman/podman.sock            # /run/user/1000/podman/podman.sock
 curl -s --unix-socket $XDG_RUNTIME_DIR/podman/podman.sock http://d/_ping ; echo     # OK
-podman info --format '{{.Host.Security.Rootless}} {{.Host.RootlessNetworkCmd}} {{.Store.GraphRoot}}'
+podman info --format '{{.Host.Security.Rootless}} {{.Host.RootlessNetworkCmd}} {{.Store.GraphRoot}}'  # rootless? welches Netzwerkprogramm? wo liegen Images und Volumes?
 #   true pasta /home/schulung/.local/share/containers/storage
 
 # 7. Welcher Provider wird verwendet?
-podman compose version
+podman compose version                                                              # welcher Provider steckt hinter "podman compose"?
 #   >>>> Executing external compose provider "/usr/libexec/docker/cli-plugins/docker-compose" <<<<
 #   Docker Compose version v5.x
 
 # 8. Ressourcen prüfen (mind. 4 CPU / 8 GB)
-nproc ; free -h
+nproc ; free -h                                 # Anzahl CPU-Kerne; RAM in lesbaren Einheiten
 
 # 9. Arbeitsverzeichnis im eigenen Home
-mkdir -p ~/greenbone && cd ~/greenbone
-curl -f -L -o compose.yaml https://greenbone.github.io/docs/latest/_static/compose.yaml
+mkdir -p ~/greenbone && cd ~/greenbone          # Arbeitsordner anlegen und hineinwechseln
+curl -f -L -o compose.yaml https://greenbone.github.io/docs/latest/_static/compose.yaml  # offizielle Compose-Datei holen (-o: unter diesem Namen speichern)
 
 # 10. Ergänzung: Oberfläche nur mit TLS 1.3 und Post-Quanten-Schlüsselaustausch
 # (im Playbook: Task „Ergänzung compose.tls-pq.yaml aus den Variablen erzeugen“, Vorlage ~/material/ansible/templates/compose.tls-pq.yaml.j2)
-less ~/greenbone/compose.tls-pq.yaml
+less ~/greenbone/compose.tls-pq.yaml            # erzeugte Ergänzung lesen
 ```
 
 Alias für diesen Tag (in `~/.bashrc`, trägt das Playbook ein), mit **beiden** Compose-Dateien:
 
 ```bash
-alias gb='podman compose -p greenbone-community-edition -f ~/greenbone/compose.yaml -f ~/greenbone/compose.tls-pq.yaml'
+alias gb='podman compose -p greenbone-community-edition -f ~/greenbone/compose.yaml -f ~/greenbone/compose.tls-pq.yaml'  # Kurzform mit Projektname und beiden Compose-Dateien
 ```
 
 Von Hand ziehen und starten (im Playbook: Tasks „Images ziehen“ und „Stack starten“, der zweite über den Autostart-Dienst aus Hands-on 7):
 
 ```bash
-gb pull
-gb up -d
+gb pull                                         # alle Images holen (~9 GB)
+gb up -d                                        # Stack im Hintergrund starten
 ```
 
 ### Was `compose.tls-pq.yaml` macht
@@ -385,7 +386,7 @@ nginx        ──liest alle *.conf──► HTTPS auf 443 nur mit:
 Auf **VM1**:
 
 ```bash
-cd ~/material/ansible
+cd ~/material/ansible                                                   # Ansible-Ordner auf VM1
 ansible-playbook greenbone-podman.yml --tags benutzer --check --diff    # Probelauf, ohne sudo (become: false)
 ansible-playbook greenbone-podman.yml --tags benutzer                   # dauert beim ersten Mal (Downloads)
 ```
@@ -402,7 +403,7 @@ Wenn das Playbook fertig ist, auf **VM2**:
 ```bash
 systemctl --user status greenbone-compose.service --no-pager     # active (exited) – hat "up -d" ausgeführt
 podman images --format 'table {{.Repository}}\t{{.Tag}}\t{{.Size}}' | sed 's#registry.community.greenbone.net/community/##'
-gb ps -a --format 'table {{.Service}}\t{{.Status}}'
+gb ps -a --format 'table {{.Service}}\t{{.Status}}'                                              # alle Dienste inkl. beendeter (-a), nur Name und Status
 podman ps -a --format 'table {{.Names}}\t{{.Status}}' | sed 's/greenbone-community-edition-//'   # zeigt zusätzlich (healthy)
 ```
 
@@ -428,7 +429,7 @@ gb logs -f gvmd            # danach: Übernahme von NVTs, SCAP- und CERT-Daten i
 Auf **VM1** das Playbook ein zweites Mal komplett laufen lassen:
 
 ```bash
-ansible-playbook greenbone-podman.yml -K
+ansible-playbook greenbone-podman.yml -K        # ganzes Playbook noch einmal (-K fragt das sudo-Passwort)
 #   PLAY RECAP  lab-podman : ok=… changed=0 … failed=0     ← nichts zu tun, alles im Soll-Zustand
 ```
 
@@ -445,26 +446,26 @@ Ziel: Fehlersuche an einem echten Fall üben. Der Trainer baut den Fehler nach, 
 ```bash
 gb down                                               # Container weg, Volumes bleiben (noch)
 sudo dnf -y install podman-compose                    # EPEL ist seit Tag 5 aktiv (Paket installieren braucht sudo)
-podman volume rm greenbone-community-edition_gvmd_socket_vol
-cd ~/greenbone
-PODMAN_COMPOSE_PROVIDER=podman-compose podman compose -p greenbone-community-edition -f compose.yaml up -d
+podman volume rm greenbone-community-edition_gvmd_socket_vol  # Socket-Volume löschen, damit es frisch angelegt wird
+cd ~/greenbone                                        # Ordner mit der compose.yaml
+PODMAN_COMPOSE_PROVIDER=podman-compose podman compose -p greenbone-community-edition -f compose.yaml up -d  # Umgebungsvariable nur für diesen Befehl: anderen Provider erzwingen
 #   … Error: unable to start container …: starting some containers: internal libpod error
 ```
 
 Aufgabe für den TN mit den Werkzeugen der letzten Tage:
 
 ```bash
-podman ps -a --format 'table {{.Names}}\t{{.Status}}' | grep -v 'Exited (0)'
+podman ps -a --format 'table {{.Names}}\t{{.Status}}' | grep -v 'Exited (0)'  # alle Container ohne die sauber beendeten Einmal-Jobs
 #   …gvmd_1   Exited (1)   ← Problem! (Die Oberfläche lädt trotzdem, nur der Login scheitert.)
-podman logs greenbone-community-edition_gvmd_1 | tail -5
+podman logs greenbone-community-edition_gvmd_1 | tail -5  # letzte 5 Logzeilen von gvmd (podman-compose benennt mit _1 statt -1)
 #   CRITICAL … Could not write PID file at /run/gvmd/gvmd.pid
 #   Starting gvmd failed
-podman run --rm --entrypoint id registry.community.greenbone.net/community/gvmd:stable gvmd
+podman run --rm --entrypoint id registry.community.greenbone.net/community/gvmd:stable gvmd  # welcher Benutzer ist "gvmd" im Image? --entrypoint id ersetzt den Startbefehl
 #   uid=1001(gvmd)
-M=$(podman volume inspect greenbone-community-edition_gvmd_socket_vol --format '{{.Mountpoint}}')
+M=$(podman volume inspect greenbone-community-edition_gvmd_socket_vol --format '{{.Mountpoint}}')  # Pfad des Volumes auf dem Host in Variable M merken
 podman unshare ls -lnd $M      # 0 0       ← im Container gehört das Verzeichnis root, gvmd (1001) darf nicht schreiben
 ls -lnd $M                     # 1000 1000 ← auf dem Host ist "root im Container" der Benutzer schulung selbst
-podman inspect greenbone-community-edition_gvmd_1 --format '{{.HostConfig.RestartPolicy.Name}}'
+podman inspect greenbone-community-edition_gvmd_1 --format '{{.HostConfig.RestartPolicy.Name}}'  # Restart-Policy des Containers abfragen
 #   no                         ← deploy.restart_policy wurde nicht übernommen, daher kein Neustart
 ```
 
@@ -476,11 +477,11 @@ podman inspect greenbone-community-edition_gvmd_1 --format '{{.HostConfig.Restar
 **Lösung:** zurück zum empfohlenen Provider, mit frischem Volume:
 
 ```bash
-PODMAN_COMPOSE_PROVIDER=podman-compose podman compose -p greenbone-community-edition -f compose.yaml down
-podman pod rm -f pod_greenbone-community-edition 2>/dev/null
-podman volume rm greenbone-community-edition_gvmd_socket_vol
+PODMAN_COMPOSE_PROVIDER=podman-compose podman compose -p greenbone-community-edition -f compose.yaml down  # Stack des falschen Providers abbauen
+podman pod rm -f pod_greenbone-community-edition 2>/dev/null  # podman-compose legt einen Pod an – auch den entfernen (Fehlermeldung verwerfen)
+podman volume rm greenbone-community-edition_gvmd_socket_vol  # Volume mit falschen Rechten löschen
 gb up -d                                     # wieder mit docker-compose
-gb ps --format 'table {{.Service}}\t{{.Status}}' | grep gvmd
+gb ps --format 'table {{.Service}}\t{{.Status}}' | grep gvmd                                                             # läuft gvmd jetzt?
 podman unshare ls -lnd $(podman volume inspect greenbone-community-edition_gvmd_socket_vol --format '{{.Mountpoint}}')   # 1001 1001
 sudo dnf -y remove podman-compose            # damit nicht versehentlich der falsche Provider greift
 ```
@@ -496,11 +497,11 @@ sudo dnf -y remove podman-compose            # damit nicht versehentlich der fal
 > **Erfolg erkennst du an:** Du kannst die drei größten RAM-Verbraucher nennen und weißt, wie viel Platz Images und Volumes belegen.
 
 ```bash
-bash ~/material/scripts/container-uebersicht.sh greenbone
-podman ps --format 'table {{.Names}}\t{{.Status}}' --filter label=com.docker.compose.project=greenbone-community-edition
-podman ps -a --filter status=exited --format '{{.Names}} {{.Status}}'
-podman stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' | sort -k3 -h | tail -8
-podman volume ls --filter name=greenbone
+bash ~/material/scripts/container-uebersicht.sh greenbone  # Überblick, nur Greenbone
+podman ps --format 'table {{.Names}}\t{{.Status}}' --filter label=com.docker.compose.project=greenbone-community-edition  # laufende Container des Projekts mit Status
+podman ps -a --filter status=exited --format '{{.Names}} {{.Status}}'  # alle beendeten Container mit Exit-Code
+podman stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' | sort -k3 -h | tail -8  # RAM-Verbrauch sortiert, nur die 8 größten
+podman volume ls --filter name=greenbone      # Volumes des Stacks
 podman system df                              # Images ~9 GB, Volumes ~25 GB – alles unter /home/schulung
 ```
 
@@ -597,7 +598,7 @@ Alles hier ist nur Lesen, am Stack ändert sich nichts. `gb` ist der Alias aus H
 **1. Die Briefkästen: vier Socket-Volumes**
 
 ```bash
-podman volume ls --filter name=socket
+podman volume ls --filter name=socket                # die vier Socket-Volumes (Briefkästen)
 gb exec -T gvmd ls -l /run/gvmd /run/ospd            # srw-rw-rw- … gvmd.sock, ospd-openvas.sock
 gb exec -T gvmd ls -la /var/run/postgresql | grep PGSQL   # .s.PGSQL.5432 = Socket von PostgreSQL
 gb exec -T ospd-openvas ls -l /run/redis              # redis.sock
@@ -606,24 +607,24 @@ gb exec -T ospd-openvas ls -l /run/redis              # redis.sock
 Dieselbe Datei in zwei Containern: Die Inode-Nummer (erste Spalte) ist gleich, die Benutzernamen sind verschieden, die UID ist gleich.
 
 ```bash
-gb exec -T gvmd         ls -li /run/ospd/ospd-openvas.sock
-gb exec -T ospd-openvas ls -li /run/ospd/ospd-openvas.sock
+gb exec -T gvmd         ls -li /run/ospd/ospd-openvas.sock   # dieselbe Socket-Datei aus Sicht von gvmd: -i zeigt die Inode-Nummer
+gb exec -T ospd-openvas ls -li /run/ospd/ospd-openvas.sock   # … und aus Sicht von ospd-openvas: gleiche Inode = gleiche Datei
 gb exec -T ospd-openvas ls -ln /run/ospd/ospd-openvas.sock   # -n: Nummern statt Namen
-M=$(podman volume inspect greenbone-community-edition_ospd_openvas_socket_vol --format '{{.Mountpoint}}')
+M=$(podman volume inspect greenbone-community-edition_ospd_openvas_socket_vol --format '{{.Mountpoint}}')  # Pfad des Socket-Volumes auf dem Host
 ls -lnd $M                    # 101000 101000 – so sieht der Host die UID 1001
 podman unshare ls -lnd $M     # 1001 1001     – Blick durch die Brille des Benutzer-Namespace
-podman unshare cat /proc/self/uid_map
+podman unshare cat /proc/self/uid_map           # UID-Übersetzung des Benutzer-Namespace (Container-UID → Host-UID)
 ```
 
 **2. Wer spricht mit welchem Socket?**
 
 ```bash
-gb exec -T -u gvmd gvmd gvmd --get-scanners 2>/dev/null
+gb exec -T -u gvmd gvmd gvmd --get-scanners 2>/dev/null               # Scanner, die gvmd kennt, mit Socket-Pfad
 #   08b69003-…  OpenVAS  /run/ospd/ospd-openvas.sock  0  OpenVAS Default   ← so findet gvmd den Scanner
-gb exec -T -u gvmd gvmd psql -d gvmd -Atc 'select count(*) from nvts;'
+gb exec -T -u gvmd gvmd psql -d gvmd -Atc 'select count(*) from nvts;'  # -A: nur Werte, -t: ohne Kopfzeilen, -c: diese eine SQL-Abfrage
 #   Anzahl der NVTs, die gvmd kennt. psql spricht über den Socket mit dem Container pg-gvm.
 gb exec -T redis-server redis-cli -s /run/redis/redis.sock ping       # PONG
-gb exec -T redis-server redis-cli -s /run/redis/redis.sock info keyspace
+gb exec -T redis-server redis-cli -s /run/redis/redis.sock info keyspace  # Datenbanken in redis mit Anzahl der Schlüssel
 #   db1, db2 … mit hunderttausenden Schlüsseln: die geladenen VTs. Darum braucht redis so viel RAM.
 ```
 
@@ -634,13 +635,13 @@ gb exec -T nginx grep -A2 '^upstream' /etc/nginx/conf.d/default.conf   # server 
 gb exec -T nginx getent hosts gsad                    # 10.89.0.x  gsad.dns.podman
 gb exec -T nginx grep nameserver /etc/resolv.conf     # Gateway des Netzes = aardvark-dns
 gb exec -T ospd-openvas cat /etc/openvas/openvas.conf # openvasd_server = http://openvasd:80
-gb exec -T ospd-openvas bash -c 'timeout 3 bash -c "</dev/tcp/openvasd/80" && echo "openvasd:80 erreichbar"'
+gb exec -T ospd-openvas bash -c 'timeout 3 bash -c "</dev/tcp/openvasd/80" && echo "openvasd:80 erreichbar"'  # ist openvasd über das Netz (DNS-Name + Port 80) erreichbar?
 ```
 
 **4. Nur eine Haustür**
 
 ```bash
-podman ps --format '{{.Names}}\t{{.Ports}}' | grep -- '->'
+podman ps --format '{{.Names}}\t{{.Ports}}' | grep -- '->'  # nur Container mit veröffentlichten Ports (-> in der Spalte)
 #   …-nginx-1   127.0.0.1:443->443/tcp, 127.0.0.1:9392->9392/tcp     ← nur nginx ist veröffentlicht
 ```
 
@@ -672,15 +673,15 @@ Rootless darf Podman im Host weder Bridges anlegen noch NAT-Regeln schreiben. De
 ```
 
 ```bash
-podman network ls
-podman network inspect greenbone-community-edition_default | jq '.[0] | {name, driver, subnets, dns_enabled}'
-ip -br addr | grep -E 'podman|veth' ; echo "(leer: im Host gibt es keine Bridge)"
+podman network ls                                     # Netze des Benutzers
+podman network inspect greenbone-community-edition_default | jq '.[0] | {name, driver, subnets, dns_enabled}'  # Netz als JSON, jq zieht nur Name, Treiber, Subnetz und DNS heraus
+ip -br addr | grep -E 'podman|veth' ; echo "(leer: im Host gibt es keine Bridge)"  # Bridges im Host suchen, danach Hinweis ausgeben
 podman unshare --rootless-netns ip -br addr | head    # hier sind Bridge und veth-Enden
-podman unshare --rootless-netns nft list ruleset | grep -E 'dnat|masquerade' | head
+podman unshare --rootless-netns nft list ruleset | grep -E 'dnat|masquerade' | head  # NAT-Regeln im Netz-Namespace des Benutzers
 #   ip daddr 127.0.0.1 tcp dport 443 … dnat to 10.89.0.x:443     ← nginx-Container
 #   … masquerade                                                   ← ausgehend
 sudo nft list ruleset | grep -ci netavark             # 0 – im Host selbst keine einzige Podman-Regel (nur Nachweis, sudo zum Lesen)
-ps -eo comm,args | grep -E '^(pasta|rootlessport|aardvark)' | cut -c1-100
+ps -eo comm,args | grep -E '^(pasta|rootlessport|aardvark)' | cut -c1-100  # die Hilfsprozesse von rootless Podman mit Aufruf (auf 100 Zeichen gekürzt)
 ss -tlnp | grep -E ':443|:9392'                       # users:(("rootlessport",…))
 ```
 
@@ -699,14 +700,14 @@ Vergleich mit Tag 4 (Docker) und rootful Podman:
 **Aufgabe 5.1 – firewalld und rootless Podman:** Gibt es die Docker-Falle aus Tag 4 auch hier? Starte testweise einen Container mit offenem Port und teste von VM1 aus:
 
 ```bash
-podman run -d --name fwtest -p 8099:80 docker.io/library/nginx:1.27-alpine
+podman run -d --name fwtest -p 8099:80 docker.io/library/nginx:1.27-alpine  # Testcontainer mit veröffentlichtem Port 8099
 ss -tlnp | grep 8099                       # lauscht: der Prozess pasta, kein DNAT
 sudo firewall-cmd --list-ports             # 8099 nicht freigegeben
 # auf VM1:  curl -s -m3 -o /dev/null -w '%{http_code}\n' http://192.168.56.20:8099   → ?
 sudo firewall-cmd --add-port=8099/tcp      # nur zur Laufzeit freigeben
 # auf VM1:  noch einmal                                                              → ?
-sudo firewall-cmd --remove-port=8099/tcp
-podman rm -f fwtest
+sudo firewall-cmd --remove-port=8099/tcp   # Freigabe wieder entfernen
+podman rm -f fwtest                        # Testcontainer löschen
 ```
 
 Ergebnis notieren und mit Tag 4 vergleichen. Kernaussage: **Nie annehmen, sondern testen**, ob ein veröffentlichter Port von außen erreichbar ist.
@@ -714,19 +715,19 @@ Ergebnis notieren und mit Tag 4 vergleichen. Kernaussage: **Nie annehmen, sonder
 ### Erreicht der Scanner das Ziel?
 
 ```bash
-SCANNER=$(podman ps --filter name=ospd-openvas --format '{{.Names}}')
-podman exec -it $SCANNER bash
-  timeout 3 bash -c '</dev/tcp/192.168.56.10/8080' && echo "Web offen"
-  timeout 3 bash -c '</dev/tcp/192.168.56.10/6379' && echo "Redis offen"
-  timeout 3 bash -c '</dev/tcp/192.168.56.10/22'   && echo "SSH offen"
-  exit
+SCANNER=$(podman ps --filter name=ospd-openvas --format '{{.Names}}')  # Namen des Scanner-Containers merken
+podman exec -it $SCANNER bash                   # Shell im Scanner-Container
+  timeout 3 bash -c '</dev/tcp/192.168.56.10/8080' && echo "Web offen"  # /dev/tcp: bash-eigener TCP-Verbindungstest, timeout bricht nach 3 s ab
+  timeout 3 bash -c '</dev/tcp/192.168.56.10/6379' && echo "Redis offen"  # Redis-Port des Ziels
+  timeout 3 bash -c '</dev/tcp/192.168.56.10/22'   && echo "SSH offen"  # SSH-Port des Ziels
+  exit                                          # zurück auf VM2
 ```
 
 Mitschnitt auf **VM1** während des Tests: Welche Absender-IP sieht das Ziel?
 
 ```bash
 # VM1:
-sudo tcpdump -ni any 'tcp port 8080 and tcp[tcpflags] & tcp-syn != 0'
+sudo tcpdump -ni any 'tcp port 8080 and tcp[tcpflags] & tcp-syn != 0'  # nur SYN-Pakete (Verbindungsaufbau) an Port 8080 mitschneiden
 #   192.168.56.20.xxxxx > 192.168.56.10.8080   ← die IP von VM2, nicht die Container-IP 10.89.0.x
 ```
 
@@ -755,8 +756,8 @@ Der Scanner baut für Alive-Tests und Portscans eigene Pakete über **Raw-Socket
 > **Erfolg erkennst du an:** Login im Browser klappt, `openssl s_client` zeigt `X25519MLKEM768`, TLS 1.2 wird abgelehnt, alle Feeds stehen auf „Current“.
 
 ```bash
-gb exec -u gvmd gvmd gvmd --user=admin --new-password='Labor-Greenbone-2026!'
-gb exec -u gvmd gvmd gvmd --get-users
+gb exec -u gvmd gvmd gvmd --user=admin --new-password='Labor-Greenbone-2026!'  # Admin-Passwort setzen (im Container gvmd als Benutzer gvmd)
+gb exec -u gvmd gvmd gvmd --get-users                   # Benutzer anzeigen
 curl -sI http://127.0.0.1:9392/ | grep -i location      # → https://127.0.0.1:443/
 curl -skI https://127.0.0.1/ | head -1                   # HTTP/1.1 200 OK
 ```
@@ -764,7 +765,7 @@ curl -skI https://127.0.0.1/ | head -1                   # HTTP/1.1 200 OK
 Vom Arbeitsplatz:
 
 ```powershell
-ssh -L 8443:127.0.0.1:443 schulung@192.168.56.20
+ssh -L 8443:127.0.0.1:443 schulung@192.168.56.20  # Tunnel: Arbeitsplatz-Port 8443 → VM2 127.0.0.1:443
 ```
 
 Browser: **https://127.0.0.1:8443** → Zertifikatswarnung bestätigen → `admin` / Passwort.
@@ -774,14 +775,14 @@ Browser: **https://127.0.0.1:8443** → Zertifikatswarnung bestätigen → `admi
 Auf **VM2** (Kryptorichtlinie `DEFAULT:PQ` aus Hands-on 1):
 
 ```bash
-gb exec -T nginx nginx -T 2>/dev/null | grep -E 'ssl_protocols|ssl_ecdh_curve'
+gb exec -T nginx nginx -T 2>/dev/null | grep -E 'ssl_protocols|ssl_ecdh_curve'  # nginx -T: komplette geladene Konfiguration ausgeben, nur die TLS-Zeilen
 #   ssl_protocols TLSv1.3;
 #   ssl_ecdh_curve X25519MLKEM768;
-openssl s_client -connect 127.0.0.1:443 </dev/null 2>&1 | grep -E 'Protocol version|Negotiated TLS1.3 group'
+openssl s_client -connect 127.0.0.1:443 </dev/null 2>&1 | grep -E 'Protocol version|Negotiated TLS1.3 group'  # TLS-Verbindung aufbauen (</dev/null beendet sie sofort) und Protokoll/Gruppe zeigen
 #   Negotiated TLS1.3 group: X25519MLKEM768          ← hybrid, quantensicherer Schlüsselaustausch
-openssl s_client -connect 127.0.0.1:443 -tls1_2 </dev/null 2>&1 | grep -o 'alert protocol version'
+openssl s_client -connect 127.0.0.1:443 -tls1_2 </dev/null 2>&1 | grep -o 'alert protocol version'  # nur TLS 1.2 anbieten – muss scheitern
 #   alert protocol version                            ← TLS 1.2 abgelehnt
-openssl s_client -connect 127.0.0.1:443 -groups X25519 </dev/null 2>&1 | grep -o 'alert handshake failure'
+openssl s_client -connect 127.0.0.1:443 -groups X25519 </dev/null 2>&1 | grep -o 'alert handshake failure'  # nur klassischen Schlüsselaustausch anbieten – muss scheitern
 #   alert handshake failure                           ← rein klassischer Austausch abgelehnt
 ```
 
@@ -794,9 +795,9 @@ Im **Browser** am Arbeitsplatz: Entwicklertools (`F12`) → Reiter *Security* bz
 **Aufgabe 6.1:** Erlaube übergangsweise den klassischen Rückfall, und zwar **über das Playbook**, nicht von Hand auf VM2. Auf VM1:
 
 ```bash
-ansible-playbook greenbone-podman.yml --tags benutzer --diff -e gb_tls_groups=X25519MLKEM768:X25519
+ansible-playbook greenbone-podman.yml --tags benutzer --diff -e gb_tls_groups=X25519MLKEM768:X25519  # Variable nur für diesen Lauf überschreiben, --diff zeigt die Änderung
 #   --- before … ssl_ecdh_curve X25519MLKEM768;   +++ after … ssl_ecdh_curve X25519MLKEM768:X25519;
-#   RUNNING HANDLER [Stack aktualisieren]   ← podman compose up -d, nginx-tls-pq und nginx werden neu erzeugt
+#   RUNNING HANDLER [Stack aktualisieren]   ← podman compose up -d --remove-orphans, nginx-tls-pq und nginx werden neu erzeugt
 ```
 
 Dann auf VM2 prüfen: Was handelt ein moderner Client aus, was ein Client mit `-groups X25519`? Tipp: Ein klassischer Austausch erscheint in der `openssl`-Ausgabe nicht als „Negotiated TLS1.3 group“, sondern als `Peer Temp Key: X25519`. Danach wieder streng stellen: das Playbook **ohne** `-e` laufen lassen, die Variable im Playbook gilt wieder. Diskutieren: Wann ist der Rückfall in der Produktion sinnvoll, wann nicht? Und: Soll eine dauerhafte Änderung per `-e` passieren oder als Änderung der Variable im Playbook (mit Git-Commit)?
@@ -804,8 +805,8 @@ Dann auf VM2 prüfen: Was handelt ein moderner Client aus, was ein Client mit `-
 **Feed-Status prüfen:** *Administration → Feed Status*. Alle vier Feeds (NVT, SCAP, CERT, GVMD_DATA) müssen den Status **Current** haben. Kontrolle auf der Kommandozeile:
 
 ```bash
-gb logs ospd-openvas | grep -E 'Finished loading VTs'
-gb logs gvmd | grep -iE 'update_nvt_cache|Updating|finished' | tail -10
+gb logs ospd-openvas | grep -E 'Finished loading VTs'  # hat der Scanner die VTs fertig geladen?
+gb logs gvmd | grep -iE 'update_nvt_cache|Updating|finished' | tail -10  # letzte Feed-Meldungen von gvmd
 ```
 
 Erst wenn alles „Current“ ist, sind unter *Configuration → Scan Configs* „Full and fast“ & Co. mit Tausenden NVTs gefüllt und unter *Port Lists* die Standardlisten vorhanden.
@@ -836,8 +837,8 @@ systemctl --user cat greenbone-compose.service    # die erzeugte Unit, oben "Ans
 systemctl --user is-enabled greenbone-compose.service podman.socket   # enabled, enabled
 sudo reboot                                       # Neustart selbst braucht sudo
 # nach dem Neustart (ca. 2 Minuten warten), wieder als schulung:
-systemctl --user status greenbone-compose.service --no-pager
-journalctl --user -u greenbone-compose -b --no-pager | tail -5
+systemctl --user status greenbone-compose.service --no-pager                                     # Zustand des Autostart-Dienstes (--no-pager: ohne less)
+journalctl --user -u greenbone-compose -b --no-pager | tail -5                                   # Log des Dienstes seit dem letzten Booten (-b), letzte 5 Zeilen
 podman ps -a --format '{{.Names}} {{.Status}}' | sed 's/greenbone-community-edition-//' | sort   # alles Up, Daten-Container (healthy)
 curl -skI https://127.0.0.1/ | head -1                                                            # HTTP/1.1 200 OK
 ```
@@ -847,8 +848,8 @@ curl -skI https://127.0.0.1/ | head -1                                          
 **Sicherung** der wichtigsten Daten (Datenbank mit Zielen, Aufgaben, Berichten):
 
 ```bash
-gb exec -T -u postgres pg-gvm pg_dump -Fc gvmd > ~/gvmd-$(date +%F).dump
-ls -lh ~/gvmd-*.dump
+gb exec -T -u postgres pg-gvm pg_dump -Fc gvmd > ~/gvmd-$(date +%F).dump  # Datenbank als Dump (-Fc: komprimiertes Format) aus dem Container in eine Datei auf VM2
+ls -lh ~/gvmd-*.dump                            # Dump vorhanden und wie groß?
 ```
 
 Alternativ ganze Volumes: `podman volume export greenbone-community-edition_psql_data_vol > psql.tar` (nur bei gestopptem Stack konsistent).

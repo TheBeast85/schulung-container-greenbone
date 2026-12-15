@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spickzettel Container und Greenbone</title>
+<meta name="claude:search" content="Zweiseitiger Spickzettel zum Ausdrucken für eine Schulung zu Linux, Docker, Podman, Kubernetes und Greenbone OpenVAS. Seite 1 zeigt Tastenkürzel für die deutsche Tastatur: Sonderzeichen, Kopieren und Einfügen je Terminal, bash, Tabs, tmux und Container-Shells. Seite 2 listet die wichtigsten Befehle mit Erklärung, vom Container-Lebenszyklus über Skalieren bis zum zweiten OpenVAS-Scanner. Dunkelblaue Kopfbänder, weiße Felder, magentafarbene Warnhinweise; auch Cheat Sheet oder Kurzreferenz genannt.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Mono:wght@400;600&family=Red+Hat+Text:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef1f7,#070f26);--panel:light-dark(#fff,#0f1c3d);--ink:light-dark(#0b1f4b,#e8edf8);--soft:light-dark(#4a5878,#a9b6d3);--band:#0b1f4b;--acc:#e0115f;--line:light-dark(#d6dceb,#24345e);--kbd:light-dark(#f3f5fa,#1a2a52)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+.page{max-width:1240px;margin:0 auto 32px;background:var(--panel)}
+header{background:var(--band);color:#fff;padding:18px max(3vw,16px) 16px;display:flex;flex-wrap:wrap;gap:4px 24px;align-items:baseline;justify-content:space-between}
+h1{font:800 clamp(26px,3.4vw,40px)/1.05 "Red Hat Display",sans-serif;margin:0}
+header p{margin:0;color:#c9d4ee}
+header b{color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:0}
+section{padding:14px max(1.6vw,16px) 12px;border-top:1px solid var(--line);border-right:1px solid var(--line)}
+h2{font:700 18px/1.15 "Red Hat Display",sans-serif;margin:0 0 8px}
+h2 small{font:400 13px "Red Hat Text",sans-serif;color:var(--soft)}
+table{width:100%;border-collapse:collapse}
+td{padding:3px 0;vertical-align:top;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+td:first-child{padding-right:10px;white-space:nowrap;width:1%}
+td.w{white-space:normal}
+.long td:first-child{white-space:normal;width:60%}
+code,kbd{font:13px/1.35 "Red Hat Mono",ui-monospace,monospace}
+code{overflow-wrap:anywhere}
+kbd{display:inline-block;padding:0 5px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;background:var(--kbd);white-space:nowrap}
+.d{color:var(--soft);font-size:13px}
+.warn{color:var(--acc);font-weight:600}
+.big td:first-child kbd{font-size:14px}
+.hot{background:var(--acc);color:#fff;padding:12px max(1.6vw,16px)}
+.hot h2{color:#fff}
+.hot p{margin:4px 0}
+.hot code{color:#fff}
+pre{margin:6px 0 0;padding:8px 10px;background:var(--kbd);border-radius:4px;font:13px/1.4 "Red Hat Mono",monospace;overflow-x:auto}
+footer{padding:8px max(3vw,16px);font-size:13px;color:var(--soft);border-top:1px solid var(--line)}
+@media print{
+  @page{size:A4;margin:6mm}
+  :root{color-scheme:light}
+  body{background:#fff;font-size:7.7pt;line-height:1.22;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .page{max-width:none;margin:0;break-after:page;--panel:#fff;--ink:#0b1f4b;--soft:#4a5878;--line:#d6dceb;--kbd:#f3f5fa}
+  .page:last-child{break-after:auto}
+  header{padding:6px 9px}
+  h1{font-size:16pt}
+  header p{font-size:7.5pt}
+  .grid{display:block;column-count:3;column-gap:0;column-rule:1px solid #d6dceb}
+  section{display:block;padding:5px 7px 4px;break-inside:avoid;border-right:0}
+  h2{font-size:10pt;margin-bottom:2px}
+  h2 small{font-size:6.8pt}
+  p{margin:3px 0}
+  td{padding:1px 0}
+  td:first-child{padding-right:6px}
+  code,kbd,pre{font-size:7pt}
+  .d{font-size:7pt}
+  kbd{padding:0 2px;border-bottom-width:1px;border-radius:2px}
+  pre{padding:3px 5px;white-space:pre-wrap;overflow:visible}
+  .hot{padding:4px 7px}
+  footer{padding:2px 9px;font-size:6.8pt}
+}
+</style>
+</head>
+<body>
+
+<div class="page">
+<header>
+  <h1>Tastatur &amp; Terminal</h1>
+  <p><b>Spickzettel Container &amp; Greenbone · Seite 1</b> · deutsche Tastatur · <kbd>Strg</kbd> = Ctrl, <kbd>Umschalt</kbd> = Shift</p>
+</header>
+<div class="grid">
+
+<section>
+<h2>Sonderzeichen <small>die in Befehlen ständig vorkommen</small></h2>
+<table class="big">
+<tr><td><code>|</code> Pipe</td><td><kbd>AltGr</kbd>+<kbd>&lt;</kbd> <span class="d">(Taste links neben Y)</span></td></tr>
+<tr><td><code>~</code> Home</td><td><kbd>AltGr</kbd>+<kbd>+</kbd>, dann <kbd>Leertaste</kbd> <span class="d">(Tottaste)</span></td></tr>
+<tr><td><code>\</code></td><td><kbd>AltGr</kbd>+<kbd>ß</kbd></td></tr>
+<tr><td><code>{ }</code></td><td><kbd>AltGr</kbd>+<kbd>7</kbd> / <kbd>AltGr</kbd>+<kbd>0</kbd></td></tr>
+<tr><td><code>[ ]</code></td><td><kbd>AltGr</kbd>+<kbd>8</kbd> / <kbd>AltGr</kbd>+<kbd>9</kbd></td></tr>
+<tr><td><code>@</code></td><td><kbd>AltGr</kbd>+<kbd>Q</kbd></td></tr>
+<tr><td><code>&gt;</code> <code>&lt;</code></td><td><kbd>Umschalt</kbd>+<kbd>&lt;</kbd> / <kbd>&lt;</kbd></td></tr>
+<tr><td><code>$</code> <code>&amp;</code> <code>/</code></td><td><kbd>Umschalt</kbd>+<kbd>4</kbd> / <kbd>6</kbd> / <kbd>7</kbd></td></tr>
+<tr><td><code>'</code> <code>"</code></td><td><kbd>Umschalt</kbd>+<kbd>#</kbd> / <kbd>Umschalt</kbd>+<kbd>2</kbd></td></tr>
+<tr><td><code>^</code> <code>`</code></td><td><kbd>^</kbd> bzw. <kbd>Umschalt</kbd>+<kbd>´</kbd>, dann <kbd>Leertaste</kbd></td></tr>
+<tr><td><code>:</code> <code>_</code> <code>=</code></td><td><kbd>Umschalt</kbd>+<kbd>.</kbd> / <kbd>Umschalt</kbd>+<kbd>-</kbd> / <kbd>Umschalt</kbd>+<kbd>0</kbd></td></tr>
+</table>
+<p class="d">VM-Konsole tippt <code>z</code> statt <code>y</code>? Dann ist US-Layout aktiv: <code>sudo localectl set-keymap de-nodeadkeys</code> (ohne Tottasten: <code>~ ^ `</code> sofort).</p>
+</section>
+
+<section>
+<h2>Kopieren &amp; Einfügen <small>je Programm verschieden!</small></h2>
+<table>
+<tr><td>Linux-Terminal<br><span class="d">GNOME, Konsole</span></td><td><kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>C</kbd> kopieren<br><kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>V</kbd> einfügen<br><span class="d">markieren + mittlere Maustaste = einfügen</span></td></tr>
+<tr><td>Windows Terminal<br><span class="d">PowerShell, cmd</span></td><td>markieren + <kbd>Strg</kbd>+<kbd>C</kbd> kopieren<br><kbd>Strg</kbd>+<kbd>V</kbd> oder Rechtsklick einfügen</td></tr>
+<tr><td>PuTTY</td><td>markieren = <b>schon kopiert</b><br>Rechtsklick = einfügen</td></tr>
+<tr><td>MobaXterm</td><td>markieren = kopiert, Rechtsklick = einfügen</td></tr>
+<tr><td>Browser, Cockpit</td><td><kbd>Strg</kbd>+<kbd>C</kbd> / <kbd>Strg</kbd>+<kbd>V</kbd></td></tr>
+<tr><td>VM-Fenster</td><td class="w">Einfügen geht oft nicht → per <b>SSH</b> arbeiten</td></tr>
+</table>
+<p class="warn">Im Terminal ist <kbd>Strg</kbd>+<kbd>C</kbd> ohne Markierung kein Kopieren, sondern bricht den laufenden Befehl ab.</p>
+<p class="d">Mehrzeilige Befehle einfügen: erst lesen, dann einfügen. Endet die letzte Zeile ohne Zeilenumbruch, mit <kbd>Enter</kbd> bestätigen.</p>
+</section>
+
+<section>
+<h2>bash bedienen <small>spart das meiste Tippen</small></h2>
+<table>
+<tr><td><kbd>Tab</kbd> · <kbd>Tab</kbd><kbd>Tab</kbd></td><td>vervollständigen · alle Möglichkeiten zeigen <span class="d">(auch Containernamen)</span></td></tr>
+<tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>frühere Befehle</td></tr>
+<tr><td><kbd>Strg</kbd>+<kbd>R</kbd></td><td>Verlauf durchsuchen, nochmal <kbd>Strg</kbd>+<kbd>R</kbd> = weiter zurück</td></tr>
+<tr><td><kbd>Strg</kbd>+<kbd>A</kbd> / <kbd>E</kbd></td><td>Zeilenanfang / Zeilenende</td></tr>
+<tr><td><kbd>Alt</kbd>+<kbd>B</kbd> / <kbd>F</kbd></td><td>ein Wort zurück / vor</td></tr>
+<tr><td><kbd>Strg</kbd>+<kbd>W</kbd></td><td>Wort links löschen</td></tr>
+<tr><td><kbd>Strg</kbd>+<kbd>U</kbd> / <kbd>K</kbd></td><td>bis Anfang / bis Ende löschen</td></tr>
+<tr><td><kbd>Strg</kbd>+<kbd>Y</kbd></td><td>zuletzt Gelöschtes wieder einfügen</td></tr>
+<tr><td><kbd>Alt</kbd>+<kbd>.</kbd></td><td>letztes Argument des vorigen Befehls</td></tr>
+<tr><td><kbd>Strg</kbd>+<kbd>L</kbd></td><td>Bildschirm leeren</td></tr>
+<tr><td><kbd>Strg</kbd>+<kbd>C</kbd></td><td>laufenden Befehl abbrechen</td></tr>
+<tr><td><kbd>Strg</kbd>+<kbd>D</kbd></td><td>Shell beenden (= <code>exit</code>)</td></tr>
+<tr><td><kbd>Strg</kbd>+<kbd>Z</kbd></td><td>anhalten · <code>fg</code> holt ihn zurück</td></tr>
+<tr><td><code>!!</code> · <code>sudo !!</code></td><td>letzten Befehl wiederholen · mit sudo</td></tr>
+<tr><td><code>cd -</code></td><td>zurück in den vorigen Ordner</td></tr>
+</table>
+</section>
+
+<section>
+<h2>Rein und raus aus Containern</h2>
+<table>
+<tr><td><code>exit</code> · <kbd>Strg</kbd>+<kbd>D</kbd></td><td>Shell aus <code>exec -it</code> verlassen · Container <b>läuft weiter</b></td></tr>
+<tr><td><kbd>Strg</kbd>+<kbd>P</kbd> <kbd>Strg</kbd>+<kbd>Q</kbd></td><td>von <code>run -it</code> / <code>attach</code> lösen, ohne zu stoppen</td></tr>
+<tr><td><code>exit</code> nach <code>run -it</code></td><td class="w">beendet den Container (die Shell war sein Hauptprozess)</td></tr>
+<tr><td><kbd>Strg</kbd>+<kbd>C</kbd></td><td>beendet <code>logs -f</code>, <code>stats</code>, <code>watch</code>, <code>tcpdump</code> – <b>nur das Mitlesen</b></td></tr>
+<tr><td class="warn"><kbd>Strg</kbd>+<kbd>C</kbd> in <code>attach</code></td><td class="warn w">stoppt den Container!</td></tr>
+</table>
+<table class="long">
+<tr><td><code>docker exec -it &lt;Tab&gt;</code></td><td>Tab ergänzt Containernamen</td></tr>
+<tr><td><code>docker exec -it $(docker ps -qf name=gvmd) bash</code></td><td>Name per Filter suchen</td></tr>
+<tr><td><code>podman exec -it -l sh</code></td><td><code>-l</code> = zuletzt gestarteter (nur Podman)</td></tr>
+<tr><td><code>gb exec gvmd bash</code></td><td>im Compose-Projekt: Dienstname</td></tr>
+</table>
+</section>
+
+<section>
+<h2>Zwischen Systemen springen <small>ein Tab je VM / Container</small></h2>
+<table>
+<tr><td colspan="2"><b>Windows Terminal</b></td></tr>
+<tr><td><kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>T</kbd></td><td>neuer Tab (z. B. <code>ssh</code> auf VM1, VM2)</td></tr>
+<tr><td><kbd>Strg</kbd>+<kbd>Tab</kbd></td><td>nächster Tab <span class="d">(+<kbd>Umschalt</kbd> zurück)</span></td></tr>
+<tr><td><kbd>Strg</kbd>+<kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>9</kbd></td><td>Tab Nummer 1 bis 9</td></tr>
+<tr><td><kbd>Alt</kbd>+<kbd>Umschalt</kbd>+<kbd>+</kbd> / <kbd>-</kbd></td><td>Fenster teilen: nebeneinander / untereinander</td></tr>
+<tr><td><kbd>Alt</kbd>+<kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd></td><td>zwischen geteilten Bereichen wechseln</td></tr>
+<tr><td><kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>W</kbd></td><td>Bereich / Tab schließen</td></tr>
+<tr><td colspan="2"><b>Linux-Terminal</b> (GNOME)</td></tr>
+<tr><td><kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>T</kbd></td><td>neuer Tab</td></tr>
+<tr><td><kbd>Strg</kbd>+<kbd>Bild↓</kbd> / <kbd>Bild↑</kbd></td><td>Tab wechseln · <kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>9</kbd> direkt</td></tr>
+</table>
+<p class="d"><b>Docker oder Podman?</b> VM1 = <code>docker</code>, VM2 = <code>podman</code>. Auf VM2: <code>podman ps</code> (Benutzer) und <code>sudo podman ps</code> (root) sind <b>zwei getrennte Welten</b>. Grafisch: Cockpit <code>https://&lt;vm&gt;:9090</code> → Podman → Konsole je Container.</p>
+</section>
+
+<section>
+<h2>tmux <small>mehrere Shells in einer SSH-Sitzung</small></h2>
+<p class="d">Installieren: <code>sudo dnf -y install tmux</code> · Start: <code>tmux new -s gb</code> · Präfix: erst <kbd>Strg</kbd>+<kbd>B</kbd> loslassen, dann die Taste</p>
+<table>
+<tr><td><kbd>c</kbd></td><td>neues Fenster (z. B. eins je Container-Shell)</td></tr>
+<tr><td><kbd>n</kbd> / <kbd>p</kbd> / <kbd>0</kbd>…<kbd>9</kbd></td><td>nächstes / voriges / Fenster Nummer</td></tr>
+<tr><td><kbd>%</kbd> <span class="d">(Umschalt+5)</span></td><td>nebeneinander teilen</td></tr>
+<tr><td><kbd>"</kbd> <span class="d">(Umschalt+2)</span></td><td>untereinander teilen</td></tr>
+<tr><td><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd></td><td>Bereich wechseln</td></tr>
+<tr><td><kbd>[</kbd> <span class="d">(AltGr+8)</span></td><td>zurückblättern, <kbd>q</kbd> beendet</td></tr>
+<tr><td><kbd>d</kbd></td><td>abkoppeln – alles läuft weiter, auch bei Verbindungsabbruch</td></tr>
+</table>
+<p class="d">Wieder verbinden: <code>tmux attach -t gb</code> · Liste: <code>tmux ls</code></p>
+</section>
+
+<section>
+<h2>Lesen &amp; Bearbeiten</h2>
+<table>
+<tr><td colspan="2"><b>less</b> <span class="d">(auch <code>man</code>, <code>… | less</code>)</span></td></tr>
+<tr><td><kbd>Leertaste</kbd> · <kbd>b</kbd></td><td>Seite vor · zurück</td></tr>
+<tr><td><kbd>/</kbd>wort · <kbd>n</kbd> <kbd>N</kbd></td><td>suchen · nächster / voriger Treffer</td></tr>
+<tr><td><kbd>G</kbd> · <kbd>g</kbd> · <kbd>q</kbd></td><td>ans Ende · an den Anfang · beenden</td></tr>
+<tr><td colspan="2"><b>nano</b></td></tr>
+<tr><td><kbd>Strg</kbd>+<kbd>O</kbd> · <kbd>Strg</kbd>+<kbd>X</kbd></td><td>speichern · beenden</td></tr>
+<tr><td><kbd>Strg</kbd>+<kbd>W</kbd> · <kbd>Strg</kbd>+<kbd>K</kbd>/<kbd>U</kbd></td><td>suchen · Zeile ausschneiden / einfügen</td></tr>
+<tr><td colspan="2"><b>vim</b></td></tr>
+<tr><td><kbd>i</kbd> · <kbd>Esc</kbd></td><td>schreiben · zurück in den Befehlsmodus</td></tr>
+<tr><td><code>:wq</code> · <code>:q!</code></td><td>speichern + beenden · beenden <b>ohne</b> Speichern</td></tr>
+<tr><td><code>/wort</code> · <kbd>u</kbd> · <kbd>d</kbd><kbd>d</kbd></td><td>suchen · rückgängig · Zeile löschen</td></tr>
+</table>
+</section>
+
+<section>
+<h2>Browser, VM-Fenster, k9s</h2>
+<table>
+<tr><td><kbd>F12</kbd></td><td>Entwicklertools (Reiter Security: TLS 1.3, <code>X25519MLKEM768</code>)</td></tr>
+<tr><td><kbd>Strg</kbd>+<kbd>F5</kbd></td><td>neu laden ohne Cache</td></tr>
+<tr><td><kbd>Strg</kbd>+<kbd>L</kbd></td><td>in die Adresszeile</td></tr>
+<tr><td>VirtualBox</td><td><kbd>Strg</kbd> rechts (Host-Taste) gibt Maus und Tastatur frei</td></tr>
+<tr><td>VMware</td><td><kbd>Strg</kbd>+<kbd>Alt</kbd> gibt Maus und Tastatur frei</td></tr>
+<tr><td>Hyper-V</td><td><kbd>Strg</kbd>+<kbd>Alt</kbd>+<kbd>←</kbd> gibt die Maus frei</td></tr>
+<tr><td colspan="2"><b>k9s</b> <span class="d">(Kubernetes, Tag 3)</span></td></tr>
+<tr><td><code>:pods</code> · <kbd>/</kbd></td><td>Ansicht wählen · filtern</td></tr>
+<tr><td><kbd>s</kbd> · <kbd>l</kbd> · <kbd>Esc</kbd></td><td>Shell im Pod · Logs · zurück</td></tr>
+</table>
+</section>
+
+<section class="hot">
+<h2>So liest du die Befehle</h2>
+<p><code># …</code> Erklärung, wird nicht ausgeführt · <code>#   …</code> eigene Zeile = erwartete Ausgabe</p>
+<p><code>&lt;name&gt;</code> Platzhalter, ohne <code>&lt; &gt;</code> ersetzen · <code>\</code> am Ende: Befehl geht weiter</p>
+<p><code>|</code> weiterreichen · <code>&gt;</code> in Datei · <code>2&gt;/dev/null</code> Fehler weg · <code>&amp;&amp;</code> nur bei Erfolg · <code>$(…)</code> Ausgabe einsetzen</p>
+<p>Eingerückt nach <code>exec -it … bash</code>: <b>im Container</b> tippen.</p>
+</section>
+
+</div>
+<footer>Labor: VM1 lab-docker 192.168.56.10 (Docker) · VM2 lab-podman 192.168.56.20 (Podman rootless) · Scannen nur im Labornetz.</footer>
+</div>
+
+<div class="page">
+<header>
+  <h1>Befehle</h1>
+  <p><b>Spickzettel Container &amp; Greenbone · Seite 2</b> · Docker ↔ Podman: fast immer nur das erste Wort tauschen</p>
+</header>
+<div class="grid">
+
+<section>
+<h2>Container-Lebenszyklus</h2>
+<table class="long">
+<tr><td><code>docker ps</code> · <code>ps -a</code></td><td>laufende · alle, auch beendete</td></tr>
+<tr><td><code>docker run -d --name x -p 8080:80 img</code></td><td class="w">starten: <code>-d</code> Hintergrund, <code>-p</code> Host:Container</td></tr>
+<tr><td><code>docker run -it --rm img sh</code></td><td>Wegwerf-Container mit Shell</td></tr>
+<tr><td><code>docker exec -it x bash</code></td><td>Shell im laufenden; sonst <code>sh</code></td></tr>
+<tr><td><code>docker exec -it -u root x sh</code></td><td>als root hinein</td></tr>
+<tr><td><code>docker logs -f --tail 50 x</code></td><td>Ausgabe live</td></tr>
+<tr><td><code>docker stop x</code> · <code>start x</code></td><td>anhalten · wieder starten</td></tr>
+<tr><td><code>docker rm -f x</code></td><td>stoppen + löschen</td></tr>
+<tr><td><code>docker inspect x</code></td><td>alle Details (JSON)</td></tr>
+<tr><td><code>docker cp x:/pfad .</code></td><td>Datei aus dem Container holen</td></tr>
+<tr><td><code>docker build -t name:1.0 .</code></td><td>Image aus Dockerfile bauen</td></tr>
+<tr><td><code>docker images</code> · <code>pull img</code></td><td>Images zeigen · holen</td></tr>
+<tr><td><code>-v vol:/pfad</code> · <code>-v ~/d:/pfad:Z</code></td><td class="w">Volume · Host-Ordner (<code>:Z</code> SELinux)</td></tr>
+</table>
+<p class="d"><b>Merke:</b> Container sind Wegwerfware. Was bleiben soll, gehört ins Volume oder Image.</p>
+</section>
+
+<section>
+<h2>Compose <small><code>gb</code> = Alias für Greenbone</small></h2>
+<table class="long">
+<tr><td><code>docker compose up -d</code></td><td>alle Dienste starten / auf Soll bringen</td></tr>
+<tr><td><code>… ps</code> · <code>… ls</code></td><td>Dienste des Projekts · alle Projekte</td></tr>
+<tr><td><code>… logs -f dienst</code></td><td>Logs eines Dienstes</td></tr>
+<tr><td><code>… exec dienst sh</code></td><td>Shell im Dienst (Dienstname!)</td></tr>
+<tr><td><code>… config</code></td><td>zusammengeführte Konfiguration ansehen</td></tr>
+<tr><td><code>… up -d --no-deps dienst</code></td><td>nur diesen Dienst neu erzeugen</td></tr>
+<tr><td><code>… stop</code> · <code>… down</code></td><td>anhalten · Container + Netz weg</td></tr>
+<tr><td class="warn"><code>… down -v</code></td><td class="warn">auch Volumes = alle Daten weg</td></tr>
+<tr><td><code>-p name</code> · <code>-f a.yaml -f b.yaml</code></td><td class="w">Projektname · Dateien zusammenführen</td></tr>
+</table>
+</section>
+
+<section>
+<h2>Skalieren <small>mehrere Instanzen</small></h2>
+<table class="long">
+<tr><td><code>compose up -d --scale app=3</code></td><td>3 Instanzen von <code>app</code></td></tr>
+<tr><td><code>deploy: replicas: 3</code></td><td>dauerhaft, in der Datei</td></tr>
+<tr><td><code>kubectl scale deploy web --replicas=5</code></td><td>Kubernetes</td></tr>
+<tr><td><code>nslookup app</code> <span class="d">(im Netz)</span></td><td>ein Name, mehrere IPs</td></tr>
+</table>
+<p class="d"><b>Grenzen:</b> fester Host-Port (<code>"8090:80"</code>) nur für <b>eine</b> Instanz → Verteiler davor oder Port-Bereich <code>"8091-8093:80"</code>. Zustandsbehaftete Dienste (Datenbank, redis, Scanner) brauchen eigene Daten je Instanz. Compose ersetzt Ausfälle erst beim nächsten <code>up</code>, Kubernetes sofort.</p>
+</section>
+
+<section>
+<h2>Überblick &amp; Fehlersuche</h2>
+<pre>docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
+docker ps -a --filter status=exited
+docker ps --filter label=com.docker.compose.project=&lt;p&gt;
+docker stats --no-stream   docker system df
+bash ~/material/scripts/container-uebersicht.sh</pre>
+<p class="d"><b>Reihenfolge:</b> 1 <code>ps -a</code> (Exit-Code?) → 2 <code>logs</code> → 3 <code>inspect</code> → 4 <code>exec … sh</code> → 5 Host: <code>ss -tlnp</code>, <code>nft list ruleset</code>, <code>firewall-cmd --list-all</code>, <code>journalctl</code> → 6 <code>stats</code>, <code>free -h</code>, <code>df -h</code>. <code>Exited (0)</code> = Einmal-Job, ≠ 0 = Fehler.</p>
+</section>
+
+<section>
+<h2>Podman &amp; Kubernetes</h2>
+<table class="long">
+<tr><td><code>podman …</code></td><td>wie <code>docker …</code>, ohne Daemon, ohne sudo</td></tr>
+<tr><td><code>podman ps -a --pod</code></td><td>mit Pod-Zugehörigkeit</td></tr>
+<tr><td><code>podman unshare ls -ln &lt;pfad&gt;</code></td><td>Rechte aus Container-Sicht</td></tr>
+<tr><td><code>systemctl --user status …</code></td><td>Benutzerdienste (Quadlet, Greenbone)</td></tr>
+<tr><td><code>kubectl get pods -A -o wide</code></td><td>alle Pods mit Node und IP</td></tr>
+<tr><td><code>kubectl exec -it p -- sh</code></td><td>Shell im Pod (<code>-c</code> Container)</td></tr>
+<tr><td><code>kubectl describe pod p</code></td><td>Events unten lesen!</td></tr>
+<tr><td><code>kubectl apply -f x.yaml</code></td><td>Soll-Zustand anwenden</td></tr>
+</table>
+</section>
+
+<section>
+<h2>Linux, Netz &amp; NAT</h2>
+<table class="long">
+<tr><td><code>ip -br addr</code> · <code>ip route</code></td><td>Adressen · Routen</td></tr>
+<tr><td><code>ss -tulpn</code></td><td>wer lauscht auf welchem Port?</td></tr>
+<tr><td><code>sudo nft list ruleset</code></td><td>alle Paketfilter- und NAT-Regeln</td></tr>
+<tr><td><code>sudo iptables -t nat -L -n -v</code></td><td>DNAT / MASQUERADE von Docker</td></tr>
+<tr><td><code>sudo tcpdump -ni any port 80</code></td><td>Pakete mitschneiden</td></tr>
+<tr><td><code>sudo firewall-cmd --list-all</code></td><td>Freigaben (Docker umgeht sie!)</td></tr>
+<tr><td><code>journalctl -u dienst -f</code></td><td>Dienst-Logs live</td></tr>
+<tr><td><code>ls -Z</code> · <code>getenforce</code></td><td>SELinux-Label · Modus</td></tr>
+<tr><td><code>ssh -L 8443:127.0.0.1:443 schulung@vm</code></td><td>Tunnel → <code>https://127.0.0.1:8443</code></td></tr>
+</table>
+</section>
+
+<section>
+<h2>Greenbone <small>auf VM2, ohne sudo</small></h2>
+<table class="long">
+<tr><td><code>gb ps</code> · <code>gb logs -f ospd-openvas</code></td><td>Status · „Finished loading VTs“?</td></tr>
+<tr><td><code>bash ~/material/greenbone/gb-status.sh</code></td><td>Kurzstatus</td></tr>
+<tr><td><code>gb exec -u gvmd gvmd gvmd --user=admin --new-password='…'</code></td><td class="w">Admin-Passwort</td></tr>
+<tr><td><code>GMP_PASSWORD='…' bash ~/greenbone/feed-update.sh</code></td><td class="w">Feed aktualisieren</td></tr>
+<tr><td><code>gb run --rm --no-deps gvm-tools gvm-cli …</code></td><td class="w">GMP-Befehle, immer <code>--no-deps</code></td></tr>
+<tr><td><code>gb exec -T -u postgres pg-gvm pg_dump -Fc gvmd &gt; x.dump</code></td><td class="w">Datenbank sichern</td></tr>
+</table>
+<p class="d">Oberfläche: Administration → Feed Status (alles „Current“) · Configuration → Targets · Scans → Tasks / Reports</p>
+</section>
+
+<section>
+<h2>Greenbone skalieren <small>Tag 7</small></h2>
+<table class="long">
+<tr><td><code>ansible-playbook greenbone-podman.yml --tags benutzer -e gb_scanner2=true</code></td><td class="w">zweiter Scanner mit eigenem redis</td></tr>
+<tr><td><code>gb exec -T -u gvmd gvmd gvmd --get-scanners</code></td><td>angemeldete Scanner</td></tr>
+<tr><td><code>… gvmd --verify-scanner=&lt;UUID&gt;</code></td><td>erreichbar?</td></tr>
+<tr><td><code>gb logs -f ospd-openvas ospd-openvas-2</code></td><td>beide Scanner</td></tr>
+<tr><td><code>podman compose -p greenbone-test … -f compose.instanz2.yaml config</code></td><td class="w">zweite Instanz trocken prüfen (eigene Volumes, Port 8444)</td></tr>
+</table>
+<p class="d"><b>Nicht</b> <code>--scale ospd-openvas=2</code>: Socket, PID-Datei und redis würden geteilt. Ohne <code>-p</code> trifft man immer Instanz 1.</p>
+</section>
+
+<section>
+<h2>Ansible <small>auf VM1 in <code>~/material/ansible</code></small></h2>
+<table class="long">
+<tr><td><code>ansible greenbone -m ping</code></td><td>erreichbar? → <code>pong</code></td></tr>
+<tr><td><code>ansible-playbook x.yml --syntax-check</code></td><td>nur YAML prüfen</td></tr>
+<tr><td><code>ansible-playbook x.yml -K --check --diff</code></td><td>Probelauf: was würde sich ändern?</td></tr>
+<tr><td><code>ansible-playbook x.yml -K</code></td><td>ausführen, <code>-K</code> = sudo-Passwort</td></tr>
+<tr><td><code>--tags benutzer</code> · <code>-e var=wert</code></td><td>nur ein Teil · Variable für einen Lauf</td></tr>
+</table>
+<p class="d">Zweiter Lauf zeigt <code>changed=0</code> = idempotent. Handänderungen auf VM2 überschreibt der nächste Lauf.</p>
+</section>
+
+</div>
+<footer>Ausführlich: <code>cheatsheet.md</code> und die Kapitel Tag 1–7 im Schulungs-Repository · Scannen nur Systeme mit Erlaubnis (§ 202a ff. StGB) · Labor-Passwörter nirgends sonst verwenden.</footer>
+</div>
+
+</body>
+</html>

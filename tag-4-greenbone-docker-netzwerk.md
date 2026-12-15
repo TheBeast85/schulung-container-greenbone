@@ -39,18 +39,18 @@
 Greenbone stellt die Community Edition als Compose-Datei bereit. Sie startet über 20 Container: Feed-Daten-Container, PostgreSQL, Redis, den Manager `gvmd`, den Scanner `ospd-openvas`/`openvasd`, die Weboberfläche `gsa`/`gsad` und einen `nginx` als Einstiegspunkt.
 
 ```bash
-mkdir -p ~/greenbone-docker && cd ~/greenbone-docker
-curl -f -O -L https://greenbone.github.io/docs/latest/_static/compose.yaml
+mkdir -p ~/greenbone-docker && cd ~/greenbone-docker  # Arbeitsordner für den Docker-Stack
+curl -f -O -L https://greenbone.github.io/docs/latest/_static/compose.yaml  # -O: unter dem Namen aus der URL speichern, -L: Umleitungen folgen, -f: bei HTTP-Fehler abbrechen
 less compose.yaml                     # gemeinsam lesen! Dienste, Volumes, Ports, cap_add
 docker compose -p greenbone-community-edition pull      # mehrere GB, 5–20 min
-docker compose -p greenbone-community-edition up -d
-docker compose -p greenbone-community-edition ps
+docker compose -p greenbone-community-edition up -d     # alle Dienste im Hintergrund starten; -p legt den Projektnamen fest (Präfix aller Namen)
+docker compose -p greenbone-community-edition ps        # Zustand aller Dienste des Projekts
 ```
 
 Ein Alias spart Tipparbeit und Fehler (in `~/.bashrc` eintragen):
 
 ```bash
-alias gb='docker compose -p greenbone-community-edition -f ~/greenbone-docker/compose.yaml'
+alias gb='docker compose -p greenbone-community-edition -f ~/greenbone-docker/compose.yaml'  # Kurzform: gb + Compose-Befehl, egal in welchem Ordner man steht
 # danach: gb ps, gb logs -f gvmd, gb exec ...
 ```
 
@@ -129,22 +129,22 @@ Jetzt läuft der Feed-Import im Hintergrund. Wir kommen in Hands-on 5 darauf zur
 ```bash
 docker network ls                           # bridge, host, none + greenbone-community-edition_default
 ip -br addr | grep -E 'docker0|br-|veth'    # Bridges und veth-Enden auf dem Host
-bridge link 2>/dev/null || ip link show master docker0
+bridge link 2>/dev/null || ip link show master docker0  # welche Schnittstellen hängen an welcher Bridge?
 
 # Standard-Bridge: kein DNS
-docker run -d --name a1 docker.io/library/alpine:3.20 sleep infinity
-docker run -d --name a2 docker.io/library/alpine:3.20 sleep infinity
+docker run -d --name a1 docker.io/library/alpine:3.20 sleep infinity  # zwei Test-Container, die nur schlafen (sleep infinity hält sie am Leben)
+docker run -d --name a2 docker.io/library/alpine:3.20 sleep infinity  # Container 2 im selben Standardnetz
 docker exec a1 ping -c1 a2                  # bad address 'a2'
 docker exec a1 ping -c1 $(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' a2)   # per IP geht es
 
 # Eigenes Netz: DNS funktioniert
-docker network create labnetz
-docker network connect labnetz a1
-docker network connect labnetz a2
+docker network create labnetz               # eigenes Netz anlegen (bekommt eigene Bridge br-… und eigenen DNS)
+docker network connect labnetz a1           # laufenden Container zusätzlich ans Netz hängen
+docker network connect labnetz a2           # ebenso den zweiten
 docker exec a1 ping -c1 a2                  # jetzt aufgelöst
 docker exec a1 cat /etc/resolv.conf         # nameserver 127.0.0.11 = Dockers eingebauter DNS
 docker exec a1 ip addr                      # zwei Schnittstellen: eth0 (bridge) und eth1 (labnetz)
-docker exec a1 ip route
+docker exec a1 ip route                     # Routing-Tabelle im Container: default via Gateway der Bridge
 
 # host-Netz
 docker run --rm --network host docker.io/library/alpine:3.20 ip addr   # die Schnittstellen der VM!
@@ -179,9 +179,9 @@ Beweis per Mitschnitt – der Container pingt ins Internet, auf der Außenschnit
 
 ```bash
 # Terminal 1 – auf der NAT-Schnittstelle der VM (Name mit ip -br addr ermitteln):
-sudo tcpdump -ni <nat-schnittstelle> icmp
+sudo tcpdump -ni <nat-schnittstelle> icmp   # nur ICMP (Ping) mitschneiden; -n: keine Namensauflösung
 # Terminal 2:
-docker exec a1 ping -c2 1.1.1.1
+docker exec a1 ping -c2 1.1.1.1             # zwei Pings aus dem Container ins Internet
 # Terminal 1 zeigt: <Host-IP> > 1.1.1.1 – nicht 172.17.0.x
 # Gegenprobe auf der Bridge:
 sudo tcpdump -ni docker0 icmp               # hier steht 172.17.0.x
@@ -190,10 +190,10 @@ sudo tcpdump -ni docker0 icmp               # hier steht 172.17.0.x
 ### 3c – DNAT (veröffentlichte Ports)
 
 ```bash
-docker run -d --name web-nat -p 8080:80 docker.io/library/nginx:1.27-alpine
-sudo iptables -t nat -L DOCKER -n -v
+docker run -d --name web-nat -p 8080:80 docker.io/library/nginx:1.27-alpine  # Port 8080 des Hosts auf Port 80 des Containers
+sudo iptables -t nat -L DOCKER -n -v        # NAT-Tabelle, Kette DOCKER: hier steht die DNAT-Regel
 #  DNAT  tcp  --  0.0.0.0/0  0.0.0.0/0  tcp dpt:8080 to:172.17.0.x:80
-docker port web-nat
+docker port web-nat                         # welche Ports sind veröffentlicht?
 sudo ss -tlnp | grep 8080                   # docker-proxy (für Zugriffe über localhost)
 ```
 
@@ -215,11 +215,11 @@ sudo firewall-cmd --get-active-zones        # zone "docker" mit docker0 / br-…
 **Konsequenz:** Wer einen Port mit `-p` veröffentlicht, macht ihn **für das ganze Netz** auf. Abhilfe:
 
 ```bash
-docker rm -f web-nat
-docker run -d --name web-nat -p 127.0.0.1:8080:80 docker.io/library/nginx:1.27-alpine
+docker rm -f web-nat                        # wieder entfernen
+docker run -d --name web-nat -p 127.0.0.1:8080:80 docker.io/library/nginx:1.27-alpine  # diesmal nur an 127.0.0.1 binden
 curl -s localhost:8080 | head -2            # lokal geht es
 # Arbeitsplatz: http://192.168.56.10:8080 → keine Verbindung
-docker rm -f web-nat
+docker rm -f web-nat                        # aufräumen
 ```
 
 Genau deshalb bindet Greenbone seine Weboberfläche nur an `127.0.0.1` (Ports 443 und 9392). Weitere Möglichkeiten: bestimmte Schnittstellen-IP angeben (`-p 192.168.56.10:8080:80`), Regeln in der Kette `DOCKER-USER` (wird von Docker nie überschrieben) oder in `/etc/docker/daemon.json` `"ip": "127.0.0.1"` als Standard setzen.
@@ -227,9 +227,9 @@ Genau deshalb bindet Greenbone seine Weboberfläche nur an `127.0.0.1` (Ports 44
 ### 3e – Kontrolle in einem Bild
 
 ```bash
-docker network inspect bridge -f '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}'
-docker network inspect labnetz
-docker rm -f a1 a2 ; docker network rm labnetz
+docker network inspect bridge -f '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}'  # welche Container hängen am Standardnetz, mit welcher IP?
+docker network inspect labnetz                  # alles zum Netz labnetz (Subnetz, Gateway, Container) als JSON
+docker rm -f a1 a2 ; docker network rm labnetz  # Test-Container und Netz löschen
 ```
 
 ### 3f – Testseite isoliert prüfen, dann per Route vom Arbeitsplatz erreichen
@@ -242,14 +242,14 @@ docker rm -f a1 a2 ; docker network rm labnetz
 **Teil 1 – isoliert im Container-Netz testen**
 
 ```bash
-docker network create --internal --subnet 172.29.0.0/24 testnetz
+docker network create --internal --subnet 172.29.0.0/24 testnetz  # --internal: Netz ohne Weg nach draußen; --subnet: Adressbereich selbst festlegen
 docker run -d --name testseite --network testnetz --ip 172.29.0.10 \
-  -v ~/material/compose-demo/html:/usr/share/nginx/html:ro,z docker.io/library/nginx:1.27-alpine
+  -v ~/material/compose-demo/html:/usr/share/nginx/html:ro,z docker.io/library/nginx:1.27-alpine  # --ip: feste Adresse; ro,z: nur lesen, SELinux-Label teilbar
 
 # Ein Nachbar-Container im SELBEN Netz ruft die Seite über den DNS-Namen auf:
-docker run --rm --network testnetz docker.io/library/alpine:3.20 wget -qO- -T3 http://testseite
+docker run --rm --network testnetz docker.io/library/alpine:3.20 wget -qO- -T3 http://testseite  # Wegwerf-Container im selben Netz ruft die Seite per DNS-Namen ab (-T3: 3 s Zeitlimit)
 #   <h1>Compose-Demo</h1>                     ← der Dienst funktioniert
-docker run --rm --network testnetz docker.io/library/alpine:3.20 sh -c 'ip route; wget -qO- -T3 http://1.1.1.1 || echo "kein Weg nach draußen"'
+docker run --rm --network testnetz docker.io/library/alpine:3.20 sh -c 'ip route; wget -qO- -T3 http://1.1.1.1 || echo "kein Weg nach draußen"'  # Routing-Tabelle zeigen und versuchen, ins Internet zu kommen
 #   172.29.0.0/24 dev eth0 …                  ← KEINE default-Route: --internal gibt dem Netz kein Gateway nach draußen
 #   kein Weg nach draußen
 curl -s http://172.29.0.10 | head -1          # von der VM selbst: geht (der Host hängt an der Bridge)
@@ -277,9 +277,9 @@ Auf **VM1**:
 
 ```bash
 docker network create --subnet 172.31.0.0/24 \
-  -o com.docker.network.bridge.gateway_mode_ipv4=routed routednetz
+  -o com.docker.network.bridge.gateway_mode_ipv4=routed routednetz                                 # -o …gateway_mode_ipv4=routed: Docker routet statt NAT zu machen
 docker run -d --name testseite-r  --network routednetz --ip 172.31.0.10 -p 0.0.0.0::80 \
-  -v ~/material/compose-demo/html:/usr/share/nginx/html:ro,z docker.io/library/nginx:1.27-alpine
+  -v ~/material/compose-demo/html:/usr/share/nginx/html:ro,z docker.io/library/nginx:1.27-alpine   # Port 80 freigeben, aber ohne Host-Port (siehe Hinweis unten)
 docker run -d --name testseite-zu --network routednetz --ip 172.31.0.11 \
   -v ~/material/compose-demo/html:/usr/share/nginx/html:ro,z docker.io/library/nginx:1.27-alpine   # nichts veröffentlicht
 
@@ -295,14 +295,14 @@ Am **Arbeitsplatz** die Route setzen:
 
 ```powershell
 # Windows: PowerShell "Als Administrator ausführen"
-route add 172.31.0.0 mask 255.255.255.0 192.168.56.10
+route add 172.31.0.0 mask 255.255.255.0 192.168.56.10  # Route zum Container-Netz über VM1 (gilt bis zum Neustart des Arbeitsplatzes)
 route print -4 | findstr 172.31                 # die neue Route
 tracert -d -h 2 172.31.0.10                     # 1. Hop: 192.168.56.10 (die VM), 2. Hop: das Ziel
 ```
 
 ```bash
 # Linux-Arbeitsplatz:
-sudo ip route add 172.31.0.0/24 via 192.168.56.10
+sudo ip route add 172.31.0.0/24 via 192.168.56.10  # Route zum Container-Netz über VM1 (bis zum Neustart)
 ip route get 172.31.0.10                        # 172.31.0.10 via 192.168.56.10 dev vboxnet0 …
 ```
 
@@ -340,7 +340,7 @@ Zum Vergleich: Ein Container im **normalen** NAT-Netz (z. B. `ziel-web` aus Hand
 **Aufräumen** (auch die Route, sonst führt sie morgen ins Leere):
 
 ```bash
-docker rm -f testseite testseite-r testseite-zu ; docker network rm testnetz routednetz
+docker rm -f testseite testseite-r testseite-zu ; docker network rm testnetz routednetz  # Test-Container und beide Netze entfernen
 ```
 
 ```powershell
@@ -364,14 +364,14 @@ Das Ziel besteht aus zwei absichtlich veralteten bzw. schlecht konfigurierten Di
 > ⚠️ Das Ziel nur im Labornetz betreiben. Die Ports 8080 und 6379 sind wegen des NAT-Verhaltens aus Hands-on 3 im **gesamten** Netz der VM erreichbar – das ist hier gewollt, damit VM2 an Tag 7 scannen kann.
 
 ```bash
-cp -r ~/material/ziel ~/ziel && cd ~/ziel
+cp -r ~/material/ziel ~/ziel && cd ~/ziel  # Ziel-Material kopieren (-r: rekursiv) und hineinwechseln
 cat compose.yaml web/Dockerfile          # gemeinsam lesen
-docker compose build
-docker compose up -d
-docker compose ps
-docker network inspect zielnetz -f '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}'
+docker compose build                     # Images aus den Dockerfiles bauen (Apache 2.4.49 aus dem Quellcode, dauert)
+docker compose up -d                     # Ziel-Container starten
+docker compose ps                                    # beide laufen?
+docker network inspect zielnetz -f '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{"\n"}}{{end}}'  # IPs der Container im Zielnetz
 curl -sI http://localhost:8080 | grep -i server      # Server: Apache/2.4.49 (Unix)
-docker exec -it ziel-redis redis-cli INFO server | grep redis_version
+docker exec -it ziel-redis redis-cli INFO server | grep redis_version  # Redis-Version direkt im Container abfragen
 ```
 
 Vom Arbeitsplatz aus:
@@ -394,16 +394,16 @@ Vom Arbeitsplatz aus:
 > Wie diese Container zusammenarbeiten (Unix-Sockets, Netz, gemeinsame Volumes), behandeln wir ausführlich an Tag 6. Heute reicht: **Nur nginx hat einen veröffentlichten Port**, alle anderen reden intern miteinander.
 
 ```bash
-gb ps --format 'table {{.Service}}\t{{.Status}}'
-docker ps --filter label=com.docker.compose.project=greenbone-community-edition --format 'table {{.Names}}\t{{.Status}}' | sort
-docker ps -a --filter label=com.docker.compose.project=greenbone-community-edition --filter status=exited --format '{{.Names}} {{.Status}}'
+gb ps --format 'table {{.Service}}\t{{.Status}}'  # Dienstname und Zustand je Dienst
+docker ps --filter label=com.docker.compose.project=greenbone-community-edition --format 'table {{.Names}}\t{{.Status}}' | sort  # alle Container des Projekts, alphabetisch
+docker ps -a --filter label=com.docker.compose.project=greenbone-community-edition --filter status=exited --format '{{.Names}} {{.Status}}'  # nur beendete Container des Projekts mit Exit-Code
 ```
 
 Das ist normal: Einige Container sind **beendet** („Exited (0)“) – das sind Einmal-Jobs (z. B. `configure-openvas`, `gpg-data`, `pg-gvm-migrator`, `gvm-config`). „Exited“ mit einem Code ≠ 0 dagegen ist ein Fehler.
 
 ```bash
-bash ~/material/scripts/container-uebersicht.sh
-docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' | sort -k3 -h
+bash ~/material/scripts/container-uebersicht.sh  # Gesamtüberblick
+docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' | sort -k3 -h  # RAM-Verbrauch aller Container, nach der dritten Spalte (RAM) sortiert
 ```
 
 ### Logs lesen – wo steht der Feed?
@@ -412,7 +412,7 @@ docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}'
 gb logs -f ospd-openvas          # lädt die VTs (Vulnerability Tests) in Redis
 #   … "Loading VTs. This might take a while"  →  "Finished loading VTs"
 gb logs -f gvmd                   # übernimmt VTs, SCAP, CERT in die Datenbank
-gb logs --since 10m gvmd | grep -iE 'error|fail|update'
+gb logs --since 10m gvmd | grep -iE 'error|fail|update'  # Meldungen der letzten 10 Minuten nach Fehlern und Updates durchsuchen
 ```
 
 Die Feed-Übernahme dauert beim ersten Start 20 Minuten bis mehrere Stunden. Solange sind Scan-Konfigurationen und Portlisten in der Oberfläche teilweise leer.
@@ -420,7 +420,7 @@ Die Feed-Übernahme dauert beim ersten Start 20 Minuten bis mehrere Stunden. Sol
 ### Admin-Passwort setzen (Shell-Befehl im Container!)
 
 ```bash
-gb exec -u gvmd gvmd gvmd --user=admin --new-password='Labor-Greenbone-2026!'
+gb exec -u gvmd gvmd gvmd --user=admin --new-password='Labor-Greenbone-2026!'  # Passwort des Benutzers admin setzen (Befehl läuft im Container gvmd als Benutzer gvmd)
 ```
 
 Aufgeschlüsselt: `gb exec` (= `docker compose … exec`) · `-u gvmd` (als Benutzer gvmd) · `gvmd` (Dienst) · `gvmd --user=admin --new-password=…` (Befehl im Container).
@@ -437,7 +437,7 @@ curl -skI https://127.0.0.1/ | head -1                           # 200 (-k: selb
 Vom Arbeitsplatz aus baut der TN einen **SSH-Tunnel** auf den HTTPS-Port:
 
 ```powershell
-ssh -L 8443:127.0.0.1:443 schulung@192.168.56.10
+ssh -L 8443:127.0.0.1:443 schulung@192.168.56.10  # -L lokaler Port:Ziel aus Sicht der VM:Zielport → Tunnel durch SSH
 ```
 
 Dann im Browser des Arbeitsplatzes: **https://127.0.0.1:8443** → Zertifikatswarnung bestätigen (selbstsigniert, von `gvm-config` erzeugt) → Login `admin` / gesetztes Passwort.
@@ -463,13 +463,13 @@ Erklären: Ein Tunnel ist eine sichere Alternative zum Öffnen des Ports, weil n
 Der Scanner steckt im Container `ospd-openvas` im Netz `greenbone-community-edition_default`. Das Ziel steckt im Netz `zielnetz`. Wir testen aus dem Scanner-Container heraus (Werkzeuge im Container prüfen: `bash`/`sh`?):
 
 ```bash
-SCANNER=$(docker ps --filter name=ospd-openvas --format '{{.Names}}')
-docker exec -it $SCANNER bash
+SCANNER=$(docker ps --filter name=ospd-openvas --format '{{.Names}}')            # Namen des Scanner-Containers in einer Variable merken
+docker exec -it $SCANNER bash                                                    # Shell im Scanner-Container
   # (falls curl fehlt: bash-Builtin /dev/tcp verwenden)
   timeout 3 bash -c '</dev/tcp/172.30.0.10/80'    && echo "offen" || echo "zu"   # A: Container-IP im anderen Netz
   timeout 3 bash -c '</dev/tcp/127.0.0.1/8080'    && echo "offen" || echo "zu"   # B: localhost
   timeout 3 bash -c '</dev/tcp/192.168.56.10/8080' && echo "offen" || echo "zu"  # C: Host-IP + veröffentlichter Port
-  exit
+  exit                                                                           # zurück auf die VM
 ```
 
 | Variante | Ergebnis | Begründung |
@@ -481,15 +481,15 @@ docker exec -it $SCANNER bash
 Bonus-Variante D – Scanner zusätzlich in das Zielnetz hängen:
 
 ```bash
-docker network connect zielnetz $SCANNER
-docker exec $SCANNER bash -c 'timeout 3 bash -c "</dev/tcp/172.30.0.10/80" && echo offen'
-docker network disconnect zielnetz $SCANNER
+docker network connect zielnetz $SCANNER        # Scanner zusätzlich ins Zielnetz hängen
+docker exec $SCANNER bash -c 'timeout 3 bash -c "</dev/tcp/172.30.0.10/80" && echo offen'  # jetzt ist die Container-IP erreichbar
+docker network disconnect zielnetz $SCANNER     # wieder abhängen (Ausgangszustand)
 ```
 
 Nachweis der Isolationsregeln:
 
 ```bash
-sudo iptables -S DOCKER | grep DROP
+sudo iptables -S DOCKER | grep DROP                            # Regeln der Kette DOCKER als Befehle, nur die DROP-Regeln
 #   -A DOCKER ! -i br-dcd8c17410ac -o br-dcd8c17410ac -j DROP
 #   = in eine Bridge darf nur Verkehr, der aus DERSELBEN Bridge kommt (Docker ≥ 28;
 #     ältere Versionen nutzten dafür die Ketten DOCKER-ISOLATION-STAGE-1/-2)
@@ -515,8 +515,8 @@ Dieser Scan dient dem Kennenlernen. Der „offizielle“ Abschluss-Scan läuft a
 4. Währenddessen auf der Kommandozeile beobachten:
 
 ```bash
-gb logs -f ospd-openvas | grep -iE 'start|finish|192.168'
-docker stats --no-stream | grep -iE 'openvas|redis|gvmd'
+gb logs -f ospd-openvas | grep -iE 'start|finish|192.168'  # Scanner-Log live, nur Zeilen zu Start, Ende und Ziel
+docker stats --no-stream | grep -iE 'openvas|redis|gvmd'  # Momentaufnahme der Ressourcen der Greenbone-Container
 ```
 
 Falls der Feed noch nicht fertig ist: Ziel und Aufgabe trotzdem anlegen, Scan am Morgen von Tag 5 starten.

@@ -8,6 +8,9 @@
 # Einzelne Variablen für einen Lauf überschreiben (Beispiel Aufgabe 6.1, klassischer Rückfall):
 #   ansible-playbook greenbone-podman.yml -K -e gb_tls_groups=X25519MLKEM768:X25519
 #
+# Zweiten OpenVAS-Scanner dazunehmen (Tag 7, Hands-on 6) – dauerhaft: gb_scanner2 unten auf true setzen:
+#   ansible-playbook greenbone-podman.yml --tags benutzer -e gb_scanner2=true
+#
 # Aufbau:
 #   Play 1  „Admin-Teil“     become: true   – Pakete, Linger, Port 443, Kryptorichtlinie, Prüfungen
 #   Play 2  „Benutzer-Teil“  become: false  – alles im Home von schulung, ohne sudo: Socket, Compose-Dateien,
@@ -131,8 +134,11 @@
     gb_tls_protocols: "TLSv1.3"                              # nur TLS 1.3
     gb_tls_groups: "X25519MLKEM768"                          # nur hybrider Post-Quanten-Schlüsselaustausch
     gb_autostart: true                                       # Benutzerdienst beim Booten starten
+    gb_scanner2: false                                       # zweiter OpenVAS-Scanner mit eigenem redis (Tag 7)
+    gb_scanner2_name: "OpenVAS Scanner 2"                    # so heißt er in der Oberfläche (Aufgabe → Scanner)
     gb_compose: >-
       podman compose -p {{ gb_project }} -f {{ gb_dir }}/compose.yaml -f {{ gb_dir }}/compose.tls-pq.yaml
+      {%- if gb_scanner2 | bool %} -f {{ gb_dir }}/compose.scanner2.yaml{% endif %}
 
   # systemctl --user und podman brauchen das Laufzeitverzeichnis des Benutzers.
   # default(''): Beim Faktensammeln selbst ist die UID noch unbekannt (z. B. bei --tags benutzer).
@@ -164,6 +170,21 @@
         src: compose.tls-pq.yaml.j2
         dest: "{{ gb_dir }}/compose.tls-pq.yaml"
         mode: "0644"
+      notify: Stack aktualisieren
+
+    - name: Ergänzung compose.scanner2.yaml (zweiter Scanner) anlegen bzw. entfernen
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../greenbone/compose.scanner2.yaml"
+        dest: "{{ gb_dir }}/compose.scanner2.yaml"
+        mode: "0644"
+      when: gb_scanner2 | bool
+      notify: Stack aktualisieren
+
+    - name: Ohne zweiten Scanner keine compose.scanner2.yaml (Container verschwinden beim nächsten up)
+      ansible.builtin.file:
+        path: "{{ gb_dir }}/compose.scanner2.yaml"
+        state: absent
+      when: not gb_scanner2 | bool
       notify: Stack aktualisieren
 
     - name: Alias gb in ~/.bashrc
@@ -208,7 +229,26 @@
         enabled: "{{ gb_autostart }}"
         state: started
 
+    - name: Zweiten Scanner bei gvmd anmelden (nur einmal; gvmd braucht nach dem ersten Start etwas Zeit)
+      ansible.builtin.shell: |
+        if grep -q /run/ospd/ospd-openvas-2.sock <<<"$({{ gb_compose }} exec -T -u gvmd gvmd gvmd --get-scanners 2>/dev/null)"; then
+          echo "schon angemeldet"
+        else
+          {{ gb_compose }} exec -T -u gvmd gvmd gvmd --create-scanner="{{ gb_scanner2_name }}" \
+            --scanner-type=OpenVAS --scanner-host=/run/ospd/ospd-openvas-2.sock --no-default-certs 2>/dev/null
+        fi
+      args:
+        executable: /bin/bash
+      register: gb_scanner2_reg
+      changed_when: "'Scanner created' in gb_scanner2_reg.stdout"
+      until: gb_scanner2_reg.rc == 0
+      retries: 20
+      delay: 15
+      when: gb_scanner2 | bool and not ansible_check_mode
+
   handlers:
-    - name: Stack aktualisieren      # erzeugt nur geänderte Container neu (hier nginx-tls-pq und nginx)
-      ansible.builtin.command: "{{ gb_compose }} up -d"
+    - name: Stack aktualisieren      # erzeugt nur geänderte Container neu (z. B. nginx-tls-pq und nginx)
+      # --remove-orphans: Container, die in keiner Compose-Datei mehr stehen (z. B. ospd-openvas-2 nach
+      # gb_scanner2: false), werden entfernt statt als Waisen weiterzulaufen.
+      ansible.builtin.command: "{{ gb_compose }} up -d --remove-orphans"
       changed_when: true

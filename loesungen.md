@@ -50,6 +50,13 @@ docker ps -a --filter label=kurs.tag=2 --format 'table {{.Names}}\t{{.Status}}'
 6. SELinux erlaubt `container_t` nur Zugriff auf `container_file_t`. `:Z` setzt das Label um.
 7. `docker compose ls`, Label `com.docker.compose.project`, Containername `<projekt>-<dienst>-<n>`.
 8. Wer den Docker-Socket nutzen darf, kann Container mit `-v /:/host --privileged` starten und damit root auf dem Host werden.
+9. Compose startet zwei weitere Container desselben Dienstes (`<projekt>-app-2`, `-3`). Ohne `--scale` gilt beim nächsten `up` wieder die Anzahl aus der Datei (1), die zusätzlichen werden entfernt. Dauerhaft: `deploy: replicas: 3`.
+10. Ein Host-Port kann nur von einem Prozess belegt werden („port is already allocated“). Auswege: kein Host-Port und ein Verteiler davor, ein Port-Bereich (`"8091-8093:80"`), oder nur der Container-Port (`"80"`, Docker wählt einen Zufallsport).
+11. Zustandslos: merkt sich lokal nichts (Webserver mit fester Seite), beliebig vervielfachbar. Zustandsbehaftet: hat Daten, Sockets oder Sperren (Datenbank, redis, Greenbone-Scanner). Kopien teilen sich sonst Dateien oder arbeiten auf getrennten Daten → jede Instanz braucht eigene Daten, oder die Software muss Mehrfachbetrieb können.
+
+**Aufgabe 6b.1:** `seq 1 20` erzeugt die Zahlen 1 bis 20, die Schleife ruft 20-mal die Seite ab, `grep` behält nur die Zeile mit dem Hostnamen, `sort` legt gleiche Zeilen nebeneinander, `uniq -c` zählt sie. Ergebnis: fünf verschiedene Hostnamen, grob gleich oft (im Test 5/5/2/6/2), weil der DNS die Reihenfolge der IPs mischt.
+
+**Aufgabe 6b.2:** Eine `whoami`-Instanz braucht rund 5 MB RAM, die VM könnte also Hunderte tragen. Ein Greenbone-Scanner braucht mit seinem redis schon im Leerlauf rund 0,5 GB und beim Scannen deutlich mehr; dazu kommen gvmd und PostgreSQL. Beim Skalieren entscheidet der Speicherbedarf **je Instanz**.
 
 ## Tag 3
 
@@ -161,5 +168,15 @@ podman rm -f ziel-test ; podman rmi localhost/lab-ziel-web:test
 **Kontrollfrage 15:** In der Variable `gb_tls_groups` im Playbook (dauerhaft, mit Git-Commit) oder für einen einzelnen Lauf mit `-e gb_tls_groups=X25519MLKEM768:X25519`. Eine Änderung direkt in der Datei auf VM2 überschreibt der nächste Playbook-Lauf (Aufgabe 2.1), und niemand kann nachvollziehen, wer wann warum etwas geändert hat.
 
 ## Tag 6 und Tag 7
+
+**Tag 7, Aufgabe 6.1:** Doppelt: `ospd-openvas`(-2) und `redis-server`(-2). Einmal: alles andere. `gvmd` bleibt einzeln, weil es ein Gehirn mit einer Datenbank ist und beliebig viele Scanner ansteuern kann. `redis-server` gibt es doppelt, weil jeder Scanner seinen VT-Cache und die Daten laufender Scans dort ablegt; zwei Scanner in einem redis würden sich die Datenbanken streitig machen. `vulnerability-tests` bleibt einzeln: Es liefert nur Dateien in `vt_data_vol`, die beide Scanner lesend nutzen.
+
+**Tag 7, Aufgabe 6.2:** Erst die Aufgaben, die Scanner 2 nutzen, auf `OpenVAS Default` umstellen (geht nur, solange sie nicht laufen) oder löschen; dann den Scanner-Eintrag mit `gvmd --delete-scanner=<UUID>` entfernen; zuletzt `gb_scanner2: false` im Playbook und einen Lauf mit `--tags benutzer` (entfernt `compose.scanner2.yaml`, der Handler räumt `ospd-openvas-2` und `redis-server-2` mit `--remove-orphans` ab). Lehre: Die Kommandozeile von gvmd prüft keine Abhängigkeiten, sie ist ein Admin-Werkzeug. Vorher nachsehen, was davon abhängt (`<get_tasks/>`, Spalte Scanner in der Oberfläche).
+
+**Tag 7, Aufgabe 6.3:** Ein Unix-Socket ist eine Datei im Dateisystem eines Hosts. Auf einer anderen VM gibt es kein gemeinsames Volume, also braucht es eine Netzverbindung: OSP über **TCP mit TLS** und gegenseitiger Prüfung per Zertifikat (`gvmd --create-scanner=… --scanner-host=<IP> --scanner-port=<Port> --scanner-ca-pub=… --scanner-key-pub=… --scanner-key-priv=…`), auf dem Scanner `ospd-openvas` mit `--port`/`--bind-address` und Zertifikat statt `--unix-socket`. Genau so arbeiten die „Sensoren“ der kommerziellen Greenbone-Version.
+
+**Tag 7, Aufgabe 6.4:** `whoami` und das nginx-Deployment sind zustandslos: Jede Kopie ist gleich, keine teilt Dateien mit einer anderen. Der Scanner ist zustandsbehaftet (redis-Datenbank, Socket- und PID-Datei im gemeinsamen Volume), und gvmd muss jeden Scanner einzeln kennen. Deshalb braucht jede Kopie eigene Daten, einen eigenen Namen und einen Eintrag in gvmd.
+
+**Tag 7, Prüfungsfrage 10:** Vertikal (mehr CPU/RAM, mehr gleichzeitige Hosts je Aufgabe): billig, aber durch eine VM begrenzt. Zweiter Scanner: wenig Platz, ~0,5 GB RAM im Leerlauf, eine Oberfläche, Aufgaben auf beide verteilen; gvmd und die Datenbank bleiben der gemeinsame Engpass. Zweite Instanz: komplett getrennt (eigene Benutzer, eigene Berichte), aber ~25–30 GB Platz und mehrere GB RAM zusätzlich, eigener Feed, eigene Pflege.
 
 Siehe die Erwartungswerte direkt in den Tagesdateien (Abschnitte „Erwartetes Ergebnis“) sowie die Musterlösung der Abschlussprüfung in `tag-7-scan-und-abschluss.md`, Anhang.
